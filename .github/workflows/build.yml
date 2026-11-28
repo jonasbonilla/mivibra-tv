@@ -32,6 +32,9 @@ jobs:
           MV_GOOGLE_TV_SECRET: ${{ secrets.MV_GOOGLE_TV_SECRET }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TURN_URLS: ${{ secrets.TURN_URLS }}
+          TURN_USER: ${{ secrets.TURN_USER }}
+          TURN_PASS: ${{ secrets.TURN_PASS }}
         run: python3 .github/scripts/config.py
 
       - name: Prueba gratuita (sin datos del dueño)
@@ -108,6 +111,9 @@ jobs:
           MV_GOOGLE_TV_SECRET: ${{ secrets.MV_GOOGLE_TV_SECRET }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TURN_URLS: ${{ secrets.TURN_URLS }}
+          TURN_USER: ${{ secrets.TURN_USER }}
+          TURN_PASS: ${{ secrets.TURN_PASS }}
         run: python .github/scripts/config.py
 
       - name: Prueba gratuita (sin datos del dueño)
@@ -165,6 +171,9 @@ jobs:
           MV_GOOGLE_TV_SECRET: ${{ secrets.MV_GOOGLE_TV_SECRET }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TURN_URLS: ${{ secrets.TURN_URLS }}
+          TURN_USER: ${{ secrets.TURN_USER }}
+          TURN_PASS: ${{ secrets.TURN_PASS }}
         run: python3 .github/scripts/config.py
 
       - name: Prueba gratuita (sin datos del dueño)

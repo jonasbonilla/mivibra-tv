@@ -28,6 +28,10 @@ data = {
     # Telegram (my.telegram.org): para Cursos y Mi Telegram
     'tgApiId': os.environ.get('TG_API_ID', '').strip(),
     'tgApiHash': os.environ.get('TG_API_HASH', '').strip(),
+    # Relé (TURN) para partidas en línea cuando los dos equipos no se pueden conectar directo
+    'turnUrls': os.environ.get('TURN_URLS', '').strip(),
+    'turnUser': os.environ.get('TURN_USER', '').strip(),
+    'turnPass': os.environ.get('TURN_PASS', '').strip(),
 }
 if not data['admin']:
     raise SystemExit('Falta el secreto MV_ADMIN_EMAIL')

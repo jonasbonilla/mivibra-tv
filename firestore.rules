@@ -61,6 +61,77 @@ service cloud.firestore {
         && str(request.resource.data, 'email', 200) && str(request.resource.data, 'name', 100);
       allow delete: if admin() || (signedIn() && request.auth.uid == uid);
     }
+    // ---------- Jugar en línea ----------
+    function me() { return request.auth.uid; }
+    function nd() { return request.resource.data; }
+    function game(g) { return g.matches('^[a-z0-9-]{1,20}$'); }
+    function recent(t) { return t is number && t > request.time.toMillis() - 600000 && t < request.time.toMillis() + 600000; }
+    // Quién está en línea (nombre de usuario y juego; nunca el correo)
+    match /presence/{uid} {
+      allow read: if allowed();
+      allow create, update: if allowed() && me() == uid && nd().uid == uid
+        && nd().keys().hasOnly(['uid', 'name', 'av', 'game', 'state', 'at']) && str(nd(), 'name', 30) && str(nd(), 'av', 300)
+        && str(nd(), 'game', 20) && str(nd(), 'state', 20) && recent(nd().at);
+      allow delete: if signedIn() && (me() == uid || admin());
+    }
+    // Partida rápida: cada jugador deja su "boleto" y otro lo empareja (solo puede poner la sala, una vez)
+    match /mm/{g}/t/{uid} {
+      allow read: if allowed() && game(g);
+      allow create: if allowed() && game(g) && me() == uid && nd().uid == uid
+        && nd().keys().hasOnly(['uid', 'name', 'av', 'at', 'match', 'seat', 'rival', 'by'])
+        && str(nd(), 'name', 30) && str(nd(), 'av', 300) && recent(nd().at) && nd().match == null;
+      allow update: if allowed() && game(g) && (
+          (me() == uid && nd().uid == uid && nd().diff(resource.data).affectedKeys().hasOnly(['at', 'name', 'av', 'match', 'seat', 'rival', 'by']) && recent(nd().at))
+          || (resource.data.match == null && nd().diff(resource.data).affectedKeys().hasOnly(['match', 'seat', 'rival', 'by'])
+              && nd().by == me() && nd().match is string && nd().match.size() == 6 && nd().seat in [0, 1] && str(nd(), 'rival', 30)));
+      allow delete: if signedIn() && (me() == uid || admin());
+    }
+    // Salas (partida rápida o con código de amigo): 2 jugadores
+    match /rooms/{code} {
+      allow read: if allowed();
+      allow create: if allowed() && code.matches('^[A-HJ-NP-Z2-9]{6}$') && nd().host == me()
+        && nd().keys().hasOnly(['host', 'game', 'players', 'names', 'state', 'at']) && game(nd().game)
+        && nd().players is list && nd().players.size() >= 1 && nd().players.size() <= 2 && nd().players[0] == me()
+        && nd().names is list && nd().names.size() == nd().players.size() && nd().state in ['open', 'match'] && recent(nd().at);
+      allow update: if allowed() && nd().diff(resource.data).affectedKeys().hasOnly(['players', 'names', 'state', 'at'])
+        && nd().players is list && nd().players.size() <= 2 && nd().names is list && nd().names.size() == nd().players.size()
+        && nd().state in ['open', 'match', 'playing', 'done']
+        && (me() in resource.data.players || (resource.data.state == 'open' && resource.data.players.size() == 1 && nd().players.size() == 2 && nd().players[1] == me()));
+      allow delete: if signedIn() && (resource.data.host == me() || admin());
+    }
+    // Retos de un amigo: se escriben en el buzón del retado; él los lee y borra
+    match /invites/{to}/i/{from} {
+      allow read, delete: if signedIn() && (me() == to || me() == from);
+      allow create, update: if allowed() && me() == from && nd().from == from && nd().keys().hasOnly(['from', 'name', 'room', 'game', 'at'])
+        && nd().room.matches('^[A-HJ-NP-Z2-9]{6}$') && game(nd().game) && str(nd(), 'name', 30) && recent(nd().at);
+    }
+    // Ranking por juego: cada quien escribe solo su puntaje, de a una partida (máximo +30 / -15 puntos)
+    match /ranking/{g}/p/{uid} {
+      allow read: if allowed() && game(g);
+      allow create: if allowed() && game(g) && me() == uid && nd().uid == uid
+        && nd().keys().hasOnly(['uid', 'name', 'av', 'pts', 'wins', 'losses', 'ties', 'games', 'room', 'at'])
+        && nd().pts is int && nd().pts >= 0 && nd().pts <= 30 && nd().games == 1 && nd().wins + nd().losses + nd().ties == 1
+        && str(nd(), 'name', 30) && str(nd(), 'av', 300) && nd().room is string && nd().room.size() == 6 && recent(nd().at);
+      allow update: if allowed() && game(g) && me() == uid && nd().uid == uid
+        && nd().keys().hasOnly(['uid', 'name', 'av', 'pts', 'wins', 'losses', 'ties', 'games', 'room', 'at'])
+        && nd().room != resource.data.room && nd().room is string && nd().room.size() == 6
+        && nd().pts is int && nd().pts >= 0 && nd().pts - resource.data.pts <= 30 && resource.data.pts - nd().pts <= 15
+        && nd().games == resource.data.games + 1
+        && nd().wins + nd().losses + nd().ties == resource.data.wins + resource.data.losses + resource.data.ties + 1
+        && nd().wins >= resource.data.wins && nd().losses >= resource.data.losses && nd().ties >= resource.data.ties
+        && str(nd(), 'name', 30) && str(nd(), 'av', 300) && recent(nd().at);
+      allow delete: if admin();
+    }
+    // Amigos y bloqueados de cada jugador: solo él los ve
+    match /social/{uid} {
+      allow read, write: if allowed() && me() == uid;
+    }
+    // Reportes de jugadores: los crea quien reporta; solo el superadministrador los lee
+    match /reports/{id} {
+      allow create: if allowed() && nd().by == me() && nd().keys().hasOnly(['by', 'byName', 'who', 'whoName', 'game', 'room', 'why', 'at'])
+        && str(nd(), 'why', 300) && str(nd(), 'byName', 30) && str(nd(), 'whoName', 30) && recent(nd().at);
+      allow read, delete: if admin();
+    }
     // Panel web: buzón donde llegan las listas para cada TV (la TV las borra apenas llegan).
     // Solo se aceptan listas con los campos y tamaños esperados, y códigos de TV con el formato correcto.
     match /inbox/{code}/lists/{id} {

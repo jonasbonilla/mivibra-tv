@@ -1,0 +1,29 @@
+name: Probar partidas en línea
+# Dos navegadores juegan Minigolf en línea (conectados por PeerJS) y se comparan los marcadores
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['movimiento/net.js', 'movimiento/juego.js', 'movimiento/minigolf.html', '.github/tests/online.mjs', '.github/workflows/online-test.yml']
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar MiVibra Movimiento
+        run: |
+          git init -q /tmp/vam && cd /tmp/vam
+          git remote add origin https://github.com/ffunch/vrm-avatar-maker
+          git sparse-checkout set web LICENSE ASSETS.md
+          git fetch -q --depth 1 origin 46c185c8e94e01efb013e56cc9480ba7e9208e0d && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE" && python3 .github/scripts/avatarpack.py /tmp/vam/web site/movimiento
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Partida de prueba
+        run: |
+          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          cd .github/tests && npm init -y >/dev/null && npm i playwright@1.47.2 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          node online.mjs http://localhost:8080/movimiento/minigolf/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capturas, path: .github/tests/*.jpg }

@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script src="../mano.js"></script>
+<script src="../net.js"></script>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
@@ -122,7 +123,15 @@ const ctx = await startGame({
   async start(c, mode) {
     G.np = { cpu: 2, two: 2, three: 3, four: 4 }[mode] || 2;
     c.P.forEach((p, k) => { p.av.scene.visible = k < G.np; });
-    G.phase = 'menu2'; G.ball = null; const co = await pickCourse(c); if (!co) return c.menu();
+    G.phase = 'menu2'; G.ball = null; G.netShot = G.netRes = null;
+    let co;
+    if (c.online) {   // en línea: el anfitrión elige el recorrido y se lo manda al otro
+      G.np = 2; c.P.forEach((p, k) => { p.av.scene.visible = k < 2; });
+      if (c.online.seat === 0) { co = await pickCourse(c); if (!co) { c.online.send({ t: 'bye' }); return c.pick('exit'); } c.online.send({ t: 'course', id: co.id }); }
+      else { MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: c.online.rival + ' está eligiendo el recorrido…', items: [{ id: 'x', label: 'Esperar', icon: '⏳' }], onPick: () => {} });
+        co = await new Promise((ok) => { G.wantCourse = (id) => ok(COURSES.find((x) => x.id === id) || COURSES[0]); if (G.gotCourse) G.wantCourse(G.gotCourse); }); G.gotCourse = null; MVHand.close(); }
+    } else co = await pickCourse(c);
+    if (!co) return c.menu();
     G.course = co; G.ci = 0; G.strokes = [[], [], [], []]; startHole(c);
   },
   update(c, dt) {
@@ -130,7 +139,13 @@ const ctx = await startGame({
     animateMovers(G.H.movers, G.t); G.H.root.updateMatrixWorld(true); G.ph.updateDyn(dt);
     if (!G.ball) return;
     const k = G.turn, p = c.P[k];
-    if (G.phase === 'aim') {
+    if (G.phase === 'netwait') { G.waitT = (G.waitT || 0) + dt; if (G.netRes) applyRes(c, G.netRes); else if (G.waitT > 15) { G.netRes = null; finish(c, G.localKind || 'stop', true); } }
+    if (G.phase === 'aim' && p.remote) {
+      // turno del rival: su mira llega por la red; el tiro, cuando lo da
+      if (G.netAim) { G.aim = lerp(G.aim, G.netAim.a, 0.25); G.pow = lerp(G.pow, G.netAim.p, 0.25); }
+      const S2 = G.netShot; if (S2 && S2.ci === G.ci && S2.turn === G.turn) { G.netShot = null; G.ball.p.fromArray(S2.p); G.base = S2.base; G.aim = S2.aim; G.t = S2.tm; shoot(c, S2.pow, true); }
+    } else if (G.phase === 'aim') {
+      if (c.online && (G.af = (G.af || 0) + 1) % 8 === 0) c.online.send({ t: 'aim', a: +G.aim.toFixed(3), p: +G.pow.toFixed(3) });
       if (p.cpu) { if (G.cpu && G.cpu.done) { G.aim = lerp(G.aim, G.cpu.aim, 0.08); G.pow = lerp(G.pow, G.cpu.pow, 0.06); G.cpuT -= dt;
         if (G.cpu.at ? G.t >= G.cpu.at : G.cpuT <= 0 && Math.abs(G.aim - G.cpu.aim) < 0.02) { G.aim = G.cpu.aim; shoot(c, G.cpu.pow); } } else cpuThink(c); }
       else if (c.camOf(k)) { const B = c.body(k); G.aim -= clamp(B.lean, -1, 1) * 0.7 * dt; const e = !G.lock ? (B.take('swing') || B.take('throw')) : null; if (e) { G.lock = true; setTimeout(() => (G.lock = false), 900); shoot(c, clamp(e.pow * 0.9, 0.06, 1)); } }
@@ -143,7 +158,9 @@ const ctx = await startGame({
       for (let i = 0; i < n; i++) { G.ph.step(G.ball, DT); hit = Math.max(hit, G.ball.hit || 0); if (G.ball.inHole || G.ball.oob || !G.ball.moving) break; }
       G.rollT += dt; if (hit > 1.5) c.sfx.play('golpe', clamp(hit / 8, 0.15, 0.6));
       const sp = G.ball.v.length(); if (sp > 6) { const q = toW(G.ball.p); c.FX.trail([q.x, q.y + 0.03, q.z], '#ffffff', 0.05); }
-      if (G.ball.inHole) holed(c); else if (G.ball.oob) out(c); else if (!G.ball.moving || G.rollT > 25) stopped(c);
+      const kind = G.ball.inHole ? 'in' : G.ball.oob ? 'out' : (!G.ball.moving || G.rollT > 25) ? 'stop' : null;
+      if (c.online && p.remote) { if (G.netRes) applyRes(c, G.netRes); else if (kind) { G.localKind = kind; G.phase = 'netwait'; G.waitT = 0; G.ball.moving = false; } }
+      else if (kind) finish(c, kind);
     }
     placeBall(dt);
   },
@@ -173,14 +190,20 @@ const ctx = await startGame({
     const d = dirOf(G.base + G.aim), sd = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize(); G.camDir = d.clone();
     return [bw.clone().addScaledVector(d, -2.9).addScaledVector(sd, 1.25).add(new THREE.Vector3(0, 2.7, 0)), bw.clone().addScaledVector(d, 3.2).addScaledVector(sd, 0.25), 3, 55];
   },
-  key(c, key, ok) { if (G.phase !== 'aim' || c.P[G.turn].cpu) return; if (ok) { G.charging = true; G.pow = 0.03; G.dir = 1; } },
-  keyUp(c, key) { if ((key === 'Enter' || key === ' ') && G.charging) { G.charging = false; shoot(c, G.pow); } },
+  key(c, key, ok) { if (G.phase !== 'aim' || c.P[G.turn].cpu || c.P[G.turn].remote) return; if (ok) { G.charging = true; G.pow = 0.03; G.dir = 1; } },
+  keyUp(c, key) { if (c.P[G.turn].remote) return; if ((key === 'Enter' || key === ' ') && G.charging) { G.charging = false; shoot(c, G.pow); } },
   touch(c, t) {
-    if (G.phase !== 'aim' || c.P[G.turn].cpu) return;
+    if (G.phase !== 'aim' || c.P[G.turn].cpu || c.P[G.turn].remote) return;
     if (t.s === 'down' && !t.mando) { G.drag = { x: t.x, y: t.y, a: G.aim }; }
     else if (t.s === 'move' && G.drag) { G.pow = clamp((t.y - G.drag.y) * 2.2, 0, 1); G.aim = G.drag.a + clamp((t.x - G.drag.x) * 2, -1.2, 1.2); }
     else if (t.s === 'up' && G.drag) { G.drag = null; if (G.pow > 0.04) shoot(c, G.pow); }
     else if (t.s === 'swipe' && t.mando && t.dy < -0.04) { G.aim -= t.dx * 1.4; shoot(c, clamp(t.sp / 3, 0.06, 1)); }
+  },
+  net(c, d) {
+    if (d.t === 'course') { if (G.wantCourse) { const f = G.wantCourse; G.wantCourse = null; f(d.id); } else G.gotCourse = d.id; }
+    else if (d.t === 'aim') G.netAim = { a: +d.a || 0, p: +d.p || 0 };
+    else if (d.t === 'shot') G.netShot = d;
+    else if (d.t === 'res') { if (G.ball && d.ci === G.ci && d.turn === G.turn) G.netRes = d; }
   },
   photoSub: () => G.np ? [...Array(G.np).keys()].map(tot).join(' – ') + ' golpes' : '',
 });
@@ -227,8 +250,10 @@ function nextShot(c) {
   else c.ui.cue(p.name + ': ' + (c.camOf(k) ? 'balancea los brazos como con un putter (inclínate para apuntar)' : c.TOUCH ? 'arrastra hacia abajo para la fuerza (a los lados apunta) y suelta' : '← → apuntar · mantén OK para la fuerza y suelta'), true, 3500);
   c.ui.keys(p.cpu ? '' : '← → apuntar · mantén OK: fuerza · suelta: pegar');
 }
-function shoot(c, pow) {
-  if (G.phase !== 'aim') return; G.phase = 'roll'; G.rollT = 0; c.ui.meter(null); dots.count = 0; arrow.visible = ring.visible = false;
+function shoot(c, pow, fromNet) {
+  if (G.phase !== 'aim') return;
+  if (c.online && !fromNet) c.online.send({ t: 'shot', ci: G.ci, turn: G.turn, p: G.ball.p.toArray(), base: G.base, aim: G.aim, pow, tm: G.t });
+  G.netRes = null; G.netAim = null; G.phase = 'roll'; G.rollT = 0; c.ui.meter(null); dots.count = 0; arrow.visible = ring.visible = false;
   const k = G.turn; G.strokes[k][G.ci]++; hud(c); G.ball.last = G.ball.p.clone();
   G.ball.v.copy(dirOf(G.base + G.aim)).multiplyScalar(speedOf(clamp(pow, 0.02, 1))); G.ball.moving = true; G.ball.slow = 0;
   c.sfx.play('click'); c.sfx.play('swing', 0.4);
@@ -265,6 +290,17 @@ function cpuThink(c) {
   if (MV) { animateMovers(G.H.movers, G.t); G.H.movers.forEach((o) => o.updateMatrixWorld(true)); G.ph.updateDyn(0); }
   if (C.i >= C.list.length) { const err = 1.3 - c.lvlK(); C.done = true; C.aim = C.best[1] - G.base + rnd(-1, 1) * 0.1 * err; C.pow = clamp(C.best[2] * (1 + rnd(-1, 1) * 0.18 * err), 0.04, 1);
     if (MV) { const L = G.H.movers[0].userData.mv.length || 4; C.at = C.Tb + C.best[3]; while (C.at < G.t + 0.6) C.at += L; } }
+}
+// En línea manda quien tira: su resultado (dentro, afuera o dónde quedó la bola) se le aplica al otro equipo
+function finish(c, kind, quiet) {
+  if (c.online && !quiet && !c.P[G.turn].remote) c.online.send({ t: 'res', ci: G.ci, turn: G.turn, k: kind, p: G.ball.p.toArray() });
+  if (kind === 'in') holed(c); else if (kind === 'out') out(c); else stopped(c);
+}
+function applyRes(c, r) {
+  G.netRes = null; G.ball.v.set(0, 0, 0); G.ball.moving = false;
+  if (r.k === 'in') { G.ball.p.copy(G.ph.hp); G.ball.inHole = true; holed(c); }
+  else if (r.k === 'out') { G.ball.oob = true; out(c); }
+  else { if (Array.isArray(r.p)) G.ball.p.fromArray(r.p); stopped(c); }
 }
 function stopped(c) { G.phase = 'wait'; G.ball.v.set(0, 0, 0); G.ball.moving = false; setTimeout(() => afterShot(c), 450); }
 function out(c) {

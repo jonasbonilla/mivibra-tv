@@ -85,7 +85,7 @@
   MV.mvOpen = function (url) { openFrame(url); };
   MV.mvFrame = {
     open: function () { return !!(box && box.isConnected); },
-    close: function () { if (box) { box.remove(); box = null; } document.documentElement.classList.remove('mvplaying'); loadMeta().then(function () { if (MV.viewName() === 'movimiento') MV.rerender(); }); MV.focusFirst && MV.focusFirst(); }
+    close: function () { if (box) { box.remove(); box = null; } document.documentElement.classList.remove('mvplaying'); if (MV.onlineClosed) MV.onlineClosed(); loadMeta().then(function () { if (MV.viewName() === 'movimiento') MV.rerender(); }); MV.focusFirst && MV.focusFirst(); }
   };
   function openFrame(path) {
     if (box) box.remove();
@@ -112,6 +112,7 @@
     } else if (d.mv === 'avatar-get') {
       getAvatar().then(function (v) { if (v) { var copy = v.vrm.slice(0); reply({ mv: 'avatar', vrm: copy, name: v.name }, [copy]); } else reply({ mv: 'avatar', vrm: null }); });
     } else if (d.mv === 'close') MV.mvFrame.close();
+    else if (/^online-/.test(d.mv || '') && MV.onlineFromGame) MV.onlineFromGame(d, reply);
   });
 
   // ---------- Sección ----------

@@ -44,11 +44,11 @@
       "tipo": "juego",
       "nombre": "Minigolf",
       "categoria": "Deportes",
-      "version": "1.0",
+      "version": "1.1",
       "destacado": true,
       "corto": "20 hoyos en 3D que juegas con tu cuerpo",
       "descripcion": "Minigolf en 3D con tu avatar: balancea los brazos como con un putter para pegarle a la bola e inclínate para apuntar. 20 hoyos con rampas, plataformas que giran, barras que se mueven, agua y un rizo. Contra MiVibra o hasta 4 jugadores por turnos.",
-      "jugadores": "1 a 4",
+      "jugadores": "1 a 4 · en línea 1 contra 1",
       "controles": [
         "cam",
         "cel",
@@ -62,7 +62,7 @@
         "tienda/minigolf/foto1.jpg",
         "tienda/minigolf/foto2.jpg"
       ],
-      "novedades": "Primera versión: 20 hoyos en 4 recorridos.",
+      "novedades": "Nuevo: juega en línea contra otra persona (Jugar en línea), con mensajes rápidos y su muñeco en vivo.",
       "creditos": "Hoyos y física de la bola: Open Golf de Michael Gerdes (licencia MIT). Árboles: Nature Kit de Kenney (CC0).",
       "archivos": [
         "minigolf/index.html",
@@ -78,6 +78,7 @@
         "estilo.js",
         "fx.js",
         "mano.js",
+        "net.js",
         "playa.js",
         "sfx.js",
         "sonido.js",

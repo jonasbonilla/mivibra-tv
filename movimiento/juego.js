@@ -173,6 +173,8 @@ export async function startGame(cfg) {
   // ---------- Jugadores ----------
   const NP = cfg.players || 2;
   const P = Array.from({ length: NP }, (_, k) => ({ k, name: k ? 'MiVibra' : 'Tú', av: null, slot: k, cpu: k > 0, color: MVLink.COLORS[k] || '#fff', cel: {} }));
+  // Partida en línea (net.js): el puesto 0 es el anfitrión; mi avatar va en mi puesto y lo mueve el celular de este equipo
+  const NET = window.MVNet && window.MVNet.on ? window.MVNet : { on: false };
   const BODY = [0, 1, 2, 3].map(() => new Cuerpo()), OLD = [0, 1, 2, 3].map(() => bodyReader()), EJ = [0, 1, 2, 3].map(() => new Espejo());
   MVLink.onPose((l, ts, d, slot) => { if (slot < 4 && l) { BODY[slot].feed(d.raw || l, ts, d.w); OLD[slot].feed(l, ts); EJ[slot].feed(d); } });
   let ANIMS = null, myRec = null;
@@ -182,7 +184,8 @@ export async function startGame(cfg) {
     if (!myRec) { const s = await readSaved(); myRec = s && s.vrm ? decodeAvatar(s.vrm) : null; }
     if (!myRec) myRec = Object.assign({}, DEFAULT, { name: 'Tú' });
     ANIMS = await loadAnims().catch(() => null);
-    for (let k = 0; k < NP; k++) { const rec = k === 0 ? myRec : PRESETS[(k + 3) % PRESETS.length]; P[k].av = await makeAv(rec); P[k].rec = rec; if (k === 0) P[0].name = myRec.name || 'Tú'; if (rec.color) P[k].color = rec.color; }
+    const mineK = NET.on ? NET.seat : 0;
+    for (let k = 0; k < NP; k++) { const rec = k === mineK ? myRec : PRESETS[(k + 3) % PRESETS.length]; P[k].av = await makeAv(rec); P[k].rec = rec; if (k === mineK) P[k].name = myRec.name || 'Tú'; if (rec.color) P[k].color = rec.color; }
   }
 
   // ---------- Contexto que recibe cada juego ----------
@@ -214,6 +217,9 @@ export async function startGame(cfg) {
     // pega un objeto a la mano (raqueta, bate, arco, palo, dardo…)
     hold(k, side, obj) { const a = P[k].av; if (!a) return; const h = a.humanoid.getRawBoneNode(side + 'Hand'); if (h) h.add(obj); },
     end(w, title, sub) { endGame(w, title, sub); },
+    online: NET.on ? NET : null,
+    /** ¿Este jugador se maneja en este equipo? (en línea, el del otro llega por la red) */
+    isLocal: (k) => !NET.on || k === NET.seat,
     start: () => begin(),
     menu: () => startMenu(),
   };
@@ -227,6 +233,7 @@ export async function startGame(cfg) {
   // ---------- Fin, foto y menús ----------
   function endGame(w, title, sub) {
     if (ctx.state === 'end') return;
+    if (NET.on) { try { window.parent.postMessage({ mv: 'online-end', code: NET.code, game: cfg.id, won: w === NET.seat, tie: w < 0, lost: w >= 0 && w !== NET.seat, rivalLeft: !!ctx.rivalLeft, sub: sub || '' }, '*'); } catch (e) {} again = { me: false, rival: false }; }
     ctx.state = 'end'; ctx.win = w; ctx.t = 0; MVHand.pauseEnabled = false; ui.meter(null); ui.keys(''); ui.touch([]);
     P.forEach((p, k) => { p.cel = {}; if (k !== w && p.cpu && p.av && p.av.anim && !(cfg.noDefeat || []).includes(k)) p.av.anim.play('Defeat', { loop: false, fade: 0.25 }); if (k !== w && !p.cpu && p.av && p.av.anim) p.av.anim.play('Idle', { fade: 0.3 }); });
     // ¿Ganó la máquina? Entonces ella celebra y tu avatar se pone triste (sin fiesta ni foto de celebración)
@@ -243,6 +250,11 @@ export async function startGame(cfg) {
     setTimeout(() => MVPhoto.take({ title, sub: cfg.title + (cfg.photoSub ? ' · ' + cfg.photoSub(ctx) : ''), slots: !W.cpu && MVLink.players[W.slot] ? [W.slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, W.av), done: endMenu }), 1900);
   }
   function endMenu() {
+    if (NET.on) {
+      MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: ctx.rivalLeft ? 'Tu rival se fue' : ctx.win === NET.seat ? '¡Ganaste!' : ctx.win < 0 ? '¡Empate!' : 'Gana ' + NET.rival, dim: 0.25,
+        items: (ctx.rivalLeft || !NET.open ? [] : [{ id: 'again', label: again.rival ? 'Revancha (' + NET.rival + ' quiere)' : 'Revancha', icon: '↻' }]).concat([{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
+      return;
+    }
     MVHand.menu({ kicker: 'FIN DEL JUEGO', title: cfg.endTitle ? cfg.endTitle(ctx) : (ctx.win >= 0 ? P[ctx.win].name + ' gana' : '¡Buen juego!'), dim: 0.25,
       items: [{ id: 'again', label: 'Revancha', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'edit', label: 'Cambiar mi avatar', icon: '☺' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'menu', onPick: menuPick });
   }
@@ -254,7 +266,12 @@ export async function startGame(cfg) {
       items: MODES.concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
   }
   function pause() {
-    if (ctx.state === 'menu' || ctx.state === 'end' || ctx.state === 'load' || MVHand.open) return; ctx.paused = true;
+    if (ctx.state === 'menu' || ctx.state === 'end' || ctx.state === 'load' || MVHand.open) return;
+    if (NET.on) {   // en línea el juego no se detiene: menú de mensajes rápidos y salir
+      MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: 'Contra ' + NET.rival, sub: 'El juego sigue mientras eliges.', items: QM.map((t, i) => ({ id: 'qm' + i, label: t, icon: '💬' })).concat([{ id: 'resume', label: 'Volver al juego', icon: '▶' }, { id: 'exit', label: 'Abandonar (cuenta como derrota)', icon: '✕' }]), back: 'resume', onPick: menuPick });
+      return;
+    }
+    ctx.paused = true;
     MVHand.menu({ kicker: 'EN PAUSA', title: 'Pausa', items: [{ id: 'resume', label: 'Continuar', icon: '▶' }, { id: 'again', label: 'Reiniciar', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'resume', onPick: menuPick });
   }
   async function setMode(id) {
@@ -272,6 +289,10 @@ export async function startGame(cfg) {
   function menuPick(id) {
     ctx.paused = false;
     if (id === 'resume') return;
+    if (NET.on && /^qm\d$/.test(id)) { sendQM(+id.slice(2)); return; }
+    if (NET.on && id === 'again') { again.me = true; NET.send({ t: 'again' }); if (again.rival) restartOnline(); else { ui.cue('Esperando que ' + NET.rival + ' acepte la revancha…', true, 8000); endMenu(); } return; }
+    if (NET.on && id === 'exit') { if (ctx.state === 'play') { NET.send({ t: 'bye' }); try { window.parent.postMessage({ mv: 'online-end', code: NET.code, game: cfg.id, won: false, tie: false, lost: true, quit: true }, '*'); } catch (e) {} }
+      if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); return; }
     if (id === 'lvl') { ctx.lvl = (ctx.lvl + 1) % LVL.length; return startMenu(); }
     if (id === 'menu') return startMenu();
     if (id === 'edit') { location.href = '../muneco/' + location.search; return; }
@@ -282,6 +303,74 @@ export async function startGame(cfg) {
   }
   MVHand.onPause = () => pause();
   $('pauseBtn').onclick = () => pause();
+
+
+  // ---------- Partida en línea: conexión, mensajes rápidos, muñeco del rival y revancha ----------
+  const QM = ['¡Buen tiro!', '¡Uy, casi!', '¡Vamos!', 'Buena partida', 'Ya vuelvo'];
+  let again = { me: false, rival: false };
+  function bubble(txt, mine) {
+    let b = document.getElementById('netBub');
+    if (!b) { b = document.createElement('div'); b.id = 'netBub'; b.style.cssText = 'position:fixed;right:250px;top:96px;z-index:60;padding:10px 16px;border-radius:16px 16px 4px 16px;background:#f4f5f6;color:#23262a;font:800 17px Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.3);transition:opacity .3s;pointer-events:none'; document.body.appendChild(b); }
+    b.textContent = (mine ? 'Tú: ' : '') + txt; b.style.opacity = '1'; clearTimeout(bubble.t); bubble.t = setTimeout(() => { b.style.opacity = '0'; }, 3500);
+  }
+  function sendQM(i) { if (!QM[i]) return; NET.send({ t: 'qm', i }); bubble(QM[i], true); }
+  // Ventanita con el muñeco del rival (sus movimientos del celular, en vivo) y la conexión
+  function netHud() {
+    const box = document.createElement('div'); box.id = 'netHud';
+    box.style.cssText = 'position:fixed;right:18px;top:84px;z-index:55;width:210px;border-radius:18px;overflow:hidden;background:rgba(30,32,36,.78);border:1px solid rgba(255,255,255,.2);color:#fff;font:600 13px Inter,system-ui,sans-serif';
+    box.innerHTML = '<canvas id="netCv" width="210" height="200" style="display:block;background:linear-gradient(180deg,rgba(59,130,246,.35),rgba(30,32,36,.2))"></canvas><div style="display:flex;justify-content:space-between;gap:6px;padding:8px 10px"><b id="netName"></b><span id="netPing" style="opacity:.85"></span></div>' +
+      (TOUCH ? '<button id="netMsg" style="width:100%;border:0;border-top:1px solid rgba(255,255,255,.2);background:none;color:#fff;font:700 13px Inter,sans-serif;padding:9px">Mensajes rápidos</button>' : '');
+    document.body.appendChild(box);
+    const mb = document.getElementById('netMsg'); if (mb) mb.onclick = (e) => { e.stopPropagation(); pause(); };
+    setInterval(() => { document.getElementById('netName').textContent = NET.rival; const pg = document.getElementById('netPing');
+      pg.textContent = NET.open ? '● EN VIVO ' + (NET.ping ? NET.ping + ' ms' : '') : 'Sin conexión'; pg.style.color = !NET.open ? '#ff8a80' : NET.ping > 250 ? '#fbbf24' : '#4ade80'; }, 1000);
+  }
+  let rivalPose = null, rivalPoseT = 0;
+  const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+  function drawRival() {
+    const cv = document.getElementById('netCv'); if (!cv) return; const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+    const l = rivalPose && performance.now() - rivalPoseT < 1500 ? rivalPose : null;
+    g.lineCap = 'round'; g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+    if (!l) { g.globalAlpha = 0.6; g.font = '600 13px Inter,sans-serif'; g.textAlign = 'center'; g.fillText(NET.open ? 'Su celular no envía cámara' : 'Conectando…', cv.width / 2, cv.height / 2); g.globalAlpha = 1; return; }
+    const X = (i) => (1 - l[i * 2]) * cv.width, Y = (i) => l[i * 2 + 1] * cv.height, ok = (i) => l[i * 2] != null;
+    g.lineWidth = 7; BONES.forEach(([a, b]) => { if (ok(a) && ok(b)) { g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(b), Y(b)); g.stroke(); } });
+    if (ok(0)) { g.beginPath(); g.arc(X(0), Y(0), 14, 0, 7); g.fill(); }
+  }
+  function restartOnline() { again = { me: false, rival: false }; MVHand.close(); onlineMode(); begin(); }
+  function onlineMode() {
+    const other = 1 - NET.seat;
+    ctx.mode = 'two'; ctx.modeInfo = MODES.find((m) => m.id === 'two') || { id: 'two', two: true };
+    P.forEach((p, k) => { p.cpu = k > 1; p.remote = k === other; });
+    P[NET.seat].slot = 0; P[other].slot = 3; P[NET.seat].name = (myRec && myRec.name) || NET.me; P[other].name = NET.rival;
+    ctx.rivalLeft = false;
+  }
+  function onlineBoot() {
+    ctx.state = 'menu'; $('connect').classList.add('on');
+    netHud(); setInterval(drawRival, 100);
+    MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: 'Conectando con ' + NET.rival + '…', sub: 'Sala ' + NET.code + '. Si tarda mucho, alguno de los dos tiene la conexión bloqueada.', items: [{ id: 'exit', label: 'Cancelar', icon: '✕' }], back: 'exit', onPick: menuPick });
+    let ready = { me: false, rival: false }, started = false;
+    const go = () => { if (started || !ready.me || !ready.rival) return; started = true; MVHand.close(); onlineMode(); begin(); };
+    NET.onOpen(() => { ready.me = true; NET.send({ t: 'ready', name: P[NET.seat].name }); go(); });
+    // El celular de este equipo manda su postura al rival (10 por segundo)
+    let lastPose = 0;
+    MVLink.onPose((l, ts, d, slot) => { if (slot !== 0 || !NET.open) return; const now = performance.now(); if (now - lastPose < 100) return; lastPose = now;
+      const f = []; for (let i = 0; i < 29; i++) { const p = l[i]; if (p && (p[2] == null || p[2] > 0.4)) f.push(Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000); else f.push(null, null); } NET.send({ t: 'pose', l: f }); });
+    NET.onMsg((d) => {
+      if (d.t === 'ready') { ready.rival = true; if (d.name) NET.rival = String(d.name).slice(0, 30); if (started) return; if (!ready.me && NET.open) { ready.me = true; NET.send({ t: 'ready', name: P[NET.seat].name }); } go(); }
+      else if (d.t === 'pose' && Array.isArray(d.l)) { rivalPose = d.l; rivalPoseT = performance.now(); }
+      else if (d.t === 'qm' && QM[d.i]) { bubble(NET.rival + ': ' + QM[d.i]); sfx.play('click'); }
+      else if (d.t === 'again') { again.rival = true; if (again.me) restartOnline(); else { ui.cue(NET.rival + ' quiere la revancha', true, 6000); if (ctx.state === 'end' && MVHand.open) endMenu(); } }
+      else if (d.t === 'bye') { rivalGone(); }
+      else if (cfg.net) cfg.net(ctx, d);
+    });
+    NET.onClose(() => { setTimeout(() => { if (!NET.open) rivalGone(); }, 6000); });
+    setTimeout(() => { if (!started) { MVHand.close(); MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: 'No se pudo conectar', sub: 'No logramos conectar los dos equipos. Prueba otra vez o con otro rival.', items: [{ id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick }); } }, 45000);
+  }
+  function rivalGone() {
+    if (ctx.rivalLeft) return; ctx.rivalLeft = true;
+    if (ctx.state === 'play') { ui.big(NET.rival + ' se fue', 'Ganas la partida', 2500); endGame(NET.seat, '¡Ganaste!', NET.rival + ' abandonó'); }
+    else if (ctx.state === 'end' && MVHand.open) endMenu();
+  }
 
   // ---------- Controles ----------
   const held = new Set(); ctx.held = held;
@@ -362,7 +451,7 @@ export async function startGame(cfg) {
   try { await loadAvatars(); } catch (e) { console.error(e); $('loading').textContent = 'No se pudo cargar el avatar'; return ctx; }
   if (cfg.setup) await cfg.setup(ctx);
   $('loading').style.display = 'none';
-  startMenu();
+  if (NET.on) onlineBoot(); else startMenu();
   ctx.pick = (id) => { MVHand.close(); menuPick(id); };
   return ctx;
 }

@@ -38,6 +38,32 @@
   acct.status = 'checking';
 
   function doc() { return firebase.firestore().collection('app').doc('config'); }
+  // Librería, Tienda y Cursos van en documentos aparte (app/libros, app/tienda, app/cursos): así el de las listas
+  // nunca pasa el límite de 1 MB de Firebase (antes iba todo junto y, lleno de libros, las listas dejaban de llegar).
+  var PARTS = { librosExtra: 'libros', tiendaExtra: 'tienda', cursosExtra: 'cursos' };
+  var partData = {}, partState = {}, partUnsub = {}, migrated = {};
+  function partDoc(n) { return firebase.firestore().collection('app').doc(n); }
+  function mergeParts() {
+    if (!acct.config) return;
+    Object.keys(PARTS).forEach(function (f) { var n = PARTS[f]; if (partState[n] === 'ok') acct.config[f] = partData[n]; });
+    // Superadministrador: lo que aún está dentro del documento de listas se pasa una vez a su documento propio
+    if (acct.isAdmin()) Object.keys(PARTS).forEach(function (f) {
+      var n = PARTS[f], v = acct.config[f];
+      if (partState[n] === 'none' && v && v.length && !migrated[n]) { migrated[n] = 1; setTimeout(function () { var o = {}; o[f] = v; acct.push(o); }, 1500); }
+    });
+  }
+  function listenParts() {
+    Object.keys(PARTS).forEach(function (f) {
+      var n = PARTS[f]; if (partUnsub[n]) return;
+      partState[n] = 'loading';
+      partUnsub[n] = partDoc(n).onSnapshot(function (snap) {
+        if (snap.exists && Array.isArray((snap.data() || {}).items)) { partState[n] = 'ok'; partData[n] = snap.data().items; } else partState[n] = 'none';
+        mergeParts(); MV.emit('acct');
+      }, function (e) { partUnsub[n] = null; partState[n] = /permission/i.test(e.code || e.message) ? 'denied' : 'none'; mergeParts(); });
+    });
+  }
+  acct.partsDenied = function () { return Object.keys(partState).some(function (n) { return partState[n] === 'denied'; }); };
+  acct.configSize = function () { try { var c = Object.assign({}, acct.config || {}); Object.keys(PARTS).forEach(function (f) { if (partState[PARTS[f]] === 'ok') delete c[f]; }); return JSON.stringify(c).length; } catch (e) { return 0; } };
   function sharedLists() {
     return S.lists.filter(function (l) { return l.type !== 'file' && !l.own; }).map(function (l) {
       var c = Object.assign({}, l); delete c.error; delete c.count; delete c.epgAuto; return c;
@@ -49,8 +75,30 @@
   }
 
   /** Guarda en la nube los cambios del superadministrador. */
-  acct.push = function (extra) {
+  acct.push = function (extra, inConfig) {
     if (!acct.isAdmin() || applying) return Promise.resolve();
+    extra = extra || null;
+    var partFields = extra && !inConfig ? Object.keys(extra).filter(function (f) { return PARTS[f]; }) : [];
+    if (partFields.length) {
+      var rest = {}; Object.keys(extra).forEach(function (f) { if (!PARTS[f]) rest[f] = extra[f]; });
+      return Promise.all(partFields.map(function (f) {
+        var n = PARTS[f];
+        return partDoc(n).set({ items: JSON.parse(JSON.stringify(extra[f])), updatedAt: Date.now(), by: MV.sync.user.email }).then(function () {
+          partState[n] = 'ok'; partData[n] = extra[f];
+          // Ya está en su documento: se saca del de las listas
+          var del = {}; del[f] = firebase.firestore.FieldValue.delete();
+          return doc().set(del, { merge: true }).catch(function () {});
+        }, function (e) {
+          if (!/permission/i.test(e.code || e.message)) throw e;
+          // Reglas viejas (solo dejan escribir app/config): se guarda como antes y se avisa
+          partState[n] = 'denied'; rest[f] = extra[f];
+        });
+      })).then(function () {
+        acct.pushError = '';
+        if (acct.partsDenied()) MV.toast('Actualiza las reglas de Firestore (Ajustes › Cuentas) para que la Librería y la Tienda no llenen el espacio de las listas', 7000);
+        return acct.push(Object.keys(rest).length ? rest : { forced: Date.now() }, true);
+      }).catch(function (e) { acct.pushError = e.message || e.code || 'Error al guardar'; MV.toast('No se pudo guardar: ' + acct.pushError, 6000); MV.emit('acct'); });
+    }
     var data = Object.assign(payload(), extra || {});
     var text = JSON.stringify(data);
     if (text === lastPushed && !extra) return Promise.resolve();
@@ -61,7 +109,9 @@
       lastPushed = text; acct.pushError = ''; acct.pushedAt = Date.now(); acct.pushing = false; MV.emit('acct');
     }).catch(function (e) {
       lastPushed = ''; acct.pushing = false;
-      acct.pushError = /permission/i.test(e.code || e.message) ? 'Firebase no dejó guardar: revisa que en las reglas de Firestore esté tu correo de superadministrador.' : (e.message || e.code || 'Error al guardar');
+      acct.pushError = /permission/i.test(e.code || e.message) ? 'Firebase no dejó guardar: revisa que en las reglas de Firestore esté tu correo de superadministrador.'
+        : /maximum allowed size|too large|exceeds/i.test(e.message || '') ? 'Lo compartido pasó el límite de 1 MB de Firebase. Actualiza las reglas de Firestore (Ajustes › Cuentas) para guardar la Librería y la Tienda aparte.'
+        : (e.message || e.code || 'Error al guardar');
       MV.toast('No se pudo enviar a tus usuarios: ' + acct.pushError, 6000); MV.emit('acct');
     });
   };
@@ -102,6 +152,7 @@
 
   function apply(cfg) {
     acct.config = cfg;
+    mergeParts();
     applying = true;
     try {
       var keyChanged = (cfg.tmdbKey || '') !== (P.tmdbKey || '');
@@ -147,6 +198,7 @@
   function listenConfig() {
     if (cfgUnsub) return;
     acct.status = 'pending';
+    listenParts();
     cfgUnsub = doc().onSnapshot(function (snap) {
       if (!snap.exists) {
         acct.status = 'ok';

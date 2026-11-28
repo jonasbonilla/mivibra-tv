@@ -2775,7 +2775,12 @@
       var cl = ((MV.acct.config || {}).lists || []).length, mineN = S.lists.filter(function (l) { return l.type !== 'file'; }).length;
       share = '<div class="panel glass"><h2>Compartidas con tus usuarios</h2>' +
         '<div class="line"><div class="t"><b>' + (MV.acct.pushing ? 'Enviando…' : MV.acct.pushError ? 'No se pudo enviar' : cl === mineN ? '✓ ' + cl + (cl === 1 ? ' lista en la nube' : ' listas en la nube') : 'En la nube hay ' + cl + ' de ' + mineN + ' listas') + '</b><span>' + esc(MV.acct.pushError || (MV.acct.pushedAt ? 'Último envío: ' + MV.fmtTime(MV.acct.pushedAt) : 'Tus usuarios reciben estas listas, las claves y el orden del menú')) + '</span></div>' +
-        '<button class="btn sm f" data-act="pushNow">' + IC.refresh + 'Enviar a todos ahora</button></div></div>';
+        '<button class="btn sm f" data-act="pushNow">' + IC.refresh + 'Enviar a todos ahora</button></div>' +
+        (function () {
+          var kb = Math.round((MV.acct.configSize ? MV.acct.configSize() : 0) / 1024), warn = kb > 800 || (MV.acct.partsDenied && MV.acct.partsDenied());
+          return '<div class="line"><div class="t"><b>' + (warn ? '⚠ ' : '') + 'Espacio de lo compartido: ' + kb + ' KB de 1024</b><span>' +
+            (MV.acct.partsDenied && MV.acct.partsDenied() ? 'Faltan las reglas nuevas de Firestore: la Librería y la Tienda se guardan junto a las listas y pueden llenar el espacio. Publica las reglas de firestore.rules en Firebase.' : kb > 800 ? 'Casi lleno: si pasa de 1024 KB las listas dejan de llegar a tus usuarios.' : 'Listas, claves y ajustes. La Librería, la Tienda y los Cursos van aparte.') + '</span></div></div>';
+        })() + '</div>';
     }
     if (MV.acct.isAdmin()) {
       var TT = MV.testOn();

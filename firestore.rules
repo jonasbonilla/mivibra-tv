@@ -9,8 +9,9 @@ service cloud.firestore {
     function allowed() {
       return admin() || (signedIn() && (cfg().open == true || request.auth.token.email.lower() in cfg().allowed));
     }
-    // Listas, cuentas Xtream y claves: solo el superadministrador escribe; los usuarios permitidos leen
-    match /app/config {
+    // Listas, cuentas Xtream y claves (app/config) y la Librería, la Tienda y los Cursos (app/libros, app/tienda, app/cursos):
+    // solo el superadministrador escribe; los usuarios permitidos leen
+    match /app/{doc} {
       allow read: if allowed();
       allow write: if admin();
     }

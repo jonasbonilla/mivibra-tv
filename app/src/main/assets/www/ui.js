@@ -5578,6 +5578,9 @@
       var hb = view.name === 'home' && !MV.modalOpen() ? document.querySelector('.vlive .scr') : null, r = hb && hb.getBoundingClientRect();
       var ok = r && r.width > 120;
       b.classList.toggle('ythero', !!ok);
+      // Con el video dentro del recuadro, el botón de debajo queda tapado: el control va a los botones del reproductor
+      var under = document.querySelector('.vlive .scr');
+      if (under) { under.disabled = !!ok; if (ok && document.activeElement === under) { var pb = b.querySelector('.ytmc [data-yt="toggle"], .ytmc .iconbtn.f'); if (pb) pb.focus({ preventScroll: true }); } }
       if (!ok) {
         b.style.cssText = '';
         if (P.ytMiniMode === 'pause' && view.name !== 'home') {

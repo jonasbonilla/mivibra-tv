@@ -344,14 +344,16 @@
     var root = MV.scope(), cur = document.activeElement;
     // El mini reproductor de música está fuera de la pantalla principal: también se alcanza con el control
     var mini = root.id === 'app' ? document.querySelector('#mini:not([hidden])') : null;
-    if (!cur || !(root.contains(cur) || (mini && mini.contains(cur))) || !cur.classList || !cur.classList.contains('f')) {
+    // El video de YouTube en pequeño (o dentro del recuadro del Inicio) también: sus botones se alcanzan con el control
+    var ytm = root.id === 'app' ? document.querySelector('#ytp.ytmini:not([hidden]):not(.ytaway)') : null;
+    if (!cur || !(root.contains(cur) || (mini && mini.contains(cur)) || (ytm && ytm.contains(cur))) || !cur.classList || !cur.classList.contains('f')) {
       var first = Array.prototype.find.call(root.querySelectorAll('.f'), function (el) { return usable(el, el.getBoundingClientRect()); });
       if (first) { first.focus({ preventScroll: true }); reveal(first); }
       return;
     }
     var c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
     var vh = window.innerHeight, inSide = !!cur.closest('.side'), best = null, bestScore = Infinity;
-    var myGroup = cur.closest(GROUP);
+    var myGroup = cur.closest(GROUP) || (ytm && ytm.contains(cur) ? ytm : null);
     function consider(el, clip) {
       if (el === cur) return;
       var r = el.getBoundingClientRect();
@@ -374,6 +376,7 @@
       if (seen.has(g)) return; seen.add(g); groups.push(g);
     });
     if (mini) groups.push(mini);
+    if (ytm) groups.push(ytm);
     function consider2(el) {
       if (!inSide && dir !== 'left' && el.closest('.side')) return;
       var r = el.getBoundingClientRect();

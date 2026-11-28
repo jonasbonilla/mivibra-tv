@@ -2532,6 +2532,8 @@
       }).catch(function () { return null; });
     });
   };
+  /** Ficha de una serie en TMDB con su id de IMDb (para pedir los videos a los addons por temporada y capítulo) */
+  MV.tmdbTvInfo = function (tvId) { return P.tmdbKey ? tmdb('/tv/' + tvId, '&append_to_response=external_ids').catch(function () { return null; }) : Promise.resolve(null); };
   /** Todos los episodios de TMDB en orden (para listas que numeran seguido: anime con 131 capítulos en "Temporada 1"). */
   MV.tmdbAllEps = function (tvId) {
     return tmdb('/tv/' + tvId).then(function (d) {

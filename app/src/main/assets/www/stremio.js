@@ -531,7 +531,7 @@
     var anim = /^(kitsu|mal|anilist|anidb)[:_]/i.test(st.id);
     var tys = anim ? ['series', 'anime'] : ['series'];
     function fetchMeta(b, ty, id) {
-      return withTimeout(MV.getJSON(b + '/meta/' + ty + '/' + encodeURIComponent(id) + '.json'), 12000).then(function (j) { return j && j.meta && (j.meta.videos || []).length ? j.meta : null; }).catch(function () { return null; });
+      return withTimeout(MV.getJSON(b + '/meta/' + ty + '/' + encodeURIComponent(id) + '.json'), 9000).then(function (j) { return j && j.meta && (j.meta.videos || []).length ? j.meta : null; }).catch(function () { return null; });
     }
     function eps(meta) {
       return (meta.videos || []).filter(function (v) { return (v.season || 0) > 0 || v.episode || v.number; }).map(function (v) {
@@ -593,10 +593,35 @@
       }
       return next();
     }
+    // Plan A2: la lista de capítulos de TMDB (series nuevas o asiáticas que los addons aún no listan, o con el nombre en otro idioma).
+    // Cada capítulo se pide a los addons como "tt…:temporada:capítulo", que es lo que entienden casi todos.
+    function byTmdb() {
+      if (anim || !MV.tmdbTvInfo) return Promise.resolve([]);
+      var m0 = /^tmdb:(\d+)/.exec(st.id || '');
+      var idP = m0 ? Promise.resolve(+m0[1]) : item._tvId ? Promise.resolve(item._tvId) : MV.tmdbTvId ? MV.tmdbTvId(item) : Promise.resolve(null);
+      return idP.then(function (tv) {
+        if (!tv) return [];
+        item._tvId = tv;
+        return MV.tmdbTvInfo(tv).then(function (d) {
+          if (!d) return [];
+          var tt = (d.external_ids && d.external_ids.imdb_id) || '', today = new Date().toISOString().slice(0, 10);
+          if (tt && st.id) MV.stAlt(st.id, tt);
+          var ss = (d.seasons || []).filter(function (x) { return x.season_number > 0 && x.episode_count > 0; }).map(function (x) { return x.season_number; });
+          return Promise.all(ss.map(function (n) { return MV.tmdbSeason(tv, n).then(function (list) { return (list || []).map(function (e) { return { s: n, e: e }; }); }); })).then(function (all) {
+            var out = [];
+            all.forEach(function (a) { a.forEach(function (x) {
+              if (x.e.date && x.e.date > today) return;   // todavía no ha salido
+              out.push({ season: x.s, ep: x.e.ep, title: x.e.name || ('Episodio ' + x.e.ep), url: '', stId: (tt || 'tmdb:' + tv) + ':' + x.s + ':' + x.e.ep, img: x.e.still || '', plot: x.e.overview || '', date: x.e.date || '' });
+            }); });
+            return out;
+          });
+        });
+      }).catch(function () { return []; });
+    }
     return Promise.all(jobs).then(function (metas) {
       // Algunos catálogos (p. ej. Crunchyroll) dan la ficha pero sin números de capítulo: esa no sirve
       metas = metas.filter(function (m) { return m && eps(m).length; });
-      if (!metas.length) return byName();
+      if (!metas.length) return byTmdb().then(function (t) { return t.length ? t : byName(); });
       var meta = metas[0];
       var imdb = metas.map(function (m) { return m.imdb_id || (/^tt\d+$/.test(m.id) ? m.id : ''); }).filter(Boolean)[0] || (item._meta && item._meta.imdb) || '';
       if (imdb) MV.stAlt(st.id, imdb);

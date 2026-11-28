@@ -128,16 +128,17 @@
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="lbfd-cred" value="Dominio público">' +
       '<div class="chips" style="margin-top:10px">' + Object.keys(KIND).map(function (k) { return '<button class="chip f' + (k === 'libro' ? ' on' : '') + '" data-act="lbFdKind" data-arg="' + k + '">' + KIND[k] + '</button>'; }).join('') + '</div>' +
       '<p id="lbfd-msg" class="muted" style="min-height:22px;margin:12px 0 0"></p>' +
-      '<div class="btns"><button class="btn f" data-act="lbFdGo" id="lbfd-go">Buscar libros y publicar</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
+      '<div class="btns"><button class="btn f" data-act="lbFdGo" id="lbfd-go">Buscar libros y publicar</button><button class="btn ghost f" data-act="lbFdBg" id="lbfd-bg" hidden>Seguir en segundo plano</button><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
   }
-  var fdKind = 'libro', fdBusy = false;
+  var fdKind = 'libro', fdBusy = false, fdBg = false, fdTask = null;
   function folderGo() {
     if (fdBusy) return;
-    var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }, msg = function (t) { var e = document.getElementById('lbfd-msg'); if (e) e.textContent = t; };
+    var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }, msg = function (t) { var e = document.getElementById('lbfd-msg'); if (e && !fdBg) e.textContent = t; if (fdTask) fdTask.set(t); };
     var url = v('lbfd-url'), cat = v('lbfd-cat'), cred = v('lbfd-cred');
     if (!/^https?:\/\//.test(url)) return msg('Pega el enlace de la carpeta (empieza por https://).');
     if (!MV.cloudBooks) return msg('Actualiza la app para usar esta opción.');
-    fdBusy = true; var go = document.getElementById('lbfd-go'); if (go) go.disabled = true;
+    fdBusy = true; fdBg = false; var go = document.getElementById('lbfd-go'); if (go) go.disabled = true;
+    fdTask = MV.bg ? MV.bg.start('Librería') : null; var bgb = document.getElementById('lbfd-bg'); if (bgb) bgb.hidden = false;
     msg('Leyendo la carpeta…');
     MV.cloudBooks(url).then(function (files) {
       files = (files || []).filter(function (f) { return f.url; });
@@ -183,15 +184,16 @@
       return Promise.all([one(), one(), one()]).then(function () { return out; });
     }).then(function (out) {
       var list = out.concat(raw()), size = JSON.stringify(list).length;
-      if (size > 700000) throw new Error('Son demasiados libros para guardarlos juntos (' + list.length + '). Publica carpetas más pequeñas.');
-      fdBusy = false; MV.closeModal(true); publish(list, out.length + (out.length === 1 ? ' libro publicado' : ' libros publicados') + ' en la Librería');
-    }).catch(function (e) { fdBusy = false; if (go) go.disabled = false; msg(e.message || 'No se pudo leer la carpeta'); });
+      if (size > 900000) throw new Error('Son demasiados libros para guardarlos juntos (' + list.length + '). Publica carpetas más pequeñas.');
+      fdBusy = false; if (!fdBg) MV.closeModal(true); if (fdTask) { fdTask.done(); fdTask = null; } publish(list, out.length + (out.length === 1 ? ' libro publicado' : ' libros publicados') + ' en la Librería');
+    }).catch(function (e) { fdBusy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (fdTask) { fdTask.done(fdBg ? 'Librería: ' + m : ''); fdTask = null; } msg(m); });
   }
 
   Object.assign(MV.ACT, {
     lbFolder: function () { fdKind = 'libro'; folderForm(); },
     lbFdKind: function (k, el) { fdKind = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },
     lbFdGo: function () { folderGo(); },
+    lbFdBg: function () { fdBg = true; MV.closeModal(true); MV.toast('Sigo publicando en segundo plano: puedes seguir usando la app', 3500); },
     lbFill: function () { fillAll(); },
     lbGo: function () { MV.go('libreria'); },
     lbCat: function (c) { cat = c; MV.rerender(); },

@@ -5086,7 +5086,9 @@
       // Con el ecualizador encendido se usa el reproductor que pasa por él (si esa canción lo permite)
       useEl(eqOn() && !cur._noEq && ensureEq() ? eqEl : plain);
       if (el === eqEl && ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
-      el.src = cur.url;
+      // Canciones de la nube (Drive, MediaFire, MEGA…): primero se averigua la dirección que se puede reproducir
+      if (cur.src && !cur._src) { var me = cur; setStatus('Preparando…'); me.src().then(function (u) { me._src = u; if (queue[idx] === me) start(); }, function (e) { if (queue[idx] === me) { setStatus((e && e.message) || 'No se pudo abrir la canción'); draw(); } }); return; }
+      el.src = cur._src || cur.url;
       var p = el.play(); if (p && p.catch) p.catch(function () {});
       if (cur.kind === 'radio' && cur.uuid) MV.getText(RB() + '/url/' + cur.uuid).catch(function () {});
     }
@@ -6409,6 +6411,7 @@
     var b = btoa(unescape(encodeURIComponent(path))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return 'https://appassets.androidplatform.net/media/' + b + '.' + ext;
   }
+  MV.mediaUrl = mediaUrl;
   function scanMusic() {
     if (!A) { MV.toast('Disponible en la app instalada'); return; }
     if (!A.hasStorageAccess()) { MV.toast('Dale permiso a MiVibra TV para ver tus archivos y vuelve'); A.requestStorageAccess(); return; }
@@ -6448,11 +6451,12 @@
     }).join('') + '</div>';
   }
   VIEWS.music = function () {
-    var tabs = [['ytm', 'YouTube Music'], ['mine', 'Mi música'], ['free', 'Música libre'], ['lists', 'Mis listas']];
+    var tabs = [['ytm', 'YouTube Music'], ['mivibra', 'De MiVibra'], ['mine', 'Mi música'], ['free', 'Música libre'], ['lists', 'Mis listas']];
     var html = top('Música') + '<div class="chips">' + tabs.map(function (t) { return '<button class="chip f' + (MUSIC.tab === t[0] ? ' on' : '') + '" data-act="musicTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (MUSIC.tab === 'apps') MUSIC.tab = 'mine';
     if (MUSIC.tab === 'ytm') return html + ytMusic();
     if (MUSIC.tab === 'lists') return html + playlistsView();
+    if (MUSIC.tab === 'mivibra' && MV.musicaView) return html + MV.musicaView();
     html += '<div class="btns" style="margin:-4px 0 12px"><button class="btn ghost sm f" data-act="eqOpen">' + IC.eq + 'Ecualizador' + (P.eq && P.eq.on ? ' · encendido' : '') + '</button></div>';
     if (MUSIC.tab === 'free') {
       loadAudius();

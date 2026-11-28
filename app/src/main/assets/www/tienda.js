@@ -6,6 +6,22 @@
    Todos los juegos son gratis. Las expansiones (tipo "dlc") llevan "de" = id del juego y se cargan con ?dlc=a,b */
 (function () {
   'use strict';
+  /** Tareas en segundo plano (publicar carpetas en la Tienda o la Librería): una píldora abajo muestra el avance
+   *  mientras sigues usando la app; al terminar avisa. */
+  if (!window.MV.bg) window.MV.bg = (function () {
+    var box = null, tasks = [];
+    function paint() {
+      if (!box) { box = document.createElement('div'); box.id = 'bgTasks'; box.style.cssText = 'position:fixed;left:16px;bottom:96px;z-index:90;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(420px,80vw)'; document.body.appendChild(box); }
+      box.innerHTML = tasks.map(function (t) { return '<div style="padding:9px 14px;border-radius:14px;background:rgba(30,32,36,.9);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.3)"><b style="display:block">' + MV.esc(t.label) + '</b><span style="opacity:.85">' + MV.esc(t.text || 'Trabajando…') + '</span></div>'; }).join('');
+    }
+    return {
+      start: function (label) {
+        var t = { label: label, text: '' }; tasks.push(t); paint();
+        return { set: function (x) { t.text = x; paint(); }, done: function (x) { tasks = tasks.filter(function (y) { return y !== t; }); paint(); if (x) MV.toast(x, 5000); } };
+      },
+      busy: function () { return tasks.length; }
+    };
+  })();
   var MV = window.MV;
   if (!MV || !MV.VIEWS) return;
   var BASE = 'https://simank19.github.io/mivibra-tv/movimiento/';
@@ -286,18 +302,20 @@
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="tdrd-url" placeholder="https://drive.google.com/drive/folders/…">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="tdrd-cred" placeholder="Ej: Homebrew con permiso del autor">' +
       '<p id="tdrd-msg" class="muted" style="min-height:22px;margin:12px 0 0"></p>' +
-      '<div class="btns"><button class="btn f" data-act="tdRdGo" id="tdrd-go">Buscar juegos y publicar</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
+      '<div class="btns"><button class="btn f" data-act="tdRdGo" id="tdrd-go">Buscar juegos y publicar</button><button class="btn ghost f" data-act="tdRdBg" id="tdrd-bg" hidden>Seguir en segundo plano</button><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
   }
   function romDirGo() {
     if (RD.busy) return;
-    var msg = function (t) { var e = document.getElementById('tdrd-msg'); if (e) e.textContent = t; }, v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
+    var task = null, msg = function (t) { var e = document.getElementById('tdrd-msg'); if (e && !RD.bg) e.textContent = t; if (task) task.set(t); }, v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
     var url = v('tdrd-url'), cred = v('tdrd-cred'), x = sysOf(RD.sys);
     if (!x) return msg('Elige la consola de los juegos.');
     if (!/^https?:\/\//.test(url)) return msg('Pega el enlace de la carpeta (empieza por https://).');
     if (!MV.cloudFiles) return msg('Actualiza la app para usar esta opción.');
     var exts = (x.exts || []).concat(['zip', '7z', 'rar']).filter(function (e, i, a) { return a.indexOf(e) === i; });
     var re = new RegExp('\\.(' + exts.join('|') + ')$', 'i');
-    RD.busy = true; var go = document.getElementById('tdrd-go'); if (go) go.disabled = true; msg('Leyendo la carpeta…');
+    RD.busy = true; RD.bg = false; var go = document.getElementById('tdrd-go'); if (go) go.disabled = true;
+    task = MV.bg.start('Tienda: ' + x.name); var bgb = document.getElementById('tdrd-bg'); if (bgb) bgb.hidden = false;
+    msg('Leyendo la carpeta…');
     MV.cloudFiles(url, re).then(function (files) {
       files = (files || []).filter(function (f) { return f.url; });
       // .bin con su .cue: se publica solo el .cue (los .bin sueltos de PlayStation no abren solos)
@@ -326,9 +344,9 @@
       return Promise.all([one(), one()]).then(function () { return out; });
     }).then(function (out) {
       var list = out.concat(extraRaw());
-      if (JSON.stringify(list).length > 600000) throw new Error('Son demasiados juegos para guardarlos juntos. Publica carpetas más pequeñas.');
-      RD.busy = false; MV.closeModal(true); publish(list, out.length + (out.length === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda');
-    }).catch(function (e) { RD.busy = false; if (go) go.disabled = false; msg(e.message || 'No se pudo leer la carpeta'); });
+      if (JSON.stringify(list).length > 900000) throw new Error('Son demasiados juegos para guardarlos juntos. Publica carpetas más pequeñas.');
+      RD.busy = false; if (!RD.bg) MV.closeModal(true); task.done(); task = null; publish(list, out.length + (out.length === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda');
+    }).catch(function (e) { RD.busy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (task) { task.done(RD.bg ? 'Tienda: ' + m : ''); task = null; } msg(m); });
   }
 
   Object.assign(MV.ACT, {
@@ -337,6 +355,7 @@
     tdRomDir: function () { romDirForm(); },
     tdRdSys: function (k, el) { RD.sys = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },
     tdRdGo: function () { romDirGo(); },
+    tdRdBg: function () { RD.bg = true; MV.closeModal(true); MV.toast('Sigo publicando en segundo plano: puedes seguir usando la app', 3500); },
     tdEdit: function (id) { var g = extraRaw().filter(function (x) { return x.id === id; })[0]; if (g) { MV.closeModal(true); form(g); } },
     tdRemove: function (id) {
       var g = byId(id); if (!g) return;

@@ -746,6 +746,27 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** Canción de la música publicada que no se puede escuchar directo (MEGA viene cifrada): se baja a una caché
+     *  (las últimas 40) y se devuelve la ruta para el reproductor. */
+    @JavascriptInterface
+    fun audioFetch(id: String, url: String, ext0: String) {
+        dl.execute {
+            try {
+                val ext = ext0.lowercase().takeIf { it.matches(Regex("mp3|m4a|aac|flac|ogg|opus|wav")) } ?: "mp3"
+                val dir = File(a.cacheDir, "music"); dir.mkdirs()
+                val f = File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length + "." + ext)
+                if (!f.isFile || f.length() < 1000) {
+                    val tmp = File(dir, f.name + ".part")
+                    Fetch.get(url, tmp, decompress = false) { progress(id, it) }
+                    if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
+                }
+                f.setLastModified(System.currentTimeMillis())
+                dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+                reply(id, true, f.absolutePath)
+            } catch (e: Exception) { reply(id, false, e.message ?: "No se pudo bajar la canción") }
+        }
+    }
+
     /** Colecciones comprimidas (.zip/.rar/.7z con libros adentro): lista y saca un libro. */
     @JavascriptInterface
     fun bookPack(id: String, json: String) {

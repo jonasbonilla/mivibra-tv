@@ -1,0 +1,160 @@
+/* MiVibra TV · Música de MiVibra: canciones que publica el superadministrador (sus propias canciones) desde una carpeta
+   de Google Drive, MEGA, MediaFire o Dropbox, o una por una. Todos las escuchan en Música › De MiVibra.
+   Se guarda solo la ficha (título, artista, álbum, carátula y enlace) en app/musica; el archivo sigue en la nube. */
+(function () {
+  'use strict';
+  var MV = window.MV;
+  if (!MV) return;
+  var A = window.Android, esc = MV.esc || function (s) { return String(s); };
+  var AUDIO = /\.(mp3|m4a|aac|flac|ogg|opus|wav)$/i;
+  var sel = { album: '' };
+  function isAdmin() { return !!(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()); }
+  function raw() { var c = MV.acct && MV.acct.config; if (c && c.musicaExtra) { MV.save('musicaExtra', c.musicaExtra); return c.musicaExtra; } return MV.load('musicaExtra', []) || []; }
+  function extOf(s) { var m = AUDIO.exec(s.f || s.u || ''); return m ? m[1].toLowerCase() : 'mp3'; }
+  /** Dirección que el reproductor puede abrir */
+  function srcOf(s) {
+    var u = s.u || '';
+    var d = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(u) || /drive\.usercontent\.google\.com\/[^?]*\?(?:[^#]*&)?id=([\w-]{10,})/.exec(u);
+    if (d) return Promise.resolve('https://drive.usercontent.google.com/download?id=' + d[1] + '&export=download&confirm=t');
+    if (/dropbox\.com\//.test(u)) return Promise.resolve(u.replace(/[?&]dl=0/, '') + (u.indexOf('?') < 0 ? '?' : '&') + 'raw=1');
+    if (/mediafire\.com\//i.test(u) && MV.bookSrc) return MV.bookSrc({ url: u });
+    if (/^mega:|mega\.(nz|co\.nz)\//.test(u)) {
+      if (!(A && A.audioFetch)) return Promise.reject(new Error('Las canciones de MEGA se escuchan en la app instalada'));
+      var ext = extOf(s);
+      return MV.call('audioFetch', [u, ext], function (p) { if (MV.audio && p >= 0) { var x = document.getElementById('miniSub'); if (x) x.textContent = 'Bajando ' + p + '%'; } }).then(function (path) { return MV.mediaUrl(path, ext); });
+    }
+    return Promise.resolve(u);
+  }
+  function track(s) { return { kind: 'music', title: s.t, sub: [s.a, s.al].filter(Boolean).join(' · '), art: s.c || '', url: s.u, src: function () { return srcOf(s); }, mv: s.id }; }
+  function albums(list) {
+    var by = {}; list.forEach(function (s) { var k = s.al || 'Sencillos'; (by[k] = by[k] || []).push(s); });
+    return Object.keys(by).sort(function (a, b) { return (by[b][0].at || 0) - (by[a][0].at || 0); }).map(function (k) { return { name: k, songs: by[k], art: (by[k].filter(function (s) { return s.c; })[0] || {}).c || '', artist: by[k][0].a || '' }; });
+  }
+
+  MV.musicaView = function () {
+    var list = raw(), al = albums(list), cur = sel.album && al.filter(function (x) { return x.name === sel.album; })[0];
+    var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
+    if (!list.length) return adm + '<div class="empty glass"><h2>Música de MiVibra</h2><p class="muted">' + (isAdmin() ? 'Publica tus canciones desde una carpeta de Google Drive, MEGA, MediaFire o Dropbox: todos tus usuarios las escuchan aquí.' : 'Pronto habrá música aquí.') + '</p></div>';
+    if (cur) {
+      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muPlayAll" data-arg="' + esc(cur.name) + '">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="' + esc(cur.name) + '">Aleatorio</button></div>' +
+        '<div class="mu-head">' + (cur.art ? '<img src="' + esc(cur.art) + '" alt="" onerror="this.remove()">' : '') + '<div><h2>' + esc(cur.name) + '</h2><p class="muted">' + esc(cur.artist) + ' · ' + cur.songs.length + (cur.songs.length === 1 ? ' canción' : ' canciones') + '</p></div></div>' +
+        '<div class="tracks">' + cur.songs.map(function (s, i) {
+          var on = MV.audio && MV.audio.current() && MV.audio.current().url === s.u;
+          return '<div class="mu-row"><button class="track f' + (on ? ' on' : '') + '" data-act="muPlay" data-arg="' + esc(cur.name) + '|' + i + '"><div class="art" style="--h:' + MV.hue(s.t) + '">' + (s.c ? '<img loading="lazy" src="' + esc(s.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s.t) + '</b><span>' + esc(s.a || '') + '</span></div></button>' +
+            (isAdmin() ? '<button class="td-del f" data-act="muDel" data-arg="' + esc(s.id) + '" aria-label="Quitar canción">✕</button>' : '') + '</div>';
+        }).join('') + '</div>';
+    }
+    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button></div>' +
+      '<div class="mu-grid">' + al.map(function (x) {
+        return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + ' · ' + x.songs.length + '</small></button>';
+      }).join('') + '</div>';
+  };
+
+  // ---------- Información de cada canción (iTunes): carátula, álbum y género ----------
+  function lookup(artist, title) {
+    var q = (artist ? artist + ' ' : '') + title;
+    var url = 'https://itunes.apple.com/search?media=music&entity=song&limit=3&country=co&term=' + encodeURIComponent(q);
+    var get = MV.getSmallJSON && A ? MV.getSmallJSON(url) : fetch(url).then(function (r) { return r.json(); });
+    return get.then(function (j) {
+      var r = (j.results || [])[0]; if (!r) return {};
+      return { c: String(r.artworkUrl100 || '').replace('100x100bb', '600x600bb'), al: r.collectionName || '', a: r.artistName || '', g: r.primaryGenreName || '' };
+    }).catch(function () { return {}; });
+  }
+  function parseName(file) {
+    var b = String(file || '').replace(AUDIO, '').replace(/[_]+/g, ' ').replace(/^\s*\d{1,3}\s*[-.)]\s*/, '').trim();
+    var m = b.split(/\s+[-–—]\s+/);
+    return m.length > 1 ? { a: m[0].trim(), t: m.slice(1).join(' - ').trim() } : { a: '', t: b };
+  }
+  function publish(list, msg) {
+    if (!MV.acct || !MV.acct.push) return MV.toast('Inicia sesión con la cuenta de superadministrador');
+    MV.acct.push({ musicaExtra: list }).then(function () { if (MV.acct.pushError) return; if (MV.acct.config) MV.acct.config.musicaExtra = list; MV.save('musicaExtra', list); MV.toast(msg, 4000); MV.rerender(); });
+  }
+  var busy = false, bgMode = false;
+  function folderForm() {
+    MV.modal('<h2>Publicar carpeta de música</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Google Drive, MEGA, MediaFire o Dropbox). MiVibra trae las canciones (MP3, M4A, FLAC, OGG, WAV), también de las subcarpetas, y busca sola la carátula y el álbum. Si los archivos se llaman «Artista - Canción», mejor.</p>' +
+      '<label class="muted lab">Enlace de la carpeta</label><input class="in f" id="muf-url" placeholder="https://drive.google.com/drive/folders/…">' +
+      '<label class="muted lab">Artista (si todas son del mismo, opcional)</label><input class="in f" id="muf-art">' +
+      '<label class="muted lab">Álbum (opcional: si no, el nombre de la subcarpeta o el que se encuentre)</label><input class="in f" id="muf-al">' +
+      '<p id="muf-msg" class="muted" style="min-height:22px;margin:12px 0 0"></p>' +
+      '<div class="btns"><button class="btn f" data-act="muFolderGo" id="muf-go">Buscar canciones y publicar</button><button class="btn ghost f" data-act="muBg" id="muf-bg" hidden>Seguir en segundo plano</button><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
+  }
+  function folderGo() {
+    if (busy) return;
+    var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
+    var url = v('muf-url'), art0 = v('muf-art'), al0 = v('muf-al'), task = null;
+    var msg = function (t) { var e = document.getElementById('muf-msg'); if (e && !bgMode) e.textContent = t; if (task) task.set(t); };
+    if (!/^https?:\/\//.test(url)) return msg('Pega el enlace de la carpeta (empieza por https://).');
+    if (!MV.cloudFiles) return msg('Actualiza la app para usar esta opción.');
+    busy = true; bgMode = false; var go = document.getElementById('muf-go'); if (go) go.disabled = true;
+    task = MV.bg ? MV.bg.start('Música') : null; var bgb = document.getElementById('muf-bg'); if (bgb) bgb.hidden = false;
+    msg('Leyendo la carpeta…');
+    MV.cloudFiles(url, AUDIO).then(function (files) {
+      files = (files || []).filter(function (f) { return f.url; });
+      if (!files.length) {
+        var seen = MV.cloudSeen ? MV.cloudSeen() : [];
+        if (seen.private) throw new Error('Google Drive pide iniciar sesión: comparte la carpeta como «Cualquier persona con el enlace».');
+        throw new Error(seen.length ? 'La carpeta no tiene canciones (MP3, M4A, FLAC, OGG o WAV). Por ejemplo: ' + seen.slice(0, 4).join(', ') : 'No pude leer nada en esa carpeta. Revisa el enlace y que esté compartida como pública.');
+      }
+      var have = {}; raw().forEach(function (s) { have[s.u] = 1; });
+      files = files.filter(function (f) { return !have[f.url]; });
+      if (!files.length) throw new Error('Todas las canciones de esa carpeta ya están publicadas');
+      if (files.length > 1500) { msg('Son ' + files.length + ' canciones: publico las primeras 1500.'); files = files.slice(0, 1500); }
+      var out = [], i = 0, done = 0, stamp = Date.now();
+      function one() {
+        var f = files[i++]; if (!f) return Promise.resolve();
+        var file = f.file || f.title || '', n = parseName(file), artist = art0 || n.a, sub = String(f.path || '').split(' / ').pop();
+        return lookup(artist, n.t).then(function (m) {
+          out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || (sub && sub !== '/' ? sub : '') || m.al || '', c: m.c || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
+          done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
+        }).then(function () { return new Promise(function (r) { setTimeout(r, 250); }); }).then(one);
+      }
+      return Promise.all([one(), one(), one()]).then(function () { return out; });
+    }).then(function (out) {
+      var list = out.concat(raw());
+      if (JSON.stringify(list).length > 900000) throw new Error('Son demasiadas canciones para guardarlas juntas. Publica carpetas más pequeñas.');
+      busy = false; if (!bgMode) MV.closeModal(true); if (task) task.done(); publish(list, out.length + (out.length === 1 ? ' canción publicada' : ' canciones publicadas') + ' en Música › De MiVibra');
+    }).catch(function (e) { busy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (task) task.done(bgMode ? 'Música: ' + m : ''); msg(m); });
+  }
+  function oneForm() {
+    MV.modal('<h2>Publicar una canción</h2>' +
+      '<label class="muted lab">Enlace del archivo (Drive, MEGA, MediaFire, Dropbox o directo)</label><input class="in f" id="mu1-u">' +
+      '<label class="muted lab">Título</label><input class="in f" id="mu1-t">' +
+      '<label class="muted lab">Artista</label><input class="in f" id="mu1-a">' +
+      '<label class="muted lab">Álbum (opcional)</label><input class="in f" id="mu1-al">' +
+      '<label class="muted lab">Carátula (enlace a una imagen, opcional: si no, se busca)</label><input class="in f" id="mu1-c">' +
+      '<p id="mu1-msg" class="muted" style="min-height:22px"></p><div class="btns"><button class="btn f" data-act="muOneGo">Publicar</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
+  }
+  Object.assign(MV.ACT, {
+    muAlbum: function (n) { sel.album = n || ''; MV.rerender(); },
+    muPlay: function (a) { var p = String(a).split('|'), al = albums(raw()).filter(function (x) { return x.name === p[0]; })[0]; if (!al) return; MV.audio.shuffle(false); MV.audio.play(al.songs.map(track), +p[1]); setTimeout(MV.rerender, 50); },
+    muPlayAll: function (n) { var al = albums(raw()).filter(function (x) { return x.name === n; })[0]; if (!al) return; MV.audio.shuffle(false); MV.audio.play(al.songs.map(track), 0); setTimeout(MV.rerender, 50); },
+    muShuffle: function (n) { var l = n ? (albums(raw()).filter(function (x) { return x.name === n; })[0] || { songs: [] }).songs : raw(); if (!l.length) return; MV.audio.shuffle(true); MV.audio.play(l.map(track), Math.floor(Math.random() * l.length)); setTimeout(MV.rerender, 50); },
+    muFolder: function () { folderForm(); },
+    muFolderGo: function () { folderGo(); },
+    muBg: function () { bgMode = true; MV.closeModal(true); MV.toast('Sigo publicando en segundo plano: puedes seguir usando la app', 3500); },
+    muOne: function () { oneForm(); },
+    muOneGo: function () {
+      var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }, m = function (t) { var e = document.getElementById('mu1-msg'); if (e) e.textContent = t; };
+      var u = v('mu1-u'), t = v('mu1-t'), a = v('mu1-a'), al = v('mu1-al'), c = v('mu1-c');
+      if (!/^https?:\/\//.test(u)) return m('Pega el enlace del archivo.');
+      if (!t) { var n = parseName(decodeURIComponent(u.split('/').pop().split('?')[0])); t = n.t; a = a || n.a; }
+      m('Buscando la carátula…');
+      (c && al ? Promise.resolve({}) : lookup(a, t)).then(function (x) {
+        var s = { id: 'm-' + Date.now().toString(36), t: t, a: a || x.a || '', al: al || x.al || '', c: c || x.c || '', g: x.g || '', u: u, f: u.split('/').pop().split('?')[0], at: Date.now() };
+        MV.closeModal(true); publish([s].concat(raw()), 'Canción publicada: ' + s.t);
+      });
+    },
+    muDel: function (id) {
+      var s = raw().filter(function (x) { return x.id === id; })[0]; if (!s) return;
+      MV.confirm('¿Quitar «' + s.t + '»?', 'Deja de aparecer para todos. El archivo sigue en tu nube.', 'Quitar').then(function (ok) { if (ok) publish(raw().filter(function (x) { return x.id !== id; }), 'Canción quitada'); });
+    }
+  });
+  if (MV.on) MV.on('acct', function () { if (MV.viewName && MV.viewName() === 'music' && !MV.modalOpen()) MV.rerender(); });
+  var css = document.createElement('style');
+  css.textContent = '.mu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mu-card{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}' +
+    '.mu-cov{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,hsl(var(--h),55%,45%),hsl(var(--h),55%,25%));border:1px solid var(--line)}.mu-cov img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}.mu-cov i{font-style:normal;font-size:48px;opacity:.7}' +
+    '.mu-card b{font-size:15px;line-height:1.2}.mu-card small{font-size:12px;opacity:.75}.mu-card:focus .mu-cov{outline:3px solid var(--accent);outline-offset:2px}' +
+    '.mu-head{display:flex;gap:16px;align-items:center;margin:0 0 14px}.mu-head img{width:120px;height:120px;border-radius:14px;object-fit:cover}.mu-head h2{margin:0}' +
+    '.mu-row{display:flex;gap:8px;align-items:center}.mu-row .track{flex:1}.mu-row .td-del{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:inherit}';
+  document.head.appendChild(css);
+})();

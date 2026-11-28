@@ -221,21 +221,35 @@
     if (PEND[k]) return PEND[k];
     var q = splitTitle(b); if (!q.t) return Promise.resolve({ d: '', c: '' });
     var out = { d: '', c: '' };
-    var gq = 'intitle:' + q.t + (q.a ? ' inauthor:' + q.a : '');
-    var google = function () { return getJSON('https://www.googleapis.com/books/v1/volumes?maxResults=6&printType=books&q=' + encodeURIComponent(gq)).then(function (j) {
-      var best = '', es = '', cov = '', covEs = '';
-      (j.items || []).forEach(function (it) {
-        var v = it.volumeInfo || {}, d = stripTags(v.description), cv = gbCover(v);
-        if (d.length > 60) { if (!best) best = d; if (!es && v.language === 'es') es = d; }
-        if (cv) { if (!cov) cov = cv; if (!covEs && v.language === 'es') covEs = cv; }
-        if (!out.a && v.authors && v.authors[0]) out.a = v.authors[0];
-        if (!out.g && v.categories && v.categories.length) out.g = v.categories.slice(0, 3);
-      });
-      if (!out.d) out.d = es || best;
-      if (!out.c && !out.lc) out.c = covEs || cov;
-    }); };
+    // Los archivos se llaman "Título - Autor" o "Autor - Título": se prueba en ese orden, luego al revés y luego sin separar
+    var tries = [['intitle:' + q.t + (q.a ? ' inauthor:' + q.a : ''), q.t, q.a]];
+    if (q.a) tries.push(['intitle:' + q.a + ' inauthor:' + q.t, q.a, q.t], [q.t + ' ' + q.a, q.t, q.a]);
+    var google = function () {
+      var i = 0;
+      var step = function () {
+        var tr = tries[i++]; if (!tr) return;
+        return getJSON('https://www.googleapis.com/books/v1/volumes?maxResults=6&printType=books&q=' + encodeURIComponent(tr[0])).then(function (j) {
+          var best = '', es = '', cov = '', covEs = '', items = j.items || [];
+          if (!items.length) return step();
+          if (i === 2 && !b.author) { q.t = tr[1]; q.a = tr[2]; }   // el nombre venía como "Autor - Título"
+          items.forEach(function (it) {
+            var v = it.volumeInfo || {}, d = stripTags(v.description), cv = gbCover(v);
+            if (d.length > 60) { if (!best) best = d; if (!es && v.language === 'es') es = d; }
+            if (cv) { if (!cov) cov = cv; if (!covEs && v.language === 'es') covEs = cv; }
+            if (!out.a && v.authors && v.authors[0]) out.a = v.authors[0];
+            if (!out.t && v.title) out.t = v.title;
+            if (!out.g && v.categories && v.categories.length) out.g = v.categories.slice(0, 3);
+          });
+          if (!out.d) out.d = es || best;
+          if (!out.c && !out.lc) out.c = covEs || cov;
+        });
+      };
+      return step();
+    };
     var openlib = function () {
-      return getJSON('https://openlibrary.org/search.json?limit=3&fields=key,cover_i&title=' + encodeURIComponent(q.t) + (q.a ? '&author=' + encodeURIComponent(q.a) : '')).then(function (j) {
+      var ol = function (t, a) { return getJSON('https://openlibrary.org/search.json?limit=3&fields=key,cover_i,title,author_name&title=' + encodeURIComponent(t) + (a ? '&author=' + encodeURIComponent(a) : '')); };
+      return ol(q.t, q.a).then(function (j) { return (j.docs || []).length || !q.a ? j : ol(q.a, q.t); }).then(function (j) {
+        var d0 = (j.docs || [])[0]; if (d0 && !out.a && d0.author_name) out.a = d0.author_name[0]; if (d0 && !out.t && d0.title) out.t = d0.title;
         var doc = (j.docs || []).filter(function (x) { return x.cover_i; })[0] || (j.docs || [])[0]; if (!doc) return;
         if (!out.c && !out.lc && doc.cover_i) out.c = 'https://covers.openlibrary.org/b/id/' + doc.cover_i + '-L.jpg';
         if (out.d || !doc.key) return;

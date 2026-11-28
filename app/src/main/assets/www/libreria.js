@@ -19,9 +19,39 @@
     if (/dropbox\.com\//.test(p)) return p.replace(/[?&](dl|raw)=\d/, '') + (p.indexOf('?') < 0 ? '?' : '&') + 'raw=1';
     return p;
   }
+  // ---------- Portada e información que faltan: se buscan solas (Google Books / Open Library) ----------
+  function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function mkey(b) { return 'libpub:' + b.url + (b.entry || ''); }
+  function metaFor(b) { return (MV.bookShelf && MV.bookShelf.metaOf && MV.bookShelf.metaOf({ key: mkey(b) })) || null; }
+  /** Une lo publicado con lo encontrado. Si el archivo se llamaba "Autor - Título", se corrige el orden. */
+  function merge(b, m) {
+    if (!m) return b;
+    var o = Object.assign({}, b);
+    if (m.t && m.a && (norm(m.a) === norm(o.nombre) || (o.autor && norm(m.t) === norm(o.autor)) || norm(o.nombre).indexOf(norm(m.a)) === 0 && norm(o.autor) === norm(m.t))) { o.nombre = m.t; o.autor = m.a; }
+    if (!o.portada && m.c) o.portada = m.c;
+    if (!o.descripcion && m.d) o.descripcion = String(m.d).slice(0, 300);
+    if (!o.autor && m.a) o.autor = m.a;
+    return o;
+  }
+  function filled(b) { return b.portada && b.descripcion ? b : merge(b, metaFor(b)); }
+  var LQ = [], LBUSY = 0, LSEEN = {}, LT = null;
+  function want(b) {
+    if (!(MV.bookShelf && MV.bookShelf.fetchMeta) || LSEEN[b.id] || (b.portada && b.descripcion) || metaFor(b)) return;
+    LSEEN[b.id] = 1; LQ.push(b); lNext();
+  }
+  function lNext() {
+    while (LBUSY < 2 && LQ.length) {
+      var b = LQ.shift(); LBUSY++;
+      MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') }).catch(function () { return {}; }).then(function (m) {
+        LBUSY--;
+        if (m && (m.c || m.d)) { clearTimeout(LT); LT = setTimeout(function () { if (MV.viewName && MV.viewName() === 'libreria' && !(MV.modalOpen && MV.modalOpen())) MV.rerender(); }, 900); }
+        setTimeout(lNext, 350);   // sin afán: Google limita las búsquedas seguidas
+      });
+    }
+  }
   function item(b) { return { key: 'lib:' + b.id, name: b.nombre, url: b.entry ? '' : b.url, entry: b.entry || undefined, packUrl: b.entry ? b.url : undefined, kind: b.tipo || 'libro', type: 'book', group: 'Librería MiVibra', poster: img(b.portada), author: b.autor || '', fromStore: 1 }; }
   /** Los que el usuario guardó: aparecen en Lectura como cualquier otro libro. */
-  MV.libreriaSaved = function () { var s = saved(); return raw().filter(function (b) { return s[b.id]; }).map(item); };
+  MV.libreriaSaved = function () { var s = saved(); return raw().filter(function (b) { return s[b.id]; }).map(function (b) { return item(filled(b)); }); };
 
   function cover(b) {
     return '<div class="lb-cover">' + (b.portada ? '<img src="' + esc(img(b.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '<b>' + esc(b.nombre) + '</b>' + (saved()[b.id] ? '<em class="td-tag ok">En tu Lectura</em>' : (b.fecha && Date.now() - Date.parse(b.fecha) < 21 * 864e5 ? '<em class="td-tag nw">Nuevo</em>' : '')) + '</div>';
@@ -29,7 +59,8 @@
   MV.VIEWS.libreria = function () {
     var all = raw(), cats = ['Todas'].concat(all.map(function (b) { return b.categoria; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }));
     if (cats.indexOf(cat) < 0) cat = 'Todas';
-    var list = all.filter(function (b) { return cat === 'Todas' || b.categoria === cat; });
+    var list = all.filter(function (b) { return cat === 'Todas' || b.categoria === cat; }).map(function (b) { var f = filled(b); if (!f.portada || !f.descripcion) want(b); return f; });
+    var missing = all.filter(function (b) { return !b.portada || !b.descripcion; }).length;
     return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 12px 0 0">Publicar libro</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
       (cats.length > 2 ? '<div class="chips" style="margin-bottom:16px">' + cats.map(function (c) { return '<button class="chip f' + (cat === c ? ' on' : '') + '" data-act="lbCat" data-arg="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
       (list.length ? '<div class="lb-grid">' + list.map(function (b) { return '<div class="lb-wrap"><button class="lb-card f" data-act="lbOpen" data-arg="' + esc(b.id) + '">' + cover(b) + '<span>' + esc(b.autor || KIND[b.tipo] || '') + '</span></button>' + (isAdmin() ? '<button class="td-del lb-del f" data-act="lbRemove" data-arg="' + esc(b.id) + '" aria-label="Eliminar de la Librería">✕</button>' : '') + '</div>'; }).join('') + '</div>'
@@ -37,6 +68,7 @@
   };
 
   function detail(b) {
+    b = filled(b);
     var s = saved()[b.id];
     MV.modal('<div class="td-det lb-det"><div>' + cover(b) + '</div><div class="td-det-txt"><h2>' + esc(b.nombre) + '</h2>' + (b.autor ? '<p style="margin:0">' + esc(b.autor) + '</p>' : '') +
       '<p class="muted">' + esc(b.descripcion || '') + '</p>' +
@@ -61,6 +93,31 @@
   function publish(list, msg) {
     if (!MV.acct || !MV.acct.push) { MV.toast('Inicia sesión con la cuenta de superadministrador'); return; }
     MV.acct.push({ librosExtra: list }).then(function () { if (MV.acct.pushError) return; if (MV.acct.config) MV.acct.config.librosExtra = list; MV.save('librosExtra', list); MV.toast(msg, 3500); MV.rerender(); });
+  }
+
+  /** Superadministrador: busca portada e información de los libros publicados que no la tienen, despacio, y la guarda para todos */
+  var filling = false;
+  function fillAll() {
+    if (filling) return; filling = true;
+    var todo = raw().filter(function (b) { return !b.portada || !b.descripcion; }), i = 0, got = 0, upd = {};
+    MV.modal('<h2>Completar fichas</h2><p class="muted">Busco portada, autor y sinopsis de ' + todo.length + ' libros. Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
+    var stop = false; MV.ACT.lbFillStop = function () { stop = true; };
+    function save() {
+      filling = false; MV.closeModal(true);
+      if (!got) return MV.toast('No encontré información nueva. Revisa que los archivos tengan el nombre del libro.', 5000);
+      publish(raw().map(function (b) { return upd[b.id] || b; }), 'Fichas completadas: ' + got);
+    }
+    (function next() {
+      var b = todo[i++];
+      if (!b || stop) return save();
+      var bar = document.getElementById('lbFillBar'), t = document.getElementById('lbFillMsg');
+      if (bar) bar.style.width = Math.round(i / todo.length * 100) + '%'; if (t) t.textContent = i + ' de ' + todo.length + ' · encontradas ' + got + ' · ' + b.nombre;
+      var cached = metaFor(b);
+      (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') })).catch(function () { return {}; }).then(function (m) {
+        var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; }
+        setTimeout(next, cached ? 0 : 700);
+      });
+    })();
   }
 
   // ---------- Publicar una carpeta entera (Google Drive, MEGA o MediaFire): cada libro con su información buscada sola ----------
@@ -118,8 +175,8 @@
         return meta.then(function (m) {
           m = m || {};
           var grp = String(f.path || '').split(' / ').pop();
-          out.push({ id: 'l-' + (stamp + out.length).toString(36), tipo: fdKind, nombre: name, autor: m.a || auth, url: f.url, entry: f.entry || undefined, portada: m.c || '', descripcion: String(m.d || '').slice(0, 300),
-            categoria: cat || grp || (m.g && m.g[0]) || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() });
+          out.push(merge({ id: 'l-' + (stamp + out.length).toString(36), tipo: fdKind, nombre: name, autor: auth, url: f.url, entry: f.entry || undefined, portada: '', descripcion: '',
+            categoria: cat || grp || (m.g && m.g[0]) || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() }, m));
           done++; msg('Buscando información: ' + done + ' de ' + files.length + '…');
         }).then(one);
       }
@@ -135,6 +192,7 @@
     lbFolder: function () { fdKind = 'libro'; folderForm(); },
     lbFdKind: function (k, el) { fdKind = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },
     lbFdGo: function () { folderGo(); },
+    lbFill: function () { fillAll(); },
     lbGo: function () { MV.go('libreria'); },
     lbCat: function (c) { cat = c; MV.rerender(); },
     lbOpen: function (id) { var b = byId(id); if (b) detail(b); },

@@ -100,10 +100,11 @@
   function fillAll() {
     if (filling) return; filling = true;
     var todo = raw().filter(function (b) { return !b.portada || !b.descripcion; }), i = 0, got = 0, upd = {};
+    var task = MV.bg ? MV.bg.start('Librería: completar fichas') : null;
     MV.modal('<h2>Completar fichas</h2><p class="muted">Busco portada, autor y sinopsis de ' + todo.length + ' libros. Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
     var stop = false; MV.ACT.lbFillStop = function () { stop = true; };
     function save() {
-      filling = false; MV.closeModal(true);
+      filling = false; MV.closeModal(true); if (task) { task.done(); task = null; }
       if (!got) return MV.toast('No encontré información nueva. Revisa que los archivos tengan el nombre del libro.', 5000);
       publish(raw().map(function (b) { return upd[b.id] || b; }), 'Fichas completadas: ' + got);
     }
@@ -112,10 +113,11 @@
       if (!b || stop) return save();
       var bar = document.getElementById('lbFillBar'), t = document.getElementById('lbFillMsg');
       if (bar) bar.style.width = Math.round(i / todo.length * 100) + '%'; if (t) t.textContent = i + ' de ' + todo.length + ' · encontradas ' + got + ' · ' + b.nombre;
+      if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
       var cached = metaFor(b);
       (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') })).catch(function () { return {}; }).then(function (m) {
         var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; }
-        setTimeout(next, cached ? 0 : 700);
+        MV.sleep(cached ? 0 : 700).then(next);
       });
     })();
   }

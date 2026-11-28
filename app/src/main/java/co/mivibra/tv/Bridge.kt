@@ -746,6 +746,13 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    // ---------- Tareas en segundo plano (publicar carpetas): siguen aunque salgas de la app ----------
+    @JavascriptInterface fun bgStart(title: String) { a.runOnUiThread { try { BgService.start(a, title) } catch (_: Exception) {}; a.keepAlive(true) } }
+    @JavascriptInterface fun bgUpdate(text: String) { BgService.update(a, text) }
+    @JavascriptInterface fun bgStop() { a.runOnUiThread { BgService.stop(a); a.keepAlive(false) } }
+    /** Espera hecha por la app: con la app en segundo plano las esperas de la página se vuelven de 1 minuto */
+    @JavascriptInterface fun wait(id: String, ms: Int) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ reply(id, true, true) }, ms.toLong().coerceIn(0, 60000)) }
+
     /** Canción de la música publicada que no se puede escuchar directo (MEGA viene cifrada): se baja a una caché
      *  (las últimas 40) y se devuelve la ruta para el reproductor. */
     @JavascriptInterface

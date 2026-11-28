@@ -206,6 +206,11 @@ class MainActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         js("window.MV&&MV.onPip&&MV.onPip(" + isInPictureInPictureMode + ")")
     }
+    /** Con una publicación en marcha, la página sigue con prioridad alta aunque la app no se vea */
+    fun keepAlive(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 26) try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !on) } catch (_: Exception) {}
+    }
+
     override fun onStop() {
         super.onStop()
         // La vista previa del Inicio se apaga (libera el decodificador para el reproductor y no suena en segundo plano)

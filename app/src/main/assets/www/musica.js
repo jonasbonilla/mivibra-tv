@@ -106,7 +106,7 @@
         return lookup(artist, n.t).then(function (m) {
           out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || (sub && sub !== '/' ? sub : '') || m.al || '', c: m.c || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
-        }).then(function () { return new Promise(function (r) { setTimeout(r, 250); }); }).then(one);
+        }).then(function () { return MV.sleep(250); }).then(one);
       }
       return Promise.all([one(), one(), one()]).then(function () { return out; });
     }).then(function (out) {

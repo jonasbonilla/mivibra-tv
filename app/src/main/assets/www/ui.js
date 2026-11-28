@@ -5538,14 +5538,20 @@
       setTimeout(function () { var f = el.querySelector('.ytqrow:not(.now) [data-q="go"]') || el.querySelector('[data-q="x"]'); if (f) f.focus(); }, 30);
     }
     // Al terminar la lista, se buscan más videos del mismo canal o tema (sigue reproduciendo como en YouTube)
+    // Más videos para seguir: parecidos al actual; si no hay, del mismo canal; en perfiles infantiles, dibujos para niños
     function more() {
       var v = list[idx] || {}; if (!P.ytKey || !v.title) return Promise.resolve(false);
-      var q = (v.channel ? v.channel + ' ' : '') + v.title.split(/[|\-–(\[]/)[0].split(' ').slice(0, 5).join(' ');
-      return ytApi('search?part=snippet&type=video&maxResults=15&regionCode=CO&relevanceLanguage=es&videoEmbeddable=true&safeSearch=' + (MV.isKids() ? 'strict' : 'moderate') + '&q=' + encodeURIComponent(q)).then(function (j) {
-        var have = {}; list.forEach(function (x) { have[x.id] = 1; });
-        var add = (j.items || []).map(ytItem).filter(function (x) { return x && !have[x.id] && !x.live; });
-        list = list.concat(add); return add.length > 0;
-      }).catch(function () { return false; });
+      var qs = [(v.channel ? v.channel + ' ' : '') + v.title.split(/[|\-–(\[]/)[0].split(' ').slice(0, 5).join(' '), v.channel || '', MV.isKids() ? 'dibujos animados para niños en español' : ''].filter(Boolean);
+      var i = 0;
+      return (function next() {
+        var q = qs[i++]; if (!q) return Promise.resolve(false);
+        return ytApi('search?part=snippet&type=video&maxResults=15&regionCode=CO&relevanceLanguage=es&videoEmbeddable=true&safeSearch=' + (MV.isKids() ? 'strict' : 'moderate') + '&q=' + encodeURIComponent(q)).then(function (j) {
+          var have = {}; list.forEach(function (x) { have[x.id] = 1; });
+          var add = (j.items || []).map(ytItem).filter(function (x) { return x && !have[x.id] && !x.live; });
+          if (!add.length) return next();
+          list = list.concat(add); return true;
+        }, function () { return next(); });
+      })();
     }
     function load() {
       var v = list[idx]; if (!v) return;
@@ -5643,7 +5649,8 @@
       if (a === 'info') { side(); return; }
       if (a === 'queue') { var sq = document.getElementById('ytSide'); if (sq && !sq.hidden && sq.dataset.mode === 'q') side(false); else queuePanel(); return; }
       if (a === 'seek' && ev && player && player.getDuration) { var r = ev.currentTarget.getBoundingClientRect(); player.seekTo(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * player.getDuration(), true); setTimeout(prog, 200); return; }
-      if (a === 'next') { while (idx < list.length - 1 && list[idx + 1].blocked) idx++; if (idx < list.length - 1) { idx++; load(); } else more().then(function (ok) { if (ok && open) { idx++; load(); } else close(); }); return; }
+      // Al terminar sin más videos ya no se cierra (en TV volvía al Inicio): la lista vuelve a empezar o se queda en el video
+      if (a === 'next') { while (idx < list.length - 1 && list[idx + 1].blocked) idx++; if (idx < list.length - 1) { idx++; load(); } else more().then(function (ok) { if (!open) return; if (ok) { idx++; load(); } else if (list.length > 1) { idx = 0; MV.toast('Volvemos al primer video de la lista', 3000); load(); } else { MV.toast('Terminó el video. Toca ▶ para verlo otra vez o elige otro', 5000); showBar(); } }); return; }
       if (a === 'prev') { if (idx > 0) { idx--; load(); } return; }
       var cv = list[idx] || {};
       if (a === 'lyrics') { MV.lyricsOpen({ title: cv.title, artist: cv.channel, src: 'yt' }); return; }

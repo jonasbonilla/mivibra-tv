@@ -5488,9 +5488,11 @@
     // Lo último que viste en YouTube: al volver a abrir la app aparece en el recuadro del Inicio, listo para seguir
     var lastSave = 0, cue = null;
     function saveLast(t) {
-      lastSave = Date.now(); var v = list[idx]; if (!v || MV.isKids()) return;
+      lastSave = Date.now(); var v = list[idx]; if (!v) return;
       var from = Math.max(0, idx - 5);
-      MV.save('ytLast', { list: list.slice(from, from + 30), idx: idx - from, t: Math.floor(t || 0), ts: Date.now() });
+      // Los perfiles infantiles guardan aparte (para retomar si el TV cierra la app), sin aparecer en el Inicio de los adultos
+      try { var ls = MV.load('lastSpot', null); if (ls && S.pid && ls.pid === S.pid) { ls.yt = true; ls.at = Date.now(); MV.save('lastSpot', ls); } } catch (e) {}
+      MV.save(MV.isKids() ? 'ytLastK' : 'ytLast', { list: list.slice(from, from + 30), idx: idx - from, t: Math.floor(t || 0), ts: Date.now() });
     }
     // Detalles y comentarios (solo lectura, con tu clave de YouTube)
     function num(n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + ' M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace('.0', '') + ' mil' : String(n); }
@@ -5661,6 +5663,7 @@
     }
     function close() {
       open = false; clearInterval(progIv); progIv = null;
+      try { var ls = MV.load('lastSpot', null); if (ls && ls.yt) { ls.yt = false; MV.save('lastSpot', ls); } } catch (e) {}
       pipSet();
       if (kidIv) { clearInterval(kidIv); kidIv = null; } MV.kidsSessionEnd();
       if (player && player.destroy) { try { player.destroy(); } catch (e) {} }
@@ -5736,7 +5739,7 @@
       mini: function () { setMini(true); },
       /** Abre lo último visto en el mini reproductor (en el recuadro del Inicio), en pausa en el punto donde ibas. */
       resume: function (paused) {
-        var L = MV.load('ytLast', null); if (!L || !L.list || !L.list.length) return false;
+        var L = MV.load(MV.isKids() ? 'ytLastK' : 'ytLast', null); if (!L || !L.list || !L.list.length) return false;
         cue = { start: L.t > 5 ? L.t - 3 : 0, paused: !!paused };
         YTP.play(L.list, L.idx || 0); if (paused) setMini(true);
         return true;
@@ -5747,6 +5750,8 @@
         if (MV.isKids()) { MV.kidsSessionStart(); clearInterval(kidIv); kidIv = setInterval(function () { if (!open) return; if (+P.kidsLimit > 0 && MV.kidsLeft() <= 0) { close(); kidsTimeUp(); } }, 30000); }
         list = l.slice(); idx = i || 0; open = true;
         clearInterval(progIv); progIv = setInterval(prog, 500);
+        // En el TV, con el video en pantalla completa la app de atrás deja de dibujarse (menos memoria: Android cerraba la app con videos largos)
+        if (MV.device.tv && !document.getElementById('ytLowMem')) { var st = document.createElement('style'); st.id = 'ytLowMem'; st.textContent = 'body.yt-open #app{visibility:hidden}body.yt-open #app *{animation-play-state:paused!important}'; document.head.appendChild(st); }
         var b = box(); b.hidden = false; b.classList.toggle('tv', !!MV.device.tv); b.classList.remove('ytmini'); mini = false; document.body.classList.remove('yt-mini'); document.body.classList.add('yt-open');
         load(); pipSet();
       },

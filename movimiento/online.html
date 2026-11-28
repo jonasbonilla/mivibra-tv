@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Partida en línea · MiVibra Movimiento</title>
+<link rel="stylesheet" href="../mivibra.css">
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#fff;font-family:Inter,system-ui,sans-serif;overflow:hidden}
+  video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  .box{position:fixed;z-index:5;background:rgba(30,32,36,.82);border:1px solid rgba(255,255,255,.2);border-radius:18px;backdrop-filter:blur(10px)}
+  #wait{left:50%;top:50%;transform:translate(-50%,-50%);padding:26px 30px;text-align:center;max-width:min(520px,90vw)}
+  #wait h1{margin:0 0 8px;font-size:28px}#wait p{margin:0;opacity:.85}
+  #phone{left:16px;bottom:16px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;max-width:330px}
+  #phone img{width:84px;height:84px;border-radius:8px;background:#fff}
+  #phone b{display:block;font-size:20px;letter-spacing:.12em}
+  #live{right:16px;top:14px;padding:7px 12px;font-size:13px;font-weight:700}
+  #bub{right:16px;top:58px;padding:10px 16px;border-radius:16px 16px 4px 16px;background:#f4f5f6;color:#23262a;font-weight:800;font-size:17px;opacity:0;transition:opacity .3s;border:0}
+  #menu{left:50%;top:50%;transform:translate(-50%,-50%);padding:20px;display:none;flex-direction:column;gap:8px;min-width:300px}
+  #menu.on{display:flex}#menu h2{margin:0 0 6px;font-size:22px}
+  #menu button{padding:12px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font:700 16px Inter,sans-serif;text-align:left}
+  #menu button:focus{outline:3px solid #fff;background:#f4f5f6;color:#23262a}
+  #msgBtn{right:16px;bottom:16px;padding:10px 16px;font:700 14px Inter,sans-serif;color:#fff;display:none}
+  #msgBtn.on{display:block}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script src="../mano.js"></script>
+<script src="../net.js"></script>
+</head>
+<body>
+<video id="v" autoplay playsinline></video>
+<div id="wait" class="box"><h1 id="wt">Conectando…</h1><p id="ws">Esperando la partida del anfitrión.</p></div>
+<div id="phone" class="box"><img id="qr" alt="Código QR para conectar tu celular"><div><span id="pst">Conecta tu celular para jugar con tu cuerpo, o usa el control.</span><b id="code"></b></div></div>
+<div id="live" class="box">Conectando…</div>
+<div id="bub" class="box"></div>
+<button id="msgBtn" class="box">Mensajes</button>
+<div id="menu" class="box" role="dialog" aria-label="Menú de la partida"></div>
+<script>
+(function () {
+  'use strict';
+  var N = window.MVNet, L = window.MVLink, $ = function (i) { return document.getElementById(i); };
+  if (!N || !N.on) { $('wt').textContent = 'Falta la sala'; $('ws').textContent = 'Abre la partida desde Jugar en línea.'; return; }
+  var QM = ['¡Buen tiro!', '¡Uy, casi!', '¡Vamos!', 'Buena partida', 'Ya vuelvo'];
+  var TOUCH = matchMedia('(pointer:coarse)').matches;
+  if (TOUCH) $('msgBtn').classList.add('on');
+  // Tu celular: el mismo código QR de los juegos
+  L.open(function (txt) { $('pst').textContent = txt; if (L.code) { $('code').textContent = L.code; if (!$('qr').src) $('qr').src = L.qr(4); } });
+  setTimeout(function () { if (L.code) { $('code').textContent = L.code; var q = L.qr(4); if (q) $('qr').src = q; } }, 500);
+  function fwd(d) { N.send({ t: 'in', d: d }); }
+  // Lo que manda tu celular (cuerpo, deslizar, giro, modo mando) va al juego del anfitrión
+  var data0 = L.data.bind(L);
+  L.data = function (d, P) {
+    if (d && P && P.slot === 0 && /^(p|sw|tp|tilt|mando|pause)$/.test(d.t)) { try { fwd(JSON.parse(JSON.stringify(d))); } catch (e) {} }
+    return data0(d, P);
+  };
+  // Teclas (control remoto, teclado o el celular en modo mando)
+  var menuOpen = false;
+  addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (menuOpen) { menuKey(e); return; }
+    if (k === 'Escape' || k === 'Backspace' || k === 'GoBack' || k === 'BrowserBack') { e.preventDefault(); openMenu(); return; }
+    if (/^(Arrow\w+|Enter| |p)$/.test(k) || e.keyCode === 23) { e.preventDefault(); fwd({ t: 'k', k: e.keyCode === 23 ? 'Enter' : k }); }
+  });
+  addEventListener('keyup', function (e) { if (!menuOpen && /^(Enter| )$/.test(e.key)) fwd({ t: 'ku', k: e.key }); });
+  // Pantalla táctil: toques y deslizar, como el celular en modo mando
+  (function () {
+    var v = $('v'), st = null;
+    function pos(e) { var r = v.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
+    v.addEventListener('pointerdown', function (e) { var p = pos(e); st = { p: p, t: performance.now() }; fwd({ t: 'tp', s: 'down', x: p[0], y: p[1] }); });
+    v.addEventListener('pointermove', function (e) { if (!st) return; var p = pos(e); fwd({ t: 'tp', s: 'move', x: p[0], y: p[1] }); });
+    v.addEventListener('pointerup', function (e) { if (!st) return; var p = pos(e), dt = Math.max(16, performance.now() - st.t) / 1000, dx = p[0] - st.p[0], dy = p[1] - st.p[1];
+      if (Math.hypot(dx, dy) > 0.03) fwd({ t: 'sw', x: p[0], y: p[1], dx: dx, dy: dy, vx: dx / dt, vy: dy / dt, sp: Math.hypot(dx, dy) / dt });
+      fwd({ t: 'tp', s: 'up', x: p[0], y: p[1] }); st = null; });
+  })();
+  // La transmisión del anfitrión
+  function wire() {
+    if (!N.peer) return setTimeout(wire, 300);
+    N.peer.on('call', function (c) {
+      c.answer();
+      c.on('stream', function (s) { var v = $('v'); v.srcObject = s; v.muted = false; v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); $('wait').style.display = 'none'; });
+    });
+  }
+  wire();
+  N.onOpen(function () { $('ws').textContent = 'Conectado con ' + N.rival + '. Esperando la imagen…'; });
+  N.onMsg(function (d) {
+    if (d.t === 'phone' && d.o) { if (d.o.t === 'say') bubble(d.o.text); else if (d.o.t === 'slot') $('pst').textContent = 'Eres el jugador ' + d.o.n + '. ' + (L.count() ? 'Tu celular está conectado.' : 'Conecta tu celular para jugar con tu cuerpo, o usa el control.'); }
+    else if (d.t === 'qm') bubble(N.rival + ': ' + String(d.text || '').slice(0, 40));
+    else if (d.t === 'end') { try { parent.postMessage({ mv: 'online-end', code: N.code, game: d.game || '', won: !!d.won, tie: !!d.tie, lost: !d.won && !d.tie }, '*'); } catch (e) {} bubble(d.won ? '¡Ganaste!' : d.tie ? 'Empate' : 'Gana ' + N.rival, 6000); }
+    else if (d.t === 'bye') { bubble(N.rival + ' salió de la partida', 8000); }
+  });
+  N.onClose(function () { $('wait').style.display = ''; $('wt').textContent = 'Se perdió la conexión'; $('ws').textContent = 'Puede que ' + N.rival + ' haya salido. Vuelve con Atrás.'; });
+  setInterval(function () { var l = $('live'); l.textContent = N.open ? '● EN VIVO con ' + N.rival + (N.ping ? ' · ' + N.ping + ' ms' : '') : 'Sin conexión'; l.style.color = !N.open ? '#ff8a80' : N.ping > 250 ? '#fbbf24' : '#4ade80'; }, 1000);
+  function bubble(t, ms) { var b = $('bub'); b.textContent = t; b.style.opacity = '1'; clearTimeout(bubble.t); bubble.t = setTimeout(function () { b.style.opacity = '0'; }, ms || 3500); }
+  // Menú: mensajes rápidos y salir
+  function openMenu() {
+    menuOpen = true; var m = $('menu');
+    m.innerHTML = '<h2>Contra ' + N.rival.replace(/[<>&]/g, '') + '</h2>' + QM.map(function (t, i) { return '<button data-q="' + i + '">💬 ' + t + '</button>'; }).join('') + '<button data-x="back">▶ Volver al juego</button><button data-x="exit">✕ Salir de la partida</button>';
+    m.classList.add('on'); var bs = m.querySelectorAll('button'); bs[0].focus();
+    bs.forEach(function (b) { b.onclick = function () { pick(b); }; });
+  }
+  function closeMenu() { menuOpen = false; $('menu').classList.remove('on'); }
+  function pick(b) {
+    if (b.dataset.q) { var t = QM[+b.dataset.q]; N.send({ t: 'qm', text: t }); bubble('Tú: ' + t); closeMenu(); }
+    else if (b.dataset.x === 'exit') { N.send({ t: 'bye' }); try { parent.postMessage({ mv: 'online-end', code: N.code, won: false, tie: false, lost: true, quit: true }, '*'); parent.postMessage({ mv: 'close' }, '*'); } catch (e) {} }
+    else closeMenu();
+  }
+  function menuKey(e) {
+    var bs = Array.prototype.slice.call(document.querySelectorAll('#menu button')), i = bs.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { (bs[i + 1] || bs[0]).focus(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { (bs[i - 1] || bs[bs.length - 1]).focus(); e.preventDefault(); }
+    else if (e.key === 'Enter' || e.keyCode === 23) { if (bs[i]) pick(bs[i]); e.preventDefault(); }
+    else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') { closeMenu(); e.preventDefault(); }
+  }
+  $('msgBtn').onclick = openMenu;
+})();
+</script>
+</body>
+</html>

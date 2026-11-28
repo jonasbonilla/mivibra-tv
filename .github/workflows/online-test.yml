@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['movimiento/net.js', 'movimiento/juego.js', 'movimiento/minigolf.html', '.github/tests/online.mjs', '.github/workflows/online-test.yml']
+    paths: ['movimiento/online.html', '.github/tests/stream.mjs', 'movimiento/net.js', 'movimiento/juego.js', 'movimiento/minigolf.html', '.github/tests/online.mjs', '.github/workflows/online-test.yml']
 jobs:
   probar:
     runs-on: ubuntu-latest
@@ -24,6 +24,7 @@ jobs:
           (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &)
           cd .github/tests && npm init -y >/dev/null && npm i playwright@1.47.2 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           node online.mjs http://localhost:8080/movimiento/minigolf/
+          node stream.mjs http://localhost:8080/movimiento/
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capturas, path: .github/tests/*.jpg }

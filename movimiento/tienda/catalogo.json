@@ -29,6 +29,7 @@
         "rcveh.js",
         "sfx.js",
         "mano.js",
+        "net.js",
         "rchdr/quarry_01_1k.hdr",
         "rchdr/spruit_sunrise_1k.hdr",
         "rchdr/pedestrian_overpass_1k.hdr",

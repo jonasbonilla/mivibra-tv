@@ -6,8 +6,30 @@
   if (!MV || !MV.VIEWS) return;
   var esc = MV.esc || function (s) { return String(s); }, C = window.MV_CONFIG || {};
   // Juegos que ya se pueden jugar en línea (los demás van llegando)
-  var GAMES = [{ id: 'minigolf', name: 'Minigolf', ruta: 'minigolf/', how: 'Por turnos · 1 contra 1' }];
-  var SOON = ['Carreras RC', 'Bolos', 'Dardos', 'Tenis', 'Boxeo', 'Golf'];
+  // sync: el juego sincroniza su estado (cada uno ve su propia imagen). stream: el anfitrión juega y le transmite al invitado,
+  // cuyo celular o control llegan al juego como un segundo celular. rank: si el juego dice quién ganó (para el ranking).
+  var GAMES = [
+    { id: 'minigolf', name: 'Minigolf', ruta: 'minigolf/', how: 'Por turnos', mode: 'sync', rank: 1 },
+    { id: 'bolos', name: 'Bolos', ruta: 'bolos/', how: 'Por turnos', mode: 'stream' },
+    { id: 'dardos', name: 'Dardos', ruta: 'dardos/', how: '5 rondas', mode: 'stream', rank: 1 },
+    { id: 'golf', name: 'Golfito', ruta: 'golf/', how: 'Por turnos', mode: 'stream', rank: 1 },
+    { id: 'arco', name: 'Tiro con arco', ruta: 'arco/', how: 'Con viento', mode: 'stream', rank: 1 },
+    { id: 'rc', name: 'Carreras RC', ruta: 'rc/', how: 'En tiempo real', mode: 'stream' },
+    { id: 'carrera', name: 'Carrera loca', ruta: 'carrera/', how: 'Poderes y trampas', mode: 'stream', rank: 1 },
+    { id: 'tenis-cancha', name: 'Tenis', ruta: 'tenis-cancha/', how: 'En cancha', mode: 'stream', rank: 1 },
+    { id: 'tenis', name: 'Tenis de mesa', ruta: 'tenis/', how: 'Derecha y revés', mode: 'stream' },
+    { id: 'boxeo', name: 'Boxeo', ruta: 'boxeo/', how: '3 asaltos', mode: 'stream', rank: 1 },
+    { id: 'futbol', name: 'Fútbol', ruta: 'futbol/', how: 'Penales', mode: 'stream' },
+    { id: 'americano', name: 'Fútbol americano', ruta: 'americano/', how: 'Reto del mariscal', mode: 'stream', rank: 1 },
+    { id: 'beisbol', name: 'Béisbol', ruta: 'beisbol/', how: 'Derby de batazos', mode: 'stream', rank: 1 },
+    { id: 'voley', name: 'Voleibol de playa', ruta: 'voley/', how: '2 contra 2', mode: 'stream' },
+    { id: 'vallas', name: '200 m con vallas', ruta: 'vallas/', how: 'Carrera', mode: 'stream', rank: 1 },
+    { id: 'planos', name: '100 m planos', ruta: 'planos/', how: 'Carrera', mode: 'stream', rank: 1 },
+    { id: 'salto', name: 'Salto largo', ruta: 'salto/', how: '3 intentos', mode: 'stream', rank: 1 },
+    { id: 'esqui', name: 'Esquí', ruta: 'esqui/', how: 'Slalom', mode: 'stream', rank: 1 },
+    { id: 'baile', name: 'Baile', ruta: 'baile/', how: 'Tus canciones', mode: 'stream', rank: 1 }
+  ];
+  var SOON = [];
   var BASE = 'https://simank19.github.io/mivibra-tv/movimiento/';
   var ST = { game: 'minigolf', rank: null, rankAt: 0, mine: null, online: 0, friends: [], blocked: [], search: null, room: null };
   var PTS = { win: 25, tie: 5, loss: -10 };
@@ -49,6 +71,7 @@
     }).then(function () { if (MV.viewName && MV.viewName() === 'online' && !MV.modalOpen()) MV.rerender(); }).catch(function () {});
   }
   function loadRank(force) {
+    if (!gameOf(ST.game).rank) { ST.rank = []; return; }
     if (!ready() || (!force && ST.rank && ST.rankGame === ST.game && Date.now() - ST.rankAt < 60000)) return;
     var g = ST.game; ST.rankGame = g; ST.rankAt = Date.now();
     fs().then(function (db) {
@@ -69,7 +92,7 @@
     var friends = (ST.friendsOn || ST.friends).slice(0, 4);
     return MV.topHtml('Jugar en línea', '<span class="on-live"><i></i>' + (ST.online ? ST.online + ' en línea ahora' : 'Buscando jugadores…') + '</span>') +
       '<div class="chips" style="margin-bottom:16px">' + GAMES.map(function (x) { return '<button class="chip f' + (x.id === ST.game ? ' on' : '') + '" data-act="onGame" data-arg="' + x.id + '">' + esc(x.name) + '</button>'; }).join('') +
-        SOON.map(function (n) { return '<span class="chip" style="opacity:.45" title="Pronto">' + esc(n) + ' · pronto</span>'; }).join('') + '</div>' +
+        '</div>' +
       '<div class="on-grid"><div class="on-main">' +
         '<button class="on-quick f" data-act="onQuick" data-autofocus><small>PARTIDA RÁPIDA</small><b>Buscar rival de ' + esc(g.name) + '</b><span>Te emparejamos con otra persona que esté buscando. ' + esc(g.how) + '.</span></button>' +
         '<div class="on-two"><button class="on-card glass f" data-act="onHost"><b>Invitar a un amigo</b><span>Crea una sala y comparte su código</span></button>' +
@@ -78,7 +101,7 @@
           return '<span class="on-fr">' + avatar(f.name, 28) + esc(f.name) + (f.on ? ' · <em>en línea</em>' : '') + '</span>' + (f.on ? '<button class="btn sm f" data-act="onChallenge" data-arg="' + esc(f.uid) + '">Retar</button>' : '');
         }).join('') : '<span class="muted">Al terminar una partida puedes agregar a tu rival.</span>') + '</div>' +
       '</div><aside class="on-rank glass"><h2>Ranking · ' + esc(g.name) + '</h2>' +
-        (ST.rankErr === 'rules' ? '<p class="muted">Falta publicar las reglas nuevas de Firestore para el ranking.</p>' : !ST.rank ? '<p class="muted">Cargando…</p>' : !rk.length ? '<p class="muted">Aún nadie ha jugado. ¡Sé el primero!</p>' :
+        (!g.rank ? '<p class="muted">Este juego todavía no lleva ranking: se juega por diversión.</p>' : ST.rankErr === 'rules' ? '<p class="muted">Falta publicar las reglas nuevas de Firestore para el ranking.</p>' : !ST.rank ? '<p class="muted">Cargando…</p>' : !rk.length ? '<p class="muted">Aún nadie ha jugado. ¡Sé el primero!</p>' :
           '<ol>' + rk.map(function (r, i) { return '<li class="' + (r.uid === user().uid ? 'me' : '') + '"><b>' + (i + 1) + '</b>' + avatar(r.name, 28) + '<span>' + esc(r.name) + '</span><b>' + r.pts + '</b></li>'; }).join('') + '</ol>') +
         (ST.mine && !rk.some(function (r) { return r.uid === user().uid; }) ? '<ol><li class="me"><b>' + (ST.mine.pos || '–') + '</b>' + avatar(myName(), 28) + '<span>Tú</span><b>' + ST.mine.pts + '</b></li></ol>' : '') +
         '<p class="muted" style="font-size:13px;margin-top:auto">Ganar suma ' + PTS.win + ', empatar ' + PTS.tie + ' y perder resta ' + (-PTS.loss) + '. Abandonar cuenta como derrota. Solo se ve tu nombre de usuario.</p></aside></div>';
@@ -147,7 +170,9 @@
     MV.closeModal(true); presence('jugando');
     ST.playing = p;
     var g = gameOf(p.game);
-    MV.mvOpen(BASE + g.ruta + '?online=' + p.code + '&seat=' + p.seat + '&rival=' + encodeURIComponent(p.rival) + '&me=' + encodeURIComponent(myName()));
+    // Transmisión: el anfitrión abre el juego; el invitado, la pantalla que recibe la imagen
+    var path = g.mode === 'stream' && p.seat === 1 ? 'online/' : g.ruta;
+    MV.mvOpen(BASE + path + '?online=' + p.code + '&seat=' + p.seat + '&rival=' + encodeURIComponent(p.rival) + '&me=' + encodeURIComponent(myName()) + (g.mode === 'stream' ? '&mode=stream' : ''));
     fs().then(function (db) { return db.collection('rooms').doc(p.code).update({ state: 'playing', at: Date.now() }); }).catch(function () {});
   }
 
@@ -212,6 +237,7 @@
     var p = ST.playing; if (!p || d.code !== p.code || p.reported) return;
     p.reported = true;
     var kind = d.won ? 'win' : d.tie ? 'tie' : 'loss', u = user(), g = p.game;
+    if (!gameOf(g).rank) { p.res = { kind: kind, quit: d.quit }; return; }
     fs().then(function (db) {
       var ref = db.collection('ranking').doc(g).collection('p').doc(u.uid);
       return db.runTransaction(function (tx) {
@@ -256,7 +282,7 @@
   MV.onlineClosed = function () { if (ST.playing) setTimeout(afterGame, 1200); };
 
   Object.assign(MV.ACT, {
-    onGame: function (id) { ST.game = id; ST.rank = null; loadRank(true); MV.rerender(); },
+    onGame: function (id) { ST.game = id; ST.rank = null; ST.rankErr = ''; loadRank(true); MV.rerender(); },
     onQuick: function () { MV.closeModal(true); quick(); },
     onCancel: function () { stopSearch(); MV.closeModal(true); presence('lobby'); },
     onGo: function () { launch(); },

@@ -174,7 +174,8 @@ export async function startGame(cfg) {
   const NP = cfg.players || 2;
   const P = Array.from({ length: NP }, (_, k) => ({ k, name: k ? 'MiVibra' : 'Tú', av: null, slot: k, cpu: k > 0, color: MVLink.COLORS[k] || '#fff', cel: {} }));
   // Partida en línea (net.js): el puesto 0 es el anfitrión; mi avatar va en mi puesto y lo mueve el celular de este equipo
-  const NET = window.MVNet && window.MVNet.on ? window.MVNet : { on: false };
+  const NET = window.MVNet && window.MVNet.on && !window.MVNet.stream && cfg.net ? window.MVNet : { on: false };
+  const STREAM = window.MVNet && window.MVNet.on && window.MVNet.stream && window.MVNet.seat === 0 ? window.MVNet : null;
   const BODY = [0, 1, 2, 3].map(() => new Cuerpo()), OLD = [0, 1, 2, 3].map(() => bodyReader()), EJ = [0, 1, 2, 3].map(() => new Espejo());
   MVLink.onPose((l, ts, d, slot) => { if (slot < 4 && l) { BODY[slot].feed(d.raw || l, ts, d.w); OLD[slot].feed(l, ts); EJ[slot].feed(d); } });
   let ANIMS = null, myRec = null;
@@ -233,6 +234,10 @@ export async function startGame(cfg) {
   // ---------- Fin, foto y menús ----------
   function endGame(w, title, sub) {
     if (ctx.state === 'end') return;
+    // En línea por transmisión: el anfitrión decide quién ganó (el invitado es el celular de su puesto)
+    if (STREAM && STREAM.open && ctx.modeInfo && ctx.modeInfo.two) { const gs = STREAM.guestSlot, ws = w >= 0 ? P[w].slot : -1;
+      try { window.parent.postMessage({ mv: 'online-end', code: STREAM.code, game: cfg.id, won: w >= 0 && ws !== gs, tie: w < 0, lost: ws === gs }, '*'); } catch (e) {}
+      STREAM.send({ t: 'end', game: cfg.id, won: ws === gs, tie: w < 0 }); }
     if (NET.on) { try { window.parent.postMessage({ mv: 'online-end', code: NET.code, game: cfg.id, won: w === NET.seat, tie: w < 0, lost: w >= 0 && w !== NET.seat, rivalLeft: !!ctx.rivalLeft, sub: sub || '' }, '*'); } catch (e) {} again = { me: false, rival: false }; }
     ctx.state = 'end'; ctx.win = w; ctx.t = 0; MVHand.pauseEnabled = false; ui.meter(null); ui.keys(''); ui.touch([]);
     P.forEach((p, k) => { p.cel = {}; if (k !== w && p.cpu && p.av && p.av.anim && !(cfg.noDefeat || []).includes(k)) p.av.anim.play('Defeat', { loop: false, fade: 0.25 }); if (k !== w && !p.cpu && p.av && p.av.anim) p.av.anim.play('Idle', { fade: 0.3 }); });

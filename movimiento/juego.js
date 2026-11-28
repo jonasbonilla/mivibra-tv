@@ -356,7 +356,10 @@ export async function startGame(cfg) {
     MVLink.onPose((l, ts, d, slot) => { if (slot !== 0 || !NET.open) return; const now = performance.now(); if (now - lastPose < 100) return; lastPose = now;
       const f = []; for (let i = 0; i < 29; i++) { const p = l[i]; if (p && (p[2] == null || p[2] > 0.4)) f.push(Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000); else f.push(null, null); } NET.send({ t: 'pose', l: f }); });
     NET.onMsg((d) => {
-      if (d.t === 'ready') { ready.rival = true; if (d.name) NET.rival = String(d.name).slice(0, 30); if (started) return; if (!ready.me && NET.open) { ready.me = true; NET.send({ t: 'ready', name: P[NET.seat].name }); } go(); }
+      if (d.t === 'ready') { ready.rival = true; if (d.name) NET.rival = String(d.name).slice(0, 30);
+        // si el otro no recibió mi "listo" (cargó después), se lo repito una vez
+        if (!d.ack && (ready.me || NET.open)) { ready.me = true; NET.send({ t: 'ready', ack: 1, name: P[NET.seat].name }); }
+        go(); }
       else if (d.t === 'pose' && Array.isArray(d.l)) { rivalPose = d.l; rivalPoseT = performance.now(); }
       else if (d.t === 'qm' && QM[d.i]) { bubble(NET.rival + ': ' + QM[d.i]); sfx.play('click'); }
       else if (d.t === 'again') { again.rival = true; if (again.me) restartOnline(); else { ui.cue(NET.rival + ' quiere la revancha', true, 6000); if (ctx.state === 'end' && MVHand.open) endMenu(); } }

@@ -10,7 +10,8 @@
     on: /^[A-HJ-NP-Z2-9]{6}$/.test(code), code, seat: +q.get('seat') === 1 ? 1 : 0,
     me: (q.get('me') || 'Tú').slice(0, 30), rival: (q.get('rival') || 'Rival').slice(0, 30),
     open: false, ping: 0, conn: null, peer: null, handlers: [], closeFns: [], openFns: [], lost: false,
-    onMsg(fn) { this.handlers.push(fn); }, onClose(fn) { this.closeFns.push(fn); }, onOpen(fn) { if (this.open) fn(); else this.openFns.push(fn); },
+    // Lo que llega antes de que el juego termine de cargar se guarda y se entrega al registrarse
+    queue: [], onMsg(fn) { this.handlers.push(fn); const q = this.queue; this.queue = []; q.forEach((d) => { try { fn(d); } catch (e) { console.error(e); } }); }, onClose(fn) { this.closeFns.push(fn); }, onOpen(fn) { if (this.open) fn(); else this.openFns.push(fn); },
     send(o) { try { if (this.conn && this.open) this.conn.send(o); } catch (e) {} },
   };
   window.MVNet = MVNet;
@@ -43,6 +44,7 @@
       if (d.t === 'ping') { c.send({ t: 'pong', s: d.s }); return; }
       if (d.t === 'pong') { MVNet.ping = Math.round(performance.now() - d.s); return; }
       if (d.t === 'hi' && d.name) MVNet.rival = String(d.name).slice(0, 30);
+      if (!MVNet.handlers.length) { MVNet.queue.push(d); return; }
       MVNet.handlers.forEach((h) => { try { h(d); } catch (e) { console.error(e); } });
     });
     c.on('close', () => { if (MVNet.conn === c) lose(); });

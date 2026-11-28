@@ -189,6 +189,8 @@
   var VIEWS = {};
   MV.VIEWS = VIEWS;
   function render(keepFocus) {
+    // Dónde está el usuario (perfil, pantalla y si hay un video de YouTube abierto), por si Android cierra la página
+    if (S.pid && view.name !== 'profiles' && view.name !== 'boot') { try { MV.save('lastSpot', { pid: S.pid, v: view.name, a: typeof view.arg === 'string' ? view.arg : null, yt: !!(MV.ytPlayer && MV.ytPlayer.isOpen && MV.ytPlayer.isOpen()), at: Date.now() }); } catch (e) {} }
     if (MV.stopHeroPreview) MV.stopHeroPreview(view.name !== 'home');
     MV.applyLook();
     var app = document.getElementById('app');
@@ -6585,8 +6587,24 @@
     if (MV.sync.configured()) MV.sync.load().catch(function () {});
     continueBoot();
   }
+  /** Si Android cerró la página por memoria hace un momento (pasa con YouTube en TV y celulares con poca RAM),
+   *  se vuelve al mismo perfil y pantalla, sin pedir perfil otra vez, y el video sigue donde iba. */
+  function backAfterCrash() {
+    var g = 0; try { g = A && A.rendererGoneAt ? +A.rendererGoneAt() : 0; } catch (e) {}
+    var ls = MV.load('lastSpot', null), now = Date.now();
+    if (!g || now - g > 120000 || !ls || !ls.pid || now - ls.at > 15 * 60000 || MV.load('crashBackAt', 0) === g) return false;
+    var p = S.profiles.filter(function (x) { return x.id === ls.pid; })[0]; if (!p) return false;
+    MV.save('crashBackAt', g);   // una sola vez por cada cierre
+    S.pid = p.id; MV.save('pid', p.id); stack = []; MV.applyLook(); MV.emit('profile');
+    var v = ls.v && VIEWS[ls.v] && ['detail', 'player', 'login', 'profileEdit', 'adult'].indexOf(ls.v) < 0 ? ls.v : (p.kids ? 'kids' : 'home');
+    if (p.kids && v !== 'kids' && ['search', 'detail'].indexOf(v) < 0) v = 'kids';
+    MV.go(v, ls.a || null, { replace: true });
+    if (ls.yt && MV.ytPlayer && MV.ytPlayer.resume) setTimeout(function () { if (MV.ytPlayer.resume(false)) MV.toast('El equipo se quedó sin memoria un momento: seguimos donde ibas', 4000); }, 1200);
+    return true;
+  }
   function continueBoot() {
     if (!S.profiles.length) { editSel = null; MV.go('profileEdit', null, { replace: true }); }
+    else if (backAfterCrash()) {}
     // Siempre se empieza eligiendo perfil (la cuenta de Google se pide antes, si no hay sesión)
     else MV.go('profiles', null, { replace: true });
     // Lo último guardado aparece de una vez; las listas viejas se actualizan en segundo plano

@@ -34,6 +34,9 @@ class Bridge(private val a: MainActivity) {
     // Pedidos de texto (fichas de TMDB, APIs): aparte de las descargas grandes de listas, para que no esperen detrás de ellas (en TV la ficha no llegaba)
     private val api = Executors.newFixedThreadPool(6)
 
+    /** Cuándo Android cerró la página por memoria la última vez (para volver al mismo perfil y video al reabrirla) */
+    @JavascriptInterface fun rendererGoneAt(): String = a.getSharedPreferences("mv", android.content.Context.MODE_PRIVATE).getLong("rendererGone", 0L).toString()
+
     private fun reply(id: String, ok: Boolean, data: Any?) {
         val payload = JSONObject().put("ok", ok).put("data", data ?: JSONObject.NULL)
         a.js("window.MV&&MV._cb(" + JSONObject.quote(id) + "," + payload.toString() + ")")

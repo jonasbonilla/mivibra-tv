@@ -5750,6 +5750,8 @@
         if (MV.isKids()) { MV.kidsSessionStart(); clearInterval(kidIv); kidIv = setInterval(function () { if (!open) return; if (+P.kidsLimit > 0 && MV.kidsLeft() <= 0) { close(); kidsTimeUp(); } }, 30000); }
         list = l.slice(); idx = i || 0; open = true;
         clearInterval(progIv); progIv = setInterval(prog, 500);
+        // La vista previa en vivo del Inicio se apaga: dos videos a la vez hacían que el TV cerrara la app cada pocos minutos
+        try { pvStop(); } catch (e) {}
         // En el TV, con el video en pantalla completa la app de atrás deja de dibujarse (menos memoria: Android cerraba la app con videos largos)
         if (MV.device.tv && !document.getElementById('ytLowMem')) { var st = document.createElement('style'); st.id = 'ytLowMem'; st.textContent = 'body.yt-open #app{visibility:hidden}body.yt-open #app *{animation-play-state:paused!important}'; document.head.appendChild(st); }
         var b = box(); b.hidden = false; b.classList.toggle('tv', !!MV.device.tv); b.classList.remove('ytmini'); mini = false; document.body.classList.remove('yt-mini'); document.body.classList.add('yt-open');
@@ -6624,7 +6626,8 @@
     var v = ls.v && VIEWS[ls.v] && ['detail', 'player', 'login', 'profileEdit', 'adult'].indexOf(ls.v) < 0 ? ls.v : (p.kids ? 'kids' : 'home');
     if (p.kids && v !== 'kids' && ['search', 'detail'].indexOf(v) < 0) v = 'kids';
     MV.go(v, ls.a || null, { replace: true });
-    if (ls.yt && MV.ytPlayer && MV.ytPlayer.resume) setTimeout(function () { if (MV.ytPlayer.resume(false)) MV.toast('El equipo se quedó sin memoria un momento: seguimos donde ibas', 4000); }, 1200);
+    var why = ''; try { why = A && A.rendererGoneWhy ? A.rendererGoneWhy() : ''; } catch (e) {}
+    if (ls.yt && MV.ytPlayer && MV.ytPlayer.resume) setTimeout(function () { if (MV.ytPlayer.resume(false)) MV.toast('El equipo cerró la pantalla de la app un momento: seguimos donde ibas' + (why ? ' (' + why + ')' : ''), 6000); }, 1200);
     return true;
   }
   function continueBoot() {

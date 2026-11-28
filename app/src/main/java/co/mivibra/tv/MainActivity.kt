@@ -129,7 +129,12 @@ class MainActivity : ComponentActivity() {
              * Antes eso cerraba toda la app; ahora se vuelve a abrir la pantalla sola y en modo liviano.
              */
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                getSharedPreferences("mv", MODE_PRIVATE).edit().putLong("rendererGone", System.currentTimeMillis()).apply()
+                // Por qué se cerró (se muestra al volver): falla del motor de la página o Android liberando memoria
+                val why = try {
+                    val mi = android.app.ActivityManager.MemoryInfo(); (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi)
+                    (if (detail.didCrash()) "falla de la página" else "Android liberó memoria") + " · " + (mi.availMem / 1048576) + " de " + (mi.totalMem / 1048576) + " MB libres"
+                } catch (_: Exception) { "" }
+                getSharedPreferences("mv", MODE_PRIVATE).edit().putLong("rendererGone", System.currentTimeMillis()).putString("rendererWhy", why).apply()
                 try { (view.parent as? android.view.ViewGroup)?.removeView(view); view.destroy() } catch (_: Exception) {}
                 try { recreate() } catch (_: Exception) { finish() }
                 return true

@@ -35,6 +35,7 @@ class Bridge(private val a: MainActivity) {
     private val api = Executors.newFixedThreadPool(6)
 
     /** Cuándo Android cerró la página por memoria la última vez (para volver al mismo perfil y video al reabrirla) */
+    @JavascriptInterface fun rendererGoneWhy(): String = a.getSharedPreferences("mv", android.content.Context.MODE_PRIVATE).getString("rendererWhy", "") ?: ""
     @JavascriptInterface fun rendererGoneAt(): String = a.getSharedPreferences("mv", android.content.Context.MODE_PRIVATE).getLong("rendererGone", 0L).toString()
 
     private fun reply(id: String, ok: Boolean, data: Any?) {

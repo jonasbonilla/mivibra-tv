@@ -1290,7 +1290,12 @@
   function iaBooks(u) {
     var m = /archive\.org\/(?:details|download|embed|metadata)\/([^\/?#&]+)(?:\/([^?#]*))?/i.exec(String(u));
     if (!m) return Promise.reject(new Error('No reconozco ese enlace de Internet Archive'));
-    var id = decodeURIComponent(m[1]), sub = m[2] ? decodeURIComponent(m[2]).replace(/\/+$/, '') : '', out = [];
+    // En las direcciones de «details» los espacios vienen como «+»
+    var dec = function (x) { try { return decodeURIComponent(String(x).replace(/\+/g, ' ')); } catch (e) { return String(x); } };
+    var id = dec(m[1]), sub = m[2] ? dec(m[2]).replace(/\/+$/, '') : '', out = [];
+    // archive.org/details/ITEM/cancion.mp3 es lo que muestra el navegador mientras suena una playlist: se publica el ítem entero
+    if (/\/details\//i.test(u) && sub && !/\.(zip|7z|rar)$/i.test(sub)) sub = '';
+    var AUDIOW = WANT.test('a.mp3') && !WANT.test('a.pdf');
     var zipIn = /^(.*?\.(?:zip|7z|rar))(?:\/(.*))?$/i.exec(sub);
     // Contenido de un .zip/.7z/.rar del ítem (archive.org/download/ID/Juegos.zip/): cada archivo de adentro se puede bajar suelto
     if (zipIn && (zipIn[2] || /\/$/.test(m[2] || ''))) return iaZip(id, zipIn[1], '', zipIn[2] || '').then(function () { return out; });
@@ -1301,7 +1306,16 @@
         if (!group && j.metadata && j.metadata.mediatype === 'collection') return 'collection';
         if (j.is_dark || (j.metadata && /^(true|1)$/i.test(String(j.metadata['access-restricted-item'] || '')))) { if (!group) throw new Error('Ese ítem de Internet Archive es de préstamo o restringido: solo se pueden usar los de descarga libre'); return null; }
         var files = j.files.filter(function (f) { SEEN.push(f.name || ''); return WANT.test(f.name || '') && (!only || String(f.name).indexOf(only + '/') === 0) && !/_(thumb|itemimage)\b|__ia_thumb/i.test(f.name); });
-        var orig = files.filter(function (f) { return f.source === 'original'; }); if (orig.length) files = orig;
+        var orig = files.filter(function (f) { return f.source === 'original'; });
+        if (AUDIOW) {
+          // Música: un solo archivo por canción; si el original es FLAC o WAV y hay MP3, el MP3 (más liviano para escuchar por internet)
+          var by = {}; files.forEach(function (f) { var k = String(f.name).replace(/\.[^.\/]+$/, '').replace(/_vbr$|_64kb$|_128kb$/i, ''); (by[k] = by[k] || []).push(f); });
+          files = Object.keys(by).map(function (k) { var l = by[k], l0 = l.filter(function (f) { return /\.mp3$/i.test(f.name) && f.source === 'original'; })[0] || l.filter(function (f) { return /\.mp3$/i.test(f.name) && !/_64kb/i.test(f.name); })[0] || l.filter(function (f) { return f.source === 'original'; })[0] || l[0];
+            // el nombre, artista y número de la canción suelen venir en el original
+            var tg = l.filter(function (f) { return f.title; })[0] || {}, pick = Object.assign({}, l0);
+            ['title', 'artist', 'creator', 'album', 'track'].forEach(function (x) { if (!pick[x] && tg[x]) pick[x] = tg[x]; }); return pick; });
+          files.sort(function (a, b) { return (parseInt(a.track, 10) || 0) - (parseInt(b.track, 10) || 0) || (a.name < b.name ? -1 : 1); });
+        } else if (orig.length) files = orig;
         // Un ítem que es un solo .zip enorme con toda la colección adentro (típico de ROMs): se publica lo de adentro
         var big = files.filter(function (f) { return /\.(zip|7z|rar)$/i.test(f.name) && +f.size > 250e6; });
         if (WANT !== BOOKISH && files.length <= 3 && big.length) return big.reduce(function (pr, f) { return pr.then(function () { return iaZip(iid, f.name, group, ''); }); }, Promise.resolve()).then(function () { return out; });
@@ -1309,7 +1323,9 @@
         files.forEach(function (f) {
           var nm = String(f.name).split('/').pop(), dir = String(f.name).split('/').slice(0, -1).filter(function (x) { return x !== only; }).join(' / ');
           out.push({ url: base + String(f.name).split('/').map(encodeURIComponent).join('/'), file: nm, title: fileTitle(nm), fmt: fmtOf(nm), pack: PACKX.test(nm), size: +f.size || 0,
-            path: [group, dir].filter(Boolean).join(' / '), ia: iid, iaTitle: j.metadata && (Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title) || '' });
+            path: [group, dir].filter(Boolean).join(' / '), ia: iid, iaTitle: j.metadata && (Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title) || '',
+            // datos de la canción que trae Internet Archive
+            tagT: f.title || '', tagA: f.artist || f.creator || (j.metadata && (Array.isArray(j.metadata.creator) ? j.metadata.creator[0] : j.metadata.creator)) || '', tagAl: f.album || '', tagN: parseInt(f.track, 10) || 0 });
         });
         return out;
       });

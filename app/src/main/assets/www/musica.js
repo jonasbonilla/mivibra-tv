@@ -168,7 +168,9 @@
       var out = [], i = 0, done = 0, stamp = Date.now();
       function one() {
         var f = files[i++]; if (!f) return Promise.resolve();
-        var file = f.file || f.title || '', n = parseName(file), artist = art0 || n.a, sub = String(f.path || '').split(' / ').pop();
+        var file = f.file || f.title || '', n = parseName(file), sub = String(f.path || '').split(' / ').pop();
+        if (f.tagT) n.t = f.tagT;   // Internet Archive trae el nombre de cada canción
+        var artist = art0 || f.tagA || n.a; if (!al0 && f.ia) sub = (sub && sub !== '/' ? sub : '') || f.iaTitle || f.tagAl || sub;   // una playlist de Internet Archive queda como un solo álbum
         return lookup(artist, n.t).then(function (m) {
           out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || (sub && sub !== '/' ? sub : '') || m.al || '', c: m.c || (f.ia ? 'https://archive.org/services/img/' + f.ia : ''), g: m.g || '', u: f.url, f: file, at: Date.now() });
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');

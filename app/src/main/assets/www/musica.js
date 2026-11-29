@@ -225,7 +225,7 @@
             out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || m.al || f.tagAl || '', c: m.c || f.iaCover || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
           }
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
-          if (out.length % 200 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
+          if (out.length % 40 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
         }).then(function () { return MV.sleep(250); }).then(one);
       }
       return Promise.all([one(), one(), one()]).then(function () { return out; });

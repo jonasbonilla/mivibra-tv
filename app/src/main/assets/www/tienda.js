@@ -22,12 +22,13 @@
         var t = { label: label, text: '' }, A = window.Android, last = 0; tasks.push(t); paint();
         // Notificación del sistema: así sigue aunque salgas de la app
         if (A && A.bgStart) try { A.bgStart(/^Descargando/.test(label) ? label : 'Publicando · ' + label); } catch (e) {}
-        var waiters = [];
+        var waiters = []; t.canPause = true;   // el botón Pausar sale desde el principio
         t.toggle = function () { t.paused = !t.paused; paint(); if (A && A.bgUpdate) try { A.bgUpdate(t.paused ? 'En pausa · ' + (t.text || '') : t.text || 'Siguiendo…'); } catch (e) {} if (!t.paused) { var w = waiters; waiters = []; w.forEach(function (f) { f(); }); } };
         return {
           /** Antes de cada elemento: si está en pausa, espera a que toques «Seguir» */
           gate: function () { t.canPause = true; if (!t.paused) return Promise.resolve(); paint(); return new Promise(function (r) { waiters.push(r); }); },
           pause: function () { if (!t.paused) t.toggle(); },
+          _paused: function () { return !!t.paused; },
           set: function (x) { t.text = x; paint(); var n = Date.now(); if (A && A.bgUpdate && n - last > 1000) { last = n; try { A.bgUpdate(x); } catch (e) {} } },
           done: function (x) { tasks = tasks.filter(function (y) { return y !== t; }); paint(); if (!tasks.length && A && A.bgStop) try { A.bgStop(); } catch (e) {} if (x) MV.toast(x, 5000); }
         };
@@ -456,7 +457,7 @@
             r.descripcion = String(r.descripcion || '').slice(0, 300);
             pend.push(r); done++; total++;
             msg(pre + 'Buscando carátulas e información: ' + done + ' de ' + files.length + (skipped ? ' · ' + skipped + ' sin consola clara' : '') + '…');
-            if (pend.length >= 50) return flush();
+            if (pend.length >= 25) return flush();
           }).then(one);
         }
         return Promise.all([one(), one()]);

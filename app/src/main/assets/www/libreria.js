@@ -198,6 +198,7 @@
       // Los comprimidos (.zip, .rar, .7z) se abren para ver qué libros traen; cada libro se publica por separado
       var packs = files.filter(function (f) { return f.pack; }), loose = files.filter(function (f) { return !f.pack; }), pi = 0;
       function nextPack() {
+        if (fdTask && fdTask.gate && fdTask._paused && fdTask._paused()) return fdTask.gate().then(nextPack);
         var pk = packs[pi++]; if (!pk) return Promise.resolve();
         if (!(window.Android && window.Android.bookPack)) throw new Error('Para abrir los comprimidos publica la carpeta desde la app instalada (TV, celular o PC)');
         msg('Abriendo ' + (pk.file || pk.title) + ' (' + pi + ' de ' + packs.length + ')…');
@@ -229,7 +230,7 @@
           if (!lastB.portada && f.iaCover && files.filter(function (y) { return y.ia === f.ia; }).length <= 2) lastB.portada = f.iaCover;   // la portada que trae el ítem
           done++; msg('Buscando información: ' + done + ' de ' + files.length + '…');
           // se va guardando cada 200 libros (si algo se corta, lo avanzado queda publicado)
-          if (out.length % 200 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
+          if (out.length % 40 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
         }).then(one);
       }
       return Promise.all([one(), one(), one()]).then(function () { return out; });

@@ -52,14 +52,43 @@
       if (partState[n] === 'none' && v && v.length && !migrated[n]) { migrated[n] = 1; setTimeout(function () { var o = {}; o[f] = v; acct.push(o); }, 1500); }
     });
   }
+  // Cada tienda puede tener miles de elementos: se reparte en varios documentos de menos de 1 MB
+  // (app/tienda con los primeros y la cuenta de pedazos; app/tienda-1, app/tienda-2… con el resto).
+  var chunkData = {}, chunkUnsub = {};
   function listenParts() {
     Object.keys(PARTS).forEach(function (f) {
       var n = PARTS[f]; if (partUnsub[n]) return;
       partState[n] = 'loading';
       partUnsub[n] = partDoc(n).onSnapshot(function (snap) {
-        if (snap.exists && Array.isArray((snap.data() || {}).items)) { partState[n] = 'ok'; partData[n] = snap.data().items; } else partState[n] = 'none';
-        mergeParts(); MV.emit('acct');
+        var d = snap.exists ? snap.data() || {} : null;
+        if (!d || !Array.isArray(d.items)) { partState[n] = 'none'; mergeParts(); MV.emit('acct'); return; }
+        var k = Math.max(1, +d.chunks || 1), parts = chunkData[n] = chunkData[n] || [];
+        parts.length = k; parts[0] = d.items;
+        (chunkUnsub[n] || []).slice(k).forEach(function (u) { if (u) u(); });
+        chunkUnsub[n] = (chunkUnsub[n] || []).slice(0, k);
+        var done = function () {
+          for (var i = 0; i < k; i++) if (!parts[i]) return;
+          partState[n] = 'ok'; partData[n] = [].concat.apply([], parts.slice(0, k)); mergeParts(); MV.emit('acct');
+        };
+        for (var i = 1; i < k; i++) (function (i) {
+          if (chunkUnsub[n][i]) return;
+          chunkUnsub[n][i] = partDoc(n + '-' + i).onSnapshot(function (cs) { parts[i] = cs.exists && Array.isArray((cs.data() || {}).items) ? cs.data().items : []; done(); }, function () { parts[i] = []; done(); });
+        })(i);
+        done();
       }, function (e) { partUnsub[n] = null; partState[n] = /permission/i.test(e.code || e.message) ? 'denied' : 'none'; mergeParts(); });
+    });
+  }
+  /** Guarda una lista grande en pedazos de ~700 KB */
+  function writeChunked(n, items, by) {
+    items = JSON.parse(JSON.stringify(items));
+    var chunks = [[]], size = 0;
+    items.forEach(function (it) { var l = JSON.stringify(it).length + 1; if (size + l > 700000 && chunks[chunks.length - 1].length) { chunks.push([]); size = 0; } chunks[chunks.length - 1].push(it); size += l; });
+    var old = (chunkData[n] || []).length || 1, rest = [];
+    for (var i = 1; i < chunks.length; i++) rest.push(partDoc(n + '-' + i).set({ items: chunks[i], updatedAt: Date.now(), by: by }));
+    return Promise.all(rest).then(function () {
+      return partDoc(n).set({ items: chunks[0], chunks: chunks.length, updatedAt: Date.now(), by: by });
+    }).then(function () {
+      for (var j = chunks.length; j < old; j++) partDoc(n + '-' + j).delete().catch(function () {});
     });
   }
   acct.partsDenied = function () { return Object.keys(partState).some(function (n) { return partState[n] === 'denied'; }); };
@@ -83,7 +112,7 @@
       var rest = {}; Object.keys(extra).forEach(function (f) { if (!PARTS[f]) rest[f] = extra[f]; });
       return Promise.all(partFields.map(function (f) {
         var n = PARTS[f];
-        return partDoc(n).set({ items: JSON.parse(JSON.stringify(extra[f])), updatedAt: Date.now(), by: MV.sync.user.email }).then(function () {
+        return writeChunked(n, extra[f], MV.sync.user.email).then(function () {
           partState[n] = 'ok'; partData[n] = extra[f];
           // Ya está en su documento: se saca del de las listas
           var del = {}; del[f] = firebase.firestore.FieldValue.delete();

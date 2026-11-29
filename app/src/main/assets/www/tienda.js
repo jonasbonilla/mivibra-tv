@@ -180,7 +180,7 @@
     return '';
   }
   function card(g) {
-    if (g.formato === 'rom' && /archive\.org\/services\/img/.test(g.portada || '')) g = Object.assign({}, g, { portada: '' });   // el logo de Internet Archive no es la carátula
+    if (IARX.test(g.portada || '')) g = Object.assign({}, g, { portada: '' });   // el logo de Internet Archive no es la carátula
     return '<div class="td-card glass' + (g.formato === 'rom' ? ' td-box' : '') + '"><button class="td-img f" data-act="tdOpen" data-arg="' + esc(g.id) + '" aria-label="' + esc(g.nombre) + '">' +
       (g.portada ? '<img src="' + esc(media(g.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + badge(g) + '</button>' +
       '<div class="td-body">' + (isAdmin() ? '<button class="td-del f" data-act="tdRemove" data-arg="' + esc(g.id) + '" aria-label="Eliminar de la Tienda" title="Eliminar de la Tienda">✕</button>' : '') + '<b>' + esc(g.nombre) + (g._oculto ? ' <small class="muted">(oculto)</small>' : '') + '</b><span class="muted">' + esc((g.formato ? FMT[g.formato] + (g.ext && isAdmin() && !avail(g) ? ' · no disponible aquí' : '') + ' · ' : '') + (g.corto || g.categoria || '')) + '</span><div id="tdB-' + esc(g.id) + '">' + btnHtml(g) + '</div></div></div>';
@@ -195,7 +195,7 @@
     var all = allCat(), games = all.filter(function (g) { return g.tipo !== 'dlc'; });
     var ups = updates(), mine = games.filter(installed);
     var tabs = [['tienda', 'Tienda'], ['mios', 'Mis juegos' + (mine.length ? ' · ' + mine.length : '')], ['upd', 'Actualizaciones' + (ups.length ? ' · ' + ups.length : '')]];
-    var head = MV.topHtml('Tienda de juegos', (isAdmin() ? '<button class="btn f sm" data-act="tdNew" style="margin:0 8px 0 0">Cargar juego</button><button class="btn ghost f sm" data-act="tdRomDir" style="margin:0 12px 0 0">Carpeta de ROMs</button>' : '') + '<span class="muted">Todos gratis · los de MiVibra van a Movimiento y los de consola a su consola en Juegos</span>') +
+    var head = MV.topHtml('Tienda de juegos', (isAdmin() ? '<button class="btn f sm" data-act="tdNew" style="margin:0 8px 0 0">Cargar juego</button><button class="btn ghost f sm" data-act="tdRomDir" style="margin:0 8px 0 0">Carpeta de ROMs</button><button class="btn ghost f sm" data-act="tdFixCovers" style="margin:0 12px 0 0">Completar carátulas</button>' : '') + '<span class="muted">Todos gratis · los de MiVibra van a Movimiento y los de consola a su consola en Juegos</span>') +
       '<div class="chips" style="margin-bottom:16px">' + tabs.map(function (t) { return '<button class="chip f' + (tab === t[0] ? ' on' : '') + '" data-act="tdTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (!CAT && !games.length) return head + '<p class="muted">Cargando la tienda…</p>';
     if (tab === 'mios') return head + (mine.length ? '<div class="td-grid">' + mine.map(card).join('') + '</div>' + '<p class="muted" style="margin-top:14px">Para quitar un juego y liberar espacio, ábrelo y elige Desinstalar.</p>' : '<p class="muted">Aún no has descargado juegos de la tienda.</p>');
@@ -358,7 +358,7 @@
   }
 
   // ---------- Publicar una carpeta de ROMs (Drive, MEGA o MediaFire): cada juego con su carátula e información ----------
-  var RD = { sys: 'auto', busy: false };
+  var RD = { sys: 'auto', busy: false }, FIX = { busy: false }, IARX = /archive\.org\/services\/img/;
   /** Consola de una ROM: por la carpeta o el nombre de la colección (ej. «Sony - PlayStation», /psx/), si no por la extensión */
   function guessSys(f) {
     var n = function (t) { return ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; };
@@ -383,62 +383,99 @@
   function romDirForm() {
     MV.modal('<h2>Carpeta de ROMs</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Drive, MEGA, MediaFire) o de un ítem o colección de Internet Archive (archive.org/details/…). MiVibra trae todas las ROMs de adentro (también las comprimidas en .zip, .7z o .rar y las de las subcarpetas) y busca sola la carátula y la información de cada juego.</p>' +
       '<h4 style="margin:10px 0 6px">Consola</h4><div class="chips" style="flex-wrap:wrap;overflow:visible">' + sysList().map(function (x) { return '<button class="chip f' + (RD.sys === x.id ? ' on' : '') + '" data-act="tdRdSys" data-arg="' + x.id + '">' + x.name + '</button>'; }).join('') + '</div>' +
-      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="tdrd-url" placeholder="Drive, MEGA, MediaFire o archive.org/details/…">' +
+      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlaces de las carpetas (uno por línea, se publican uno tras otro)</label><textarea class="in f" id="tdrd-url" rows="3" style="height:auto;min-height:84px;resize:vertical" placeholder="Drive, MEGA, MediaFire o archive.org/details/…  (varios: uno por línea)"></textarea>' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="tdrd-cred" placeholder="Ej: Homebrew con permiso del autor">' +
       '<p id="tdrd-msg" class="muted" style="min-height:22px;margin:12px 0 0"></p>' +
       '<div class="btns"><button class="btn f" data-act="tdRdGo" id="tdrd-go">Buscar juegos y publicar</button><button class="btn ghost f" data-act="tdRdBg" id="tdrd-bg" hidden>Seguir en segundo plano</button><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
   }
+  // Publicar ROMs: uno o varios enlaces (uno por línea), sin límite de cantidad. Va guardando cada 50 juegos,
+  // así lo avanzado no se pierde, y sigue en segundo plano aunque salgas de la app.
   function romDirGo() {
     if (RD.busy) return;
     var task = null, msg = function (t) { var e = document.getElementById('tdrd-msg'); if (e && !RD.bg) e.textContent = t; if (task) task.set(t); }, v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
-    var url = v('tdrd-url'), cred = v('tdrd-cred'), x = sysOf(RD.sys);
+    var urls = v('tdrd-url').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), cred = v('tdrd-cred'), x = sysOf(RD.sys);
     var auto = RD.sys === 'auto' || !x; x = auto ? null : x;
-    if (!/^https?:\/\//.test(url)) return msg('Pega el enlace de la carpeta (empieza por https://).');
+    if (!urls.length) return msg('Pega el enlace de la carpeta (empieza por https://). Puedes poner varios, uno por línea.');
     if (!MV.cloudFiles) return msg('Actualiza la app para usar esta opción.');
     var exts = (auto ? [].concat.apply([], sysList().map(function (y) { return y.exts || []; })) : (x.exts || [])).concat(['zip', '7z', 'rar']).filter(function (e, i, a) { return a.indexOf(e) === i; });
     var re = new RegExp('\\.(' + exts.join('|') + ')$', 'i');
     RD.busy = true; RD.bg = false; var go = document.getElementById('tdrd-go'); if (go) go.disabled = true;
     task = MV.bg.start('Tienda: ' + (x ? x.name : 'ROMs')); var bgb = document.getElementById('tdrd-bg'); if (bgb) bgb.hidden = false;
-    msg('Leyendo la carpeta…');
-    MV.cloudFiles(url, re).then(function (files) {
-      files = (files || []).filter(function (f) { return f.url; });
-      // .bin con su .cue: se publica solo el .cue (los .bin sueltos de PlayStation no abren solos)
-      var cues = {}; files.forEach(function (f) { if (/\.cue$/i.test(f.file || '')) cues[String(f.file).replace(/\.cue$/i, '').toLowerCase()] = 1; });
-      files = files.filter(function (f) { return !(/\.bin$/i.test(f.file || '') && cues[String(f.file).replace(/\.bin$/i, '').replace(/ \(track \d+\)$/i, '').toLowerCase()]); });
-      var skipped = 0;
-      files = files.filter(function (f) { f.sys = x || guessSys(f); if (!f.sys) skipped++; return !!f.sys; });
-      if (skipped) msg(skipped + ' archivos sin consola clara se dejaron por fuera (elige la consola arriba para publicarlos).');
-      if (!files.length) {
-        if (skipped) throw new Error('Encontré ' + skipped + ' archivos pero no supe de qué consola son: elige la consola arriba y vuelve a publicar.');
-        var seen = MV.cloudSeen ? MV.cloudSeen() : [];
-        if (seen.private) throw new Error('Google Drive pide iniciar sesión: comparte la carpeta como «Cualquier persona con el enlace» y vuelve a intentar.');
-        if (seen.length) throw new Error('La carpeta tiene ' + seen.length + ' elementos pero ninguno es un juego' + (x ? ' de ' + x.name + ' (' + exts.join(', ') + ')' : ' de consola') + '. Por ejemplo: ' + seen.slice(0, 4).join(', '));
-        throw new Error(/archive\.org/i.test(url) ? 'No pude leer ese ítem de Internet Archive. Usa el enlace del ítem (archive.org/details/…) o el de su lista de archivos (archive.org/download/…).' : 'No pude leer nada en esa carpeta. Revisa que el enlace sea de la carpeta (drive.google.com/drive/folders/…) y que esté compartida como «Cualquier persona con el enlace».');
-      }
-      var have = {}; extraRaw().forEach(function (g) { have[g.url] = 1; });
-      files = files.filter(function (f) { return !have[f.url]; });
-      if (!files.length) throw new Error('Todos los juegos de esa carpeta ya están en la Tienda');
-      if (files.length > 400) { msg('Son ' + files.length + ' juegos: publico los primeros 400 y luego vuelves a publicar la carpeta para el resto.'); files = files.slice(0, 400); }
-      var out = [], i = 0, done = 0, stamp = Date.now();
-      function one() {
-        var f = files[i++]; if (!f) return Promise.resolve();
-        var file = f.file || f.title, name = (MV.cleanRomName ? MV.cleanRomName(file) : file.replace(/\.[^.]+$/, '')) || file;
-        var g = { id: 'u-' + (stamp + out.length * 7 + i).toString(36), formato: 'rom', sistema: f.sys.id, nombre: name, url: f.url, archivo: file, portada: '', fotos: [], corto: '', descripcion: '', categoria: '', jugadores: '', controles: ['rem', 'bt', 'cel'], version: '1.0', tamano: 0, novedades: '', creditos: cred, destacado: false, fecha: new Date().toISOString().slice(0, 10), at: Date.now() };
-        return romInfo(g).catch(function () { return g; }).then(function (r) {
-          r.descripcion = String(r.descripcion || '').slice(0, 300); if (/Named_Boxarts/.test(r.portada || '')) { r.nombre = r.nombre || name; }
-          out.push(r); done++; msg('Buscando carátulas e información: ' + done + ' de ' + files.length + '…');
-        }).then(one);
-      }
-      return Promise.all([one(), one()]).then(function () { return out; });
-    }).then(function (out) {
-      var list = out.concat(extraRaw());
-      if (JSON.stringify(list).length > 900000) throw new Error('Son demasiados juegos para guardarlos juntos. Publica carpetas más pequeñas.');
-      RD.busy = false; if (!RD.bg) MV.closeModal(true); task.done(); task = null; publish(list, out.length + (out.length === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda');
-    }).catch(function (e) { RD.busy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (task) { task.done(RD.bg ? 'Tienda: ' + m : ''); task = null; } msg(m); });
+    var total = 0, errs = [], pend = [], saving = Promise.resolve(), stamp = Date.now(), seq = 0;
+    function flush() {
+      saving = saving.then(function () {
+        if (!pend.length) return;
+        var batch = pend.splice(0), have = {}; extraRaw().forEach(function (g) { have[g.url] = 1; });
+        batch = batch.filter(function (g) { return !have[g.url]; }); if (!batch.length) return;
+        return pushQuiet(batch.concat(extraRaw()));
+      }); return saving;
+    }
+    function oneLink(url, n) {
+      var pre = urls.length > 1 ? 'Enlace ' + n + ' de ' + urls.length + ' · ' : '';
+      msg(pre + 'Leyendo la carpeta…');
+      return MV.cloudFiles(url, re).then(function (files) {
+        files = (files || []).filter(function (f) { return f.url; });
+        // .bin con su .cue: se publica solo el .cue (los .bin sueltos de PlayStation no abren solos)
+        var cues = {}; files.forEach(function (f) { if (/\.cue$/i.test(f.file || '')) cues[String(f.file).replace(/\.cue$/i, '').toLowerCase()] = 1; });
+        files = files.filter(function (f) { return !(/\.bin$/i.test(f.file || '') && cues[String(f.file).replace(/\.bin$/i, '').replace(/ \(track \d+\)$/i, '').toLowerCase()]); });
+        var skipped = 0;
+        files = files.filter(function (f) { f.sys = x || guessSys(f); if (!f.sys) skipped++; return !!f.sys; });
+        if (!files.length) {
+          if (skipped) throw new Error('Encontré ' + skipped + ' archivos pero no supe de qué consola son: elige la consola y vuelve a publicar.');
+          var seen = MV.cloudSeen ? MV.cloudSeen() : [];
+          if (seen.private) throw new Error('Google Drive pide iniciar sesión: comparte la carpeta como «Cualquier persona con el enlace».');
+          if (seen.length) throw new Error('La carpeta tiene ' + seen.length + ' elementos pero ninguno es un juego' + (x ? ' de ' + x.name : ' de consola') + '. Por ejemplo: ' + seen.slice(0, 3).join(', '));
+          throw new Error(/archive\.org/i.test(url) ? 'No pude leer ese ítem de Internet Archive' : 'No pude leer nada en esa carpeta (¿está compartida como pública?)');
+        }
+        var have = {}; extraRaw().forEach(function (g) { have[g.url] = 1; });
+        files = files.filter(function (f) { return !have[f.url]; });
+        if (!files.length) return;
+        var i = 0, done = 0;
+        function one() {
+          var f = files[i++]; if (!f) return Promise.resolve();
+          var file = f.file || f.title, name = (MV.cleanRomName ? MV.cleanRomName(file) : file.replace(/\.[^.]+$/, '')) || file;
+          var g = { id: 'u-' + (stamp + (seq++) * 7).toString(36), formato: 'rom', sistema: f.sys.id, nombre: name, url: f.url, archivo: file, portada: '', fotos: [], corto: '', descripcion: '', categoria: '', jugadores: '', controles: ['rem', 'bt', 'cel'], version: '1.0', tamano: 0, novedades: '', creditos: cred, destacado: false, fecha: new Date().toISOString().slice(0, 10), at: Date.now() };
+          return romInfo(g).catch(function () { return g; }).then(function (r) {
+            r.descripcion = String(r.descripcion || '').slice(0, 300);
+            pend.push(r); done++; total++;
+            msg(pre + 'Buscando carátulas e información: ' + done + ' de ' + files.length + (skipped ? ' · ' + skipped + ' sin consola clara' : '') + '…');
+            if (pend.length >= 50) return flush();
+          }).then(one);
+        }
+        return Promise.all([one(), one()]);
+      }).catch(function (e) { errs.push((urls.length > 1 ? 'Enlace ' + n + ': ' : '') + (e.message || 'no se pudo leer')); });
+    }
+    urls.reduce(function (p, u, k) { return p.then(function () { return oneLink(u, k + 1); }); }, Promise.resolve()).then(flush).then(function () {
+      RD.busy = false; if (go) go.disabled = false;
+      var m = total ? total + (total === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda' : 'No había juegos nuevos para publicar';
+      if (errs.length) m += ' · ' + errs.join(' · ');
+      if (!RD.bg && total) MV.closeModal(true); else msg(m);
+      task.done(m); task = null; MV.rerender();
+    });
+  }
+  /** Guarda sin avisar (para ir guardando mientras se publica) */
+  function pushQuiet(list) {
+    if (!MV.acct || !MV.acct.push) return Promise.resolve();
+    return MV.acct.push({ tiendaExtra: list }).then(function () { if (MV.acct.pushError) return; if (MV.acct.config) MV.acct.config.tiendaExtra = list; MV.save('tiendaExtra', list); });
   }
 
   Object.assign(MV.ACT, {
     tdTab: function (t) { tab = t; MV.rerender(); },
+    // Superadministrador: busca otra vez la carátula real e información de las ROMs sin portada (o con la imagen de Internet Archive)
+    tdFixCovers: function () {
+      if (FIX.busy) return MV.toast('Ya estoy completando carátulas: mira el aviso de abajo');
+      var todo = extraRaw().filter(function (g) { return g.formato === 'rom' && (!g.portada || IARX.test(g.portada)); });
+      if (!todo.length) return MV.toast('Todas las ROMs ya tienen carátula', 3500);
+      FIX.busy = true; var task = MV.bg.start('Tienda: carátulas'), i = 0, got = 0, upd = {}, n = 0, saving = Promise.resolve();
+      var save = function () { var u = upd; upd = {}; if (!Object.keys(u).length) return Promise.resolve(); return pushQuiet(extraRaw().map(function (g) { return u[g.id] || g; })); };
+      (function next() {
+        var g = todo[i++];
+        if (!g) { saving.then(save).then(function () { FIX.busy = false; task.done(got + ' de ' + todo.length + ' carátulas encontradas'); MV.rerender(); }); return; }
+        task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
+        var o = Object.assign({}, g, { portada: IARX.test(g.portada || '') ? '' : g.portada });
+        romInfo(o).catch(function () { return o; }).then(function (r) { if (r.portada) got++; if (r.portada !== g.portada || r.descripcion !== g.descripcion) upd[g.id] = r; if (++n % 50 === 0) saving = saving.then(save); MV.sleep(300).then(next); });
+      })();
+    },
     tdNew: function () { form(null); },
     tdRomDir: function () { romDirForm(); },
     tdRdSys: function (k, el) { RD.sys = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },

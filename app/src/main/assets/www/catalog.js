@@ -1319,11 +1319,15 @@
         // Un ítem que es un solo .zip enorme con toda la colección adentro (típico de ROMs): se publica lo de adentro
         var big = files.filter(function (f) { return /\.(zip|7z|rar)$/i.test(f.name) && +f.size > 250e6; });
         if (WANT !== BOOKISH && files.length <= 3 && big.length) return big.reduce(function (pr, f) { return pr.then(function () { return iaZip(iid, f.name, group, ''); }); }, Promise.resolve()).then(function () { return out; });
-        var base = (j.server && j.dir ? 'https://archive.org/download/' : 'https://archive.org/download/') + encodeURIComponent(iid) + '/';
+        var base = 'https://archive.org/download/' + encodeURIComponent(iid) + '/';
+        // Portada real del ítem (cover.jpg, folder.jpg, front.png…), nunca la imagen genérica de Internet Archive
+        var imgs = j.files.filter(function (f) { return /\.(jpe?g|png|webp)$/i.test(f.name || '') && f.source === 'original' && !/thumb|__ia|_itemimage|spectrogram|\/.+\//i.test(f.name); });
+        var cv = imgs.filter(function (f) { return /cover|front|folder|portada|caratula|album|art/i.test(f.name); })[0] || imgs[0];
+        var iaCover = cv ? base + String(cv.name).split('/').map(encodeURIComponent).join('/') : '';
         files.forEach(function (f) {
           var nm = String(f.name).split('/').pop(), dir = String(f.name).split('/').slice(0, -1).filter(function (x) { return x !== only; }).join(' / ');
           out.push({ url: base + String(f.name).split('/').map(encodeURIComponent).join('/'), file: nm, title: fileTitle(nm), fmt: fmtOf(nm), pack: PACKX.test(nm), size: +f.size || 0,
-            path: [group, dir].filter(Boolean).join(' / '), ia: iid, iaTitle: j.metadata && (Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title) || '',
+            path: [group, dir].filter(Boolean).join(' / '), ia: iid, iaCover: iaCover, iaTitle: j.metadata && (Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title) || '',
             // datos de la canción que trae Internet Archive
             tagT: f.title || '', tagA: f.artist || f.creator || (j.metadata && (Array.isArray(j.metadata.creator) ? j.metadata.creator[0] : j.metadata.creator)) || '', tagAl: f.album || '', tagN: parseInt(f.track, 10) || 0 });
         });

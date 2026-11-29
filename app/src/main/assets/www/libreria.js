@@ -54,6 +54,7 @@
   MV.libreriaSaved = function () { var s = saved(); return raw().filter(function (b) { return s[b.id]; }).map(function (b) { return item(filled(b)); }); };
 
   function cover(b) {
+    if (/archive\.org\/services\/img/.test(b.portada || '')) b = Object.assign({}, b, { portada: '' });
     return '<div class="lb-cover">' + (b.portada ? '<img src="' + esc(img(b.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '<b>' + esc(b.nombre) + '</b>' + (saved()[b.id] ? '<em class="td-tag ok">En tu Lectura</em>' : (b.fecha && Date.now() - Date.parse(b.fecha) < 21 * 864e5 ? '<em class="td-tag nw">Nuevo</em>' : '')) + '</div>';
   }
   MV.VIEWS.libreria = function () {
@@ -106,7 +107,7 @@
   var filling = false;
   function fillAll() {
     if (filling) return; filling = true;
-    var todo = raw().filter(function (b) { return !b.portada || !b.descripcion; }), i = 0, got = 0, upd = {};
+    var todo = raw().filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion; }).map(function (b) { return /archive\.org\/services\/img/.test(b.portada || '') ? Object.assign({}, b, { portada: '' }) : b; }), i = 0, got = 0, upd = {};
     var task = MV.bg ? MV.bg.start('Librería: completar fichas') : null;
     MV.modal('<h2>Completar fichas</h2><p class="muted">Busco portada, autor y sinopsis de ' + todo.length + ' libros. Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
     var stop = false; MV.ACT.lbFillStop = function () { stop = true; };
@@ -132,7 +133,7 @@
   // ---------- Publicar una carpeta entera (Google Drive, MEGA, MediaFire o Internet Archive): cada libro con su información buscada sola ----------
   function folderForm() {
     MV.modal('<h2>Publicar una carpeta</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Drive, MEGA, MediaFire) o de un ítem o colección de Internet Archive (archive.org/details/…). MiVibra trae todos los libros de adentro (también de las subcarpetas) y busca solo la portada, el autor y la sinopsis de cada uno.</p>' +
-      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="lbfd-url" placeholder="Drive, MEGA, MediaFire o archive.org/details/…">' +
+      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlaces de las carpetas (uno por línea, se publican uno tras otro)</label><textarea class="in f" id="lbfd-url" rows="3" style="height:auto;min-height:84px;resize:vertical" placeholder="Drive, MEGA, MediaFire o archive.org/details/…  (varios: uno por línea)"></textarea>' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Categoría (opcional: si la dejas vacía se usa el nombre de cada subcarpeta)</label><input class="in f" id="lbfd-cat" placeholder="Ej: Clásicos de dominio público">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="lbfd-cred" value="Dominio público">' +
       '<div class="chips" style="margin-top:10px">' + Object.keys(KIND).map(function (k) { return '<button class="chip f' + (k === 'libro' ? ' on' : '') + '" data-act="lbFdKind" data-arg="' + k + '">' + KIND[k] + '</button>'; }).join('') + '</div>' +
@@ -140,16 +141,27 @@
       '<div class="btns"><button class="btn f" data-act="lbFdGo" id="lbfd-go">Buscar libros y publicar</button><button class="btn ghost f" data-act="lbFdBg" id="lbfd-bg" hidden>Seguir en segundo plano</button><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
   }
   var fdKind = 'libro', fdBusy = false, fdBg = false, fdTask = null;
+  /** Varios enlaces (uno por línea): se publican uno tras otro en segundo plano */
   function folderGo() {
     if (fdBusy) return;
+    var el = document.getElementById('lbfd-url'), urls = (el ? el.value : '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); });
+    if (urls.length <= 1) return folderGo1(urls[0] || '', true);
+    var k = 0, res = [];
+    (function next() { var u = urls[k++]; if (!u) { MV.toast('Librería: ' + res.join(' · '), 8000); return; } FDN = 'Enlace ' + k + ' de ' + urls.length + ' · '; folderGo1(u, k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); next(); }); })();
+  }
+  var FDN = '';
+  function folderGo1(url, last) {
+    if (fdBusy) return Promise.resolve('ocupado');
     var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }, msg = function (t) { var e = document.getElementById('lbfd-msg'); if (e && !fdBg) e.textContent = t; if (fdTask) fdTask.set(t); };
-    var url = v('lbfd-url'), cat = v('lbfd-cat'), cred = v('lbfd-cred');
-    if (!/^https?:\/\//.test(url)) return msg('Pega el enlace de la carpeta (empieza por https://).');
-    if (!MV.cloudBooks) return msg('Actualiza la app para usar esta opción.');
+    var cat = v('lbfd-cat') || FDC.cat, cred = v('lbfd-cred') || FDC.cred; FDC = { cat: cat, cred: cred };
+    if (!/^https?:\/\//.test(url)) { msg('Pega el enlace de la carpeta (empieza por https://). Puedes poner varios, uno por línea.'); return Promise.resolve('sin enlace'); }
+    if (!MV.cloudBooks) { msg('Actualiza la app para usar esta opción.'); return Promise.resolve('actualiza la app'); }
+    var msg0 = msg; msg = function (t) { msg0(FDN + t); };
     fdBusy = true; fdBg = false; var go = document.getElementById('lbfd-go'); if (go) go.disabled = true;
     fdTask = MV.bg ? MV.bg.start('Librería') : null; var bgb = document.getElementById('lbfd-bg'); if (bgb) bgb.hidden = false;
     msg('Leyendo la carpeta…');
-    MV.cloudBooks(url).then(function (files) {
+    var base = raw(), saveP = Promise.resolve();
+    return MV.cloudBooks(url).then(function (files) {
       files = (files || []).filter(function (f) { return f.url; });
       if (!files.length) {
         var seen = MV.cloudSeen ? MV.cloudSeen() : [];
@@ -173,7 +185,6 @@
       if (!files.length) throw new Error('No encontré libros en esa carpeta ni dentro de sus comprimidos');
       var have = {}; raw().forEach(function (b) { have[b.url + '|' + (b.entry || '')] = 1; });
       files = files.filter(function (f) { return !have[f.url + '|' + (f.entry || '')]; });
-      if (files.length > 600) { msg('Son ' + files.length + ' libros: publico los primeros 600 y luego vuelves a publicar la carpeta para el resto.'); files = files.slice(0, 600); }
       if (!files.length) throw new Error('Todos los libros de esa carpeta ya están en la Librería');
       var out = [], i = 0, done = 0, stamp = Date.now();
       var fm = MV.bookShelf && MV.bookShelf.fetchMeta;
@@ -187,18 +198,28 @@
           var grp = String(f.path || '').split(' / ').pop();
           out.push(merge({ id: 'l-' + (stamp + out.length).toString(36), tipo: fdKind, nombre: name, autor: auth, url: f.url, entry: f.entry || undefined, portada: '', descripcion: '',
             categoria: cat || grp || (m.g && m.g[0]) || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() }, m));
-          var last = out[out.length - 1];
-          if (!last.portada && f.ia && files.filter(function (y) { return y.ia === f.ia; }).length <= 2) last.portada = 'https://archive.org/services/img/' + f.ia;
-          if (!last.descripcion && f.iaTitle && f.ia && files.filter(function (y) { return y.ia === f.ia; }).length <= 2 && !auth) last.nombre = last.nombre || f.iaTitle;
+          var lastB = out[out.length - 1];
+          if (!lastB.portada && f.iaCover && files.filter(function (y) { return y.ia === f.ia; }).length <= 2) lastB.portada = f.iaCover;   // la portada que trae el ítem
           done++; msg('Buscando información: ' + done + ' de ' + files.length + '…');
+          // se va guardando cada 200 libros (si algo se corta, lo avanzado queda publicado)
+          if (out.length % 200 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
         }).then(one);
       }
       return Promise.all([one(), one(), one()]).then(function () { return out; });
     }).then(function (out) {
-      var list = out.concat(raw()), size = JSON.stringify(list).length;
-      if (size > 900000) throw new Error('Son demasiados libros para guardarlos juntos (' + list.length + '). Publica carpetas más pequeñas.');
-      fdBusy = false; if (!fdBg) MV.closeModal(true); if (fdTask) { fdTask.done(); fdTask = null; } publish(list, out.length + (out.length === 1 ? ' libro publicado' : ' libros publicados') + ' en la Librería');
-    }).catch(function (e) { fdBusy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (fdTask) { fdTask.done(fdBg ? 'Librería: ' + m : ''); fdTask = null; } msg(m); });
+      return saveP.then(function () {
+        var list = out.concat(base);
+        fdBusy = false; if (go) go.disabled = false; if (!fdBg && last) MV.closeModal(true); if (fdTask) { fdTask.done(); fdTask = null; }
+        var m = out.length + (out.length === 1 ? ' libro publicado' : ' libros publicados');
+        if (last && !FDN) publish(list, m + ' en la Librería'); else return pushQuiet(list).then(function () { return m; });
+        return m;
+      });
+    }).catch(function (e) { fdBusy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (fdTask) { fdTask.done(fdBg ? 'Librería: ' + m : ''); fdTask = null; } msg(m); return m; });
+  }
+  var FDC = { cat: '', cred: '' };
+  function pushQuiet(list) {
+    if (!MV.acct || !MV.acct.push) return Promise.resolve();
+    return MV.acct.push({ librosExtra: list }).then(function () { if (MV.acct.pushError) return; if (MV.acct.config) MV.acct.config.librosExtra = list; MV.save('librosExtra', list); });
   }
 
   Object.assign(MV.ACT, {
@@ -227,7 +248,6 @@
       var btn = document.querySelector('[data-act="lbSaveForm"]'); if (btn && need) { btn.disabled = true; btn.textContent = 'Buscando portada e información…'; }
       (need && fm ? fm({ key: 'libpub:' + out.url, name: out.nombre + (out.autor ? ' - ' + out.autor : '') }).catch(function () { return {}; }) : Promise.resolve({})).then(function (m) {
         var o = merge(out, m || {});
-        if (!o.portada) { var ia = /archive\.org\/(?:details|download)\/([^\/?#&]+)/i.exec(o.url); if (ia) o.portada = 'https://archive.org/services/img/' + ia[1]; }
         var list = raw().filter(function (x) { return x.id !== o.id; }); list.unshift(o);
         MV.closeModal(true); publish(list, (b.id ? 'Cambios publicados: ' : 'Publicado en la Librería: ') + o.nombre + (o.portada ? '' : ' (no encontré la portada: puedes ponerla editando el libro)'));
       });

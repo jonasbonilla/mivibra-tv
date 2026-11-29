@@ -66,6 +66,11 @@
     var s = raw().filter(function (x) { return x.u === t.url || (t.mv && x.id === t.mv); })[0];
     return s ? function () { return srcOf(s); } : null;
   };
+  // ---------- Favoritas ----------
+  function favs() { return MV.load('muFavs', []) || []; }
+  function isFav(s) { return favs().indexOf(s.id) >= 0; }
+  function setFav(s, on) { var f = favs().filter(function (x) { return x !== s.id; }); if (on) f.unshift(s.id); MV.save('muFavs', f); }
+  MV.musicaFav = function (t) { var s = t && raw().filter(function (x) { return x.u === t.url || x.id === t.mv; })[0]; return s ? { on: isFav(s), toggle: function () { setFav(s, !isFav(s)); return isFav(s); } } : null; };
   function songBy(id) { return raw().filter(function (x) { return x.id === id; })[0]; }
   function albums(list) {
     var by = {}; list.forEach(function (s) { var k = s.al || 'Sencillos'; (by[k] = by[k] || []).push(s); });
@@ -92,13 +97,20 @@
         }).join('') + '</div>';
     }
     var kl = list.filter(isKept);
+    var fl = favs().map(songBy).filter(Boolean);
+    if (sel.album === '\u2665') {
+      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button>' + (fl.length ? '<button class="btn sm f" data-act="muFavPlay">Escuchar todo</button>' : '') + '</div>' +
+        '<h2>♥ Favoritas · ' + fl.length + '</h2>' + (fl.length ? '<div class="tracks">' + fl.map(function (s2) {
+          return '<div class="mu-row"><button class="track f" data-act="muFavPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>' + (isKept(s2) ? '⬇ ' : '') + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
+        }).join('') + '</div>' : '<p class="muted">Aún no tienes favoritas. Abre una canción con ⋯ › Añadir a favoritas, o toca ♡ en el reproductor.</p>');
+    }
     if (sel.album === '\u2B07') {
       return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button>' + (kl.length ? '<button class="btn sm f" data-act="muKeptPlay">Escuchar todo</button>' : '') + '</div>' +
         '<h2>Descargadas · ' + kl.length + '</h2><p class="muted">Se escuchan sin internet.</p>' + (kl.length ? '<div class="tracks">' + kl.map(function (s2) {
           return '<div class="mu-row"><button class="track f" data-act="muKeptPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>⬇ ' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
         }).join('') + '</div>' : '<p class="muted">Aún no has descargado canciones. Abre una canción con ⋯ › Descargar, o un álbum › Descargar álbum.</p>');
     }
-    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' +
+    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2665">♥ Favoritas (' + fl.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' +
       '<div class="mu-grid">' + al.map(function (x) {
         return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + ' · ' + x.songs.length + '</small></button>';
       }).join('') + '</div>';
@@ -183,10 +195,12 @@
     muMore: function (id) {
       var s2 = songBy(id); if (!s2) return; var k = isKept(s2);
       MV.modal('<h2>' + esc(s2.t) + '</h2><p class="muted" style="margin-top:-4px">' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</p>' +
-        [['muNow', '▶  Reproducir ahora'], ['muNext', '⤵  Reproducir a continuación'], ['muQ', '＋  Añadir a la cola'], ['muPl', '☰  Añadir a una lista'], ['muLyr', '♪  Ver la letra'],
+        [isFav(s2) ? ['muFav', '♡  Quitar de favoritas'] : ['muFav', '♥  Añadir a favoritas'], ['muNow', '▶  Reproducir ahora'], ['muNext', '⤵  Reproducir a continuación'], ['muQ', '＋  Añadir a la cola'], ['muPl', '☰  Añadir a una lista'], ['muLyr', '♪  Ver la letra'],
           k ? ['muForget', '🗑  Quitar la descarga'] : ['muKeep', '⬇  Descargar (escuchar sin internet)']].map(function (o) { return '<button class="line f" data-act="' + o[0] + '" data-arg="' + esc(id) + '" style="width:100%"><div class="t"><b>' + o[1] + '</b></div></button>'; }).join('') +
         '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
     },
+    muFav: function (id) { var s2 = songBy(id); MV.closeModal(true); if (!s2) return; var on = !isFav(s2); setFav(s2, on); MV.toast(on ? '♥ Añadida a favoritas' : 'Quitada de favoritas', 2500); repaint(); },
+    muFavPlay: function (id) { var l = favs().map(songBy).filter(Boolean), i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
     muNow: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.shuffle(false); MV.audio.play([track(s2)], 0); } },
     muNext: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.enqueue(track(s2), true); MV.toast('Sonará a continuación', 2500); } },
     muQ: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.enqueue(track(s2), false); MV.toast('Agregada a la cola', 2500); } },

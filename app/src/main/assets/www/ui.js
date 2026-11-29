@@ -5202,7 +5202,7 @@
       '<div class="npinfo"><div class="t"><h2>' + esc(c.title) + '</h2><span>' + esc(c.sub || '') + '</span><small id="npStat">' + esc(AU.status || '') + '</small></div></div>' +
       '<div class="npmeta"><span>' + (q.length > 1 ? 'Canción ' + (i + 1) + '/' + q.length : radio ? 'En vivo' : 'Canción') + '</span>' +
         (radio ? '' : '<i></i><button class="npchip f" data-act="npSpeed" aria-label="Velocidad">' + npi('speed') + AU.rate().toFixed(2) + 'x</button>') +
-        '<span class="sp"></span>' + (!radio ? '<button class="nprb plain f" data-act="plAddCur" aria-label="Añadir a una lista">' + IC.plAdd + '</button>' : '') + '</div>' +
+        '<span class="sp"></span>' + (function () { var fv = !radio && MV.musicaFav && MV.musicaFav(AU.current()); return fv ? '<button class="nprb plain f" data-act="npFav" aria-label="' + (fv.on ? 'Quitar de favoritas' : 'Añadir a favoritas') + '" style="font-size:22px;color:' + (fv.on ? '#ff4d6d' : 'inherit') + '">' + (fv.on ? '♥' : '♡') + '</button>' : ''; })() + (!radio ? '<button class="nprb plain f" data-act="plAddCur" aria-label="Añadir a una lista">' + IC.plAdd + '</button>' : '') + '</div>' +
       (radio ? '<div class="nplive"><span class="live-dot"></span>Transmisión en vivo</div>' :
         '<div class="npbar"><input type="range" class="f" id="npSeek" min="0" max="1000" value="0" aria-label="Posición de la canción"><div class="npt"><span id="npCur">00:00</span><span id="npLeft">-00:00</span></div></div>') +
       '<div class="npctl">' +
@@ -6330,6 +6330,7 @@
     auShuffle: function () { var v = !AU.shuffle(); AU.shuffle(v); MV.toast(v ? 'Aleatorio activado' : 'Aleatorio desactivado'); },
 
     // ---------- Listas de reproducción ----------
+    npFav: function () { var fv = MV.musicaFav && MV.musicaFav(AU.current()); if (!fv) return; var on = fv.toggle(); MV.toast(on ? '♥ Añadida a favoritas' : 'Quitada de favoritas', 2200); if (MV.npDraw) MV.npDraw(); },
     plAddCur: function () { var c = AU.current(); if (c) MV.plAddDialog({ kind: 'music', title: c.title, sub: c.sub || '', art: c.art || '', url: c.url }); },
     plAddTo: function (id) {
       var t = MV._plTrack, l = plLists().filter(function (x) { return x.id === id; })[0]; if (!t || !l) return;

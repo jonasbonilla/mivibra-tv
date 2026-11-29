@@ -3918,7 +3918,7 @@
     profMenu: function () {
       var p = MV.profile() || {}, u = MV.acct && MV.acct.user ? MV.acct.user() : null;
       MV.modal('<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px"><img class="avatar" src="' + esc(MV.avatarOf(p.avatar)) + '" alt="" style="width:54px;height:54px;border-radius:50%"><div><h2 style="margin:0">' + esc(p.name || 'Perfil') + '</h2>' + (u && u.email ? '<span class="muted" style="font-size:13px">' + esc(u.email) + '</span>' : '') + '</div></div>' +
-        (MV.isKids() ? '' : '<div class="pgrid">' + [['favs', IC.star, 'Favoritos'], ['saved', IC.bookmark, 'Mi lista'], ['history', IC.history, 'Historial']].concat(A && A.dlList ? [['downloads', IC.download, 'Descargas']] : []).concat([['utils', IC.grid, 'Utilidades'], ['games', IC.games, 'Juegos']]).concat(MV.adultOk() ? [['adult', IC.adult, 'Adultos']] : []).map(function (x, i) {
+        (MV.isKids() ? '' : '<div class="pgrid">' + [['favs', IC.star, 'Favoritos'], ['saved', IC.bookmark, 'Mi lista'], ['history', IC.history, 'Historial']].concat(A && A.dlList ? [['downloads', IC.download, 'Descargas']] : []).concat([['musicMv', IC.music, 'Música de MiVibra'], ['books', IC.book, 'Lectura'], ['cursos', IC.play, 'Cursos'], ['utils', IC.grid, 'Utilidades'], ['games', IC.games, 'Juegos']]).concat(MV.adultOk() ? [['adult', IC.adult, 'Adultos']] : []).map(function (x, i) {
           return '<button class="ptile f" data-act="profGo" data-arg="' + x[0] + '"' + (i ? '' : ' data-autofocus') + '>' + x[1] + '<span>' + x[2] + '</span></button>';
         }).join('') + '</div>') +
         '<div class="menulist">' +
@@ -3927,7 +3927,7 @@
         (u ? '<button class="line f" data-act="loginOut">' + IC.lock + '<div class="t"><b>Cerrar sesión</b><span>Salir de ' + esc(u.email || 'tu cuenta') + ' en este equipo</span></div></button>' : '') +
         '</div><div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
     },
-    profGo: function (v) { MV.closeModal(true); stack = []; MV.go(v, null, { replace: true }); },
+    profGo: function (v) { MV.closeModal(true); stack = []; if (v === 'musicMv') { MUSIC.tab = 'mivibra'; MUSIC.lq = ''; v = 'music'; } MV.go(v, null, { replace: true }); },
     hintGo: function () { MV.closeModal(); },
     smartNow: function () { smart = 'now'; query = ''; var i = document.getElementById('searchIn'); if (i) i.value = ''; if (SMART.now && Date.now() - SMART.now.ts > 3 * 3600e3) delete SMART.now; showResults(); var c = document.querySelector('#stypes .chip.on'); if (c) c.focus(); },
     smartSoon: function () { smart = 'soon'; query = ''; var i = document.getElementById('searchIn'); if (i) i.value = ''; if (SMART.soon && Date.now() - SMART.soon.ts > 3 * 3600e3) delete SMART.soon; showResults(); var c = document.querySelector('#stypes .chip.on'); if (c) c.focus(); },

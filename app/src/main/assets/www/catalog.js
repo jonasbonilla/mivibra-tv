@@ -1230,7 +1230,7 @@
   }
   // ---------- MEGA, MediaFire y Google Drive (carpetas y archivos públicos) ----------
   var BOOKISH = /\.(pdf|epub|cbz|cbr|cb7|zip|rar|7z)$/i, PACKX = /\.(zip|rar|7z)$/i, WANT = BOOKISH;
-  function isCloud(u) { return /mega(\.co)?\.nz\/|mediafire\.com\/|drive\.google\.com\/|docs\.google\.com\//i.test(u); }
+  function isCloud(u) { return /mega(\.co)?\.nz\/|mediafire\.com\/|drive\.google\.com\/|docs\.google\.com\/|archive\.org\/(details|download|embed)\//i.test(u); }
   MV.cloudBook = isCloud;
   function megaBooks(u) {
     if (!MV.native) return Promise.reject(new Error('MEGA funciona en la app instalada'));
@@ -1285,12 +1285,44 @@
       }).then(function () { return out; });
     });
   }
+  /** Internet Archive: un ítem (archive.org/details/ID), una carpeta suya (archive.org/download/ID/carpeta) o una colección entera.
+      Se usan los archivos originales (no las copias que archive.org genera solo); el enlace es la descarga directa. */
+  function iaBooks(u) {
+    var m = /archive\.org\/(?:details|download|embed|metadata)\/([^\/?#&]+)(?:\/([^?#]*))?/i.exec(String(u));
+    if (!m) return Promise.reject(new Error('No reconozco ese enlace de Internet Archive'));
+    var id = decodeURIComponent(m[1]), sub = m[2] ? decodeURIComponent(m[2]).replace(/\/+$/, '') : '', out = [];
+    if (sub && WANT.test(sub)) { var nm0 = sub.split('/').pop(); out.push({ url: 'https://archive.org/download/' + encodeURIComponent(id) + '/' + sub.split('/').map(encodeURIComponent).join('/'), file: nm0, title: fileTitle(nm0), fmt: fmtOf(nm0), pack: PACKX.test(nm0), path: '' }); return Promise.resolve(out); }
+    function item(iid, group, only) {
+      return MV.getJSON('https://archive.org/metadata/' + encodeURIComponent(iid)).then(function (j) {
+        if (!j || !j.files) { if (!group) throw new Error('Ese ítem de Internet Archive no existe o es privado'); return null; }
+        if (!group && j.metadata && j.metadata.mediatype === 'collection') return 'collection';
+        if (j.is_dark || (j.metadata && /^(true|1)$/i.test(String(j.metadata['access-restricted-item'] || '')))) { if (!group) throw new Error('Ese ítem de Internet Archive es de préstamo o restringido: solo se pueden usar los de descarga libre'); return null; }
+        var files = j.files.filter(function (f) { SEEN.push(f.name || ''); return WANT.test(f.name || '') && (!only || String(f.name).indexOf(only + '/') === 0) && !/_(thumb|itemimage)\b|__ia_thumb/i.test(f.name); });
+        var orig = files.filter(function (f) { return f.source === 'original'; }); if (orig.length) files = orig;
+        var base = (j.server && j.dir ? 'https://archive.org/download/' : 'https://archive.org/download/') + encodeURIComponent(iid) + '/';
+        files.forEach(function (f) {
+          var nm = String(f.name).split('/').pop(), dir = String(f.name).split('/').slice(0, -1).filter(function (x) { return x !== only; }).join(' / ');
+          out.push({ url: base + String(f.name).split('/').map(encodeURIComponent).join('/'), file: nm, title: fileTitle(nm), fmt: fmtOf(nm), pack: PACKX.test(nm), size: +f.size || 0,
+            path: [group, dir].filter(Boolean).join(' / '), ia: iid, iaTitle: j.metadata && (Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title) || '' });
+        });
+        return out;
+      });
+    }
+    return item(id, '', sub).then(function (r) {
+      if (r !== 'collection') return out;
+      // Colección: sus ítems más descargados (hasta 80)
+      return MV.getJSON('https://archive.org/advancedsearch.php?q=' + encodeURIComponent('collection:(' + id + ')') + '&fl[]=identifier&fl[]=title&sort[]=downloads+desc&rows=80&page=1&output=json').then(function (sj) {
+        var docs = (sj.response && sj.response.docs) || [];
+        return docs.reduce(function (pr, d) { return pr.then(function () { return item(d.identifier, String(Array.isArray(d.title) ? d.title[0] : d.title || d.identifier).slice(0, 60)).catch(function () {}); }); }, Promise.resolve());
+      }).then(function () { return out; });
+    });
+  }
   var SEEN = [];
   /** Lo que se vio en la última carpeta leída (para explicar por qué no salió nada). */
   MV.cloudSeen = function () { return SEEN; };
   function cloudBooks(u) {
     SEEN = [];
-    return /mega(\.co)?\.nz\//i.test(u) ? megaBooks(u) : /mediafire\.com\//i.test(u) ? mfBooks(u) : driveBooks(u);
+    return /mega(\.co)?\.nz\//i.test(u) ? megaBooks(u) : /mediafire\.com\//i.test(u) ? mfBooks(u) : /archive\.org\//i.test(u) ? iaBooks(u) : driveBooks(u);
   }
   MV.cloudBooks = cloudBooks;   // la Librería la usa para publicar una carpeta entera
   /** Archivos de una carpeta de Drive, MEGA o MediaFire que cumplan re (la Tienda la usa para carpetas de ROMs). */
@@ -1306,7 +1338,7 @@
     if (start && isCloud(start)) { clouds.unshift(start); start = ''; }
     var cloudJob = clouds.reduce(function (pr, u) {
       return pr.then(function () {
-        S.loadMsg = (list.name || 'Enlaces') + ': leyendo ' + (/mega/i.test(u) ? 'MEGA' : /mediafire/i.test(u) ? 'MediaFire' : 'Google Drive') + '…'; MV.emit('catalog');
+        S.loadMsg = (list.name || 'Enlaces') + ': leyendo ' + (/mega/i.test(u) ? 'MEGA' : /mediafire/i.test(u) ? 'MediaFire' : /archive\.org/i.test(u) ? 'Internet Archive' : 'Google Drive') + '…'; MV.emit('catalog');
         return cloudBooks(u).then(function (arr) { arr.forEach(function (b) { push(b, b.path ? b.path.split(' / ').pop() : ''); }); });
       }).catch(function (e) { if (clouds.length === 1 && !start) throw e; });
     }, Promise.resolve());

@@ -137,7 +137,7 @@
     var p = MV.profile && MV.profile(), pads = [];
     try { pads = A ? JSON.parse(A.gamepads()) : []; } catch (e) {}
     return '<header class="ctop"><div class="cme">' + (p ? '<img src="' + esc(MV.avatarOf(p.avatar)) + '" alt=""><b>' + esc(p.name) + '</b>' : '<b>Juegos</b>') + '</div>' +
-      '<nav class="crow ctabs">' + [['home', 'Consolas'], ['games', 'Juegos'], ['opts', 'Opciones']].map(function (t) { return '<button class="cf ctab' + ((tab === t[0] || (tab === 'detail' && t[0] === 'games')) ? ' on' : '') + '" data-act="tab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</nav>' +
+      '<nav class="crow ctabs">' + [['home', 'Consolas'], ['games', 'Juegos'], ['find', '🔍 Buscar'], ['opts', 'Opciones']].map(function (t) { return '<button class="cf ctab' + ((tab === t[0] || (tab === 'detail' && t[0] === 'games')) ? ' on' : '') + '" data-act="tab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</nav>' +
       '<div class="cstat"><span class="cver">v' + esc((MV.device && MV.device.versionCode) || '') + '</span><span class="cpad" title="Mandos">' + PAD + (pads.length || '') + '</span><span id="cclock"></span></div></header>';
   }
   var PAD = '<svg viewBox="0 0 24 24" width="1.3em" height="1.3em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 8h10a4 4 0 0 1 4 4v2.5a2.5 2.5 0 0 1-4.6 1.4L15 14H9l-1.4 1.9A2.5 2.5 0 0 1 3 14.5V12a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3"/></svg>';
@@ -225,8 +225,23 @@
   }
 
   // ---------- Juegos: carátulas en fila, el juego elegido llena el fondo; abajo su nombre y capturas ----------
+  // ---------- Buscar solo en tus juegos (los de la USB/memoria y los instalados) ----------
+  var FINDQ = '';
+  function nq(z) { return String(z || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function findAsk() {
+    MV.prompt('Buscar en tus juegos', 'Nombre del juego o de la consola', FINDQ).then(function (q) {
+      if (q == null) return; FINDQ = String(q).trim(); sysFilter = FINDQ ? 'q' : 'all'; tab = 'games'; render();
+      if (FINDQ && !filtered().length) MV.toast('No encontré “' + FINDQ + '” en tus juegos');
+    });
+  }
   function filtered() {
     var all = roms();
+    if (sysFilter === 'q') {
+      var w = nq(FINDQ).split(' ').filter(Boolean);
+      return all.concat(natives()).map(function (r) { var sy = r.native ? nativeLabel() : ((systems().filter(function (x) { return x.id === MV.romSystem(r); })[0] || {}).name || ''), t = nq(title(r) + ' ' + sy);
+        return { r: r, s: w.filter(function (x) { return t.indexOf(x) >= 0; }).length, st: nq(title(r)).indexOf(w[0] || '') === 0 ? 1 : 0 }; })
+        .filter(function (x) { return x.s === w.length; }).sort(function (a, b) { return b.st - a.st || (title(a.r).toLowerCase() < title(b.r).toLowerCase() ? -1 : 1); }).map(function (x) { return x.r; });
+    }
     if (sysFilter === 'native') return natives().slice().sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
     var list = sysFilter === 'all' ? all : sysFilter === 'hidden' ? (roms(), (romsCache.hidden || []).concat(nativeAll().filter(function (r) { return (MV.load('gamesHiddenView', []) || []).indexOf(r.path) >= 0; }))) : sysFilter === 'fav' ? all.filter(isFav) : all.filter(function (r) { var s = MV.romSystem(r); return (s ? s.id : '?') === sysFilter; });
     if (sysFilter === 'fav') { var f = favs(); list.sort(function (a, b) { return f.indexOf(a.path) - f.indexOf(b.path); }); }
@@ -237,6 +252,7 @@
     var by = bySystem(), list = filtered();
     var chip = function (id, label, n) { return '<button class="cf gx-chip' + (sysFilter === id ? ' on' : '') + '" data-act="filter" data-arg="' + id + '" data-title="' + esc(label) + '" data-sys="' + n + (n === 1 ? ' juego' : ' juegos') + '">' + esc(label) + '</button>'; };
     var chips = [chip('all', 'Todo', roms().length)];
+    if (FINDQ) chips.unshift(chip('q', '🔍 ' + FINDQ, sysFilter === 'q' ? list.length : 0), '<button class="cf gx-chip" data-act="filter" data-arg="qx" data-title="Quitar búsqueda" data-sys="">✕</button>');
     if (favs().length) chips.push(chip('fav', '★ Favoritos', roms().filter(isFav).length));
     systems().forEach(function (s) { if (by[s.id] || sysFilter === s.id) chips.push(chip(s.id, s.mono && s.mono.length <= 4 ? s.mono : s.name, by[s.id] ? by[s.id].length : 0)); });
     if (by['?']) chips.push(chip('?', 'Sin sistema', by['?'].length));
@@ -253,7 +269,7 @@
         return '<div class="gx-libhead">' + (lg || '<span class="gx-libic">' + sysIcon(sy.id, sy.mono) + '</span>') + '<b>' + esc(sy.name) + '</b></div>';
       })() +
       (list.length ? '<div class="crow gx-covers">' + list.slice(0, 400).map(function (r) { return tile(r, false); }).join('') + '</div>'
-        : '<div class="cnone"><h2>' + (sysFilter === 'fav' ? 'Aún no tienes favoritos' : 'Aún no hay juegos') + '</h2><p>' + (sysFilter === 'fav' ? 'Abre un juego y toca “Favorito”.' : 'Conecta tu USB y usa “Buscar juegos”, o “Enviar desde el celular” en Opciones.') + '</p></div>') +
+        : '<div class="cnone"><h2>' + (sysFilter === 'q' ? 'No encontré “' + esc(FINDQ) + '” en tus juegos' : sysFilter === 'fav' ? 'Aún no tienes favoritos' : 'Aún no hay juegos') + '</h2><p>' + (sysFilter === 'fav' ? 'Abre un juego y toca “Favorito”.' : 'Conecta tu USB y usa “Buscar juegos”, o “Enviar desde el celular” en Opciones.') + '</p></div>') +
       '<div class="gx-info"><div class="gx-logo" id="gxLogo"></div><b id="ctitle"></b><span id="csys"></span><p id="cdesc"></p></div>' +
       '<div class="gx-strip" id="gxStrip"></div>' +
       '</section>' + hints(delMode || editMode ? 'Terminar' : 'Consolas');
@@ -552,8 +568,9 @@
       case 'dsys': MV.chooseSystem(detailRom); break;
       case 'dhide': var hd = !isHidden(detailRom); setHidden(detailRom, hd); var w2 = el.querySelector('.gx-sw'); if (w2) w2.classList.toggle('on', hd); MV.toast(hd ? 'Oculto: lo ves en Juegos › Ocultos' : 'Visible otra vez en la biblioteca'); break;
       case 'shot': var im = el.querySelector('img'); if (im) setHeroBg(im.src); break;
-      case 'filter': sysFilter = el.getAttribute('data-arg'); render('.gx-chip.on'); break;
-      case 'tab': if (tab !== el.getAttribute('data-arg')) { tab = el.getAttribute('data-arg'); editMode = delMode = false; render('.ctab.on'); } break;
+      case 'filter': if (el.getAttribute('data-arg') === 'qx') { FINDQ = ''; sysFilter = 'all'; } else if (el.getAttribute('data-arg') === 'q') { findAsk(); break; } else sysFilter = el.getAttribute('data-arg'); render('.gx-chip.on'); break;
+      case 'tab': if (el.getAttribute('data-arg') === 'find') { findAsk(); break; }
+        if (tab !== el.getAttribute('data-arg')) { tab = el.getAttribute('data-arg'); editMode = delMode = false; render('.ctab.on'); } break;
       case 'sys': sysFilter = el.getAttribute('data-arg'); tab = 'games'; render(); break;
       case 'scan': (MV.ACT.scanChooser || MV.ACT.scanRoms)(); break;
       case 'mvm': close(); MV.go('movimiento'); break;

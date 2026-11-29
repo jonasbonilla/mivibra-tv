@@ -17,12 +17,34 @@ object Fetch {
         return u
     }
 
+    /** archive.org/details/ID (un ítem entero): se elige su archivo original (del mismo tipo que se espera, o el más grande). */
+    fun iaFile(url: String, want: String): String {
+        val m = Regex("archive\\.org/(?:details|embed)/([^/?#&]+)/?(?:[?#].*)?$").find(url) ?: return url
+        val id = m.groupValues[1]
+        val c = java.net.URL("https://archive.org/metadata/$id").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 30000
+        val j = try { org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } catch (_: Exception) { throw IllegalStateException("No pude leer ese ítem de Internet Archive") } finally { c.disconnect() }
+        val files = j.optJSONArray("files") ?: throw IllegalStateException("Ese ítem de Internet Archive no existe o es privado")
+        val ext = want.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..5 && it != "part" && it != "tmp" }
+        val skip = Regex("(_meta\\.xml|_files\\.xml|_meta\\.sqlite|\\.torrent|_thumb\\.jpg|__ia_thumb\\.jpg|_reviews\\.xml|_djvu\\.txt|_djvu\\.xml|_chocr\\.html\\.gz|_hocr\\.html|_page_numbers\\.json|_scandata\\.xml|\\.gz)$", RegexOption.IGNORE_CASE)
+        var best: org.json.JSONObject? = null; var score = -1L
+        for (i in 0 until files.length()) {
+            val f = files.optJSONObject(i) ?: continue; val n = f.optString("name")
+            if (skip.containsMatchIn(n)) continue
+            val s0 = f.optString("size").toLongOrNull() ?: 0L
+            val sc = (if (ext != null && n.lowercase().endsWith(".$ext")) 4_000_000_000_000L else 0L) + (if (f.optString("source") == "original") 1_000_000_000_000L else 0L) + s0
+            if (sc > score) { score = sc; best = f }
+        }
+        val n = best?.optString("name") ?: throw IllegalStateException("Ese ítem de Internet Archive no tiene archivos para bajar")
+        return "https://archive.org/download/$id/" + n.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    }
+
     fun get(url: String, dest: File, headers: Map<String, String> = emptyMap(), decompress: Boolean = true, allowHtml: Boolean = false, tick: (Int) -> Unit = {}) {
         dest.parentFile?.mkdirs()
         if (Regex("drive\\.google\\.com/(?:drive/)?(?:u/\\d+/)?folders/").containsMatchIn(url))
             throw IllegalStateException("Ese enlace es de una carpeta, no de un archivo: usa la opción de publicar carpeta")
         if (url.startsWith("mega:") || Mega.parse(url) != null) { Mega.download(url, dest, tick); return }
-        var u = direct(url)
+        var u = direct(iaFile(url, dest.name))
         for (hop in 0..3) {
             val code = Net.download(u, dest, headers, decompress = decompress) { tick(it) }
             if (code >= 400 || !dest.isFile) {

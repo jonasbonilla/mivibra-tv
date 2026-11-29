@@ -106,6 +106,28 @@ object Mega {
         return out
     }
 
+    /** Para reproducir sin bajar todo: enlace temporal del archivo cifrado, tamaño y clave. */
+    class Info(val url: String, val size: Long, val key: ByteArray, val name: String)
+    fun info(src: String): Info {
+        val key: ByteArray; val r: JSONObject
+        if (src.startsWith("mega:")) {
+            val p = src.split(":")
+            key = b64(p[3]); r = api("""[{"a":"g","g":1,"ssl":1,"n":"${p[2]}"}]""", p[1]) as JSONObject
+        } else {
+            val l = parse(src) ?: throw IllegalArgumentException("Enlace de MEGA no válido")
+            if (l.folder) throw IllegalArgumentException("Es una carpeta de MEGA: agrégala como carpeta de videos")
+            key = b64(l.key); r = api("""[{"a":"g","g":1,"ssl":1,"p":"${l.id}"}]""", null) as JSONObject
+        }
+        val url = r.optString("g").ifBlank { throw IllegalStateException("MEGA no dio el archivo (puede que se haya superado tu cuota de transferencia)") }
+        return Info(url, r.optLong("s"), key, attrs(r.optString("at"), key)?.optString("n") ?: "video.mp4")
+    }
+    /** Descifrado desde cualquier posición (AES-CTR: el contador es la posición / 16). */
+    fun cipherAt(key: ByteArray, block: Long): Cipher {
+        val iv = ByteArray(16); System.arraycopy(key, 16, iv, 0, 8)
+        for (i in 0 until 8) iv[15 - i] = (block ushr (8 * i)).toByte()
+        return Cipher.getInstance("AES/CTR/NoPadding").also { it.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey(key), "AES"), IvParameterSpec(iv)) }
+    }
+
     /** Descarga y descifra un archivo (de carpeta "mega:…" o enlace de archivo). */
     fun download(src: String, dest: File, tick: (Int) -> Unit) {
         val key: ByteArray; val r: JSONObject

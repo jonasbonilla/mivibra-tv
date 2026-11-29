@@ -20,7 +20,7 @@
   var VIDEO = /\.(mp4|mkv|webm|mov|m4v|avi|ts|m2ts|mpg|mpeg|wmv|flv)$/i;
 
   // ---------- Enlaces que se resuelven al abrir ----------
-  MV.srcNeedsResolve = function (u) { return /^ia:/.test(u) || /mediafire\.com\/(file|view|download)\//i.test(u) || /^mega:|mega\.(nz|co\.nz)\//.test(u); };
+  MV.srcNeedsResolve = function (u) { return /^ia:|^net:/.test(u) || /mediafire\.com\/(file|view|download)\//i.test(u) || /^mega:|mega\.(nz|co\.nz)\//.test(u); };
   MV.srcResolve = function (u) {
     if (/^ia:/.test(u)) {
       var id = u.slice(3);
@@ -33,7 +33,14 @@
       });
     }
     if (/mediafire\.com/i.test(u) && MV.bookSrc) return MV.bookSrc({ url: u });
-    return Promise.reject(new Error('Los videos de MEGA se podrán ver en la próxima actualización. Por ahora usa Google Drive, Dropbox o MediaFire.'));
+    if (!window.Android || !Android.netStream) return Promise.reject(new Error('Actualiza la app para abrir este video'));
+    var m = /^net:([^:]+):(\d+):(.*)$/.exec(u);
+    if (m) {
+      var l = (MV.S.lists || []).filter(function (x) { return x.id === m[1]; })[0] || srvs().filter(function (x) { return x.id === m[1]; })[0];
+      if (!l) return Promise.reject(new Error('Ya no existe la carpeta de red de este video'));
+      return MV.call('netStream', [JSON.stringify(netSpec(l)), m[3], m[2]]);
+    }
+    return MV.call('netStream', ['{"kind":"mega"}', u, '0']);
   };
   function cloudDirect(u) {
     var d = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(u) || /drive\.usercontent\.google\.com\/[^?]*\?(?:[^#]*&)?id=([\w-]{10,})/.exec(u);
@@ -100,27 +107,20 @@
         return MV.cloudFiles(l.url, VIDEO).then(function (files) {
           files = (files || []).filter(function (f) { return f.url; });
           if (!files.length) throw new Error('No encontré videos en esa carpeta (¿está compartida como pública?)');
-          var movies = [], shows = {}, group = l.name || 'Mis videos';
-          files.forEach(function (f) {
-            var file = String(f.file || f.title || '').replace(VIDEO, ''), path = String(f.path || ''), clean = file.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
-            var url = /mediafire|^mega:|mega\.nz/i.test(f.url) ? f.url : cloudDirect(f.url);
-            var m = /^(.*?)[\s-]*\bs(\d{1,2})\s*e(\d{1,3})\b/i.exec(clean) || /^(.*?)[\s-]*\b(\d{1,2})x(\d{1,3})\b/i.exec(clean);
-            var sf = /(?:temporada|season|t)\s*(\d{1,2})/i.exec(path.split(' / ').pop() || ''), ef = /(?:cap[ií]tulo|episodio|ep|e)\s*(\d{1,3})/i.exec(clean) || /^(\d{1,3})\b/.exec(clean);
-            if (m || (sf && ef)) {
-              var show = (m ? m[1] : path.split(' / ').slice(-2, -1)[0] || group).replace(/[\s-]+$/, '').trim() || group;
-              var se = +(m ? m[2] : sf[1]), ep = +(m ? m[3] : ef[1]);
-              (shows[show] = shows[show] || []).push({ season: se, ep: ep, title: 'Episodio ' + ep, url: url });
-            } else {
-              var y = /\(?\b(19[2-9]\d|20[0-4]\d)\b\)?/.exec(clean), name = clean.replace(/\(?\b(19[2-9]\d|20[0-4]\d)\b\)?.*$/, '').trim() || clean;
-              movies.push({ key: 'movie:' + MV.norm(name + ' ' + (y ? y[1] : '')), type: 'movie', name: name + (y ? ' (' + y[1] + ')' : ''), year: y ? y[1] : '', url: url, group: group, poster: '' });
-            }
-          });
-          var out = movies;
-          Object.keys(shows).forEach(function (n) {
-            var eps = shows[n].sort(function (a, b) { return a.season - b.season || a.ep - b.ep; });
-            out.push({ key: 'series:' + MV.norm(n), type: 'series', name: n, group: group, poster: '', episodes: eps });
-          });
-          return out;
+          return videoItems(files, l.name || 'Mis videos', function (u) { return /mediafire|^mega:|mega\.nz/i.test(u) ? u : cloudDirect(u); });
+        });
+      }
+    },
+    smb: { label: 'Carpeta de red (SMB / NAS)', build: netBuild },
+    ftp: { label: 'FTP', build: netBuild },
+    dav: { label: 'WebDAV', build: netBuild },
+    dlna: {
+      label: 'Servidor DLNA',
+      build: function (l) {
+        if (!window.Android || !Android.dlnaScan) return Promise.reject(new Error('Actualiza la app para usar DLNA'));
+        return MV.call('dlnaScan', [l.control, l.root || '0', false]).then(function (files) {
+          if (!files.length) throw new Error('No encontré videos en esa carpeta del servidor DLNA');
+          return videoItems(files, l.name || 'DLNA', function (u) { return u; });
         });
       }
     },
@@ -142,6 +142,38 @@
       }
     }
   };
+  function netSpec(l) { return { kind: l.type === 'nfiles' ? l.kind : l.type, host: l.server, port: l.port || 0, user: l.user || '', pass: l.pass || '', url: l.server, secure: !!l.secure }; }
+  function netBuild(l) {
+    if (!window.Android || !Android.netScan) return Promise.reject(new Error('Actualiza la app para leer carpetas de red'));
+    return MV.call('netScan', [JSON.stringify(netSpec(l)), l.path || '/', false]).then(function (files) {
+      if (!files.length) throw new Error('No encontré videos en esa carpeta');
+      return videoItems(files, l.name || 'Red', function (u) { return u.replace(/^net:/, 'net:' + l.id + ':'); });
+    });
+  }
+  /** Archivos de video → películas y series (por nombre «Coco (2017)», «Serie S01E02» o carpetas «Temporada 1») */
+  function videoItems(files, group, urlOf) {
+    var movies = [], shows = {};
+    files.forEach(function (f) {
+      var file = String(f.file || f.title || '').replace(VIDEO, ''), path = String(f.path || ''), clean = file.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+      var url = urlOf(f.url);
+      var m = /^(.*?)[\s-]*\bs(\d{1,2})\s*e(\d{1,3})\b/i.exec(clean) || /^(.*?)[\s-]*\b(\d{1,2})x(\d{1,3})\b/i.exec(clean);
+      var sf = /(?:temporada|season|t)\s*(\d{1,2})/i.exec(path.split(' / ').pop() || ''), ef = /(?:cap[ií]tulo|episodio|ep|e)\s*(\d{1,3})/i.exec(clean) || /^(\d{1,3})\b/.exec(clean);
+      if (m || (sf && ef)) {
+        var show = (m ? m[1] : path.split(' / ').slice(-2, -1)[0] || group).replace(/[\s-]+$/, '').trim() || group;
+        var se = +(m ? m[2] : sf[1]), ep = +(m ? m[3] : ef[1]);
+        (shows[show] = shows[show] || []).push({ season: se, ep: ep, title: 'Episodio ' + ep, url: url });
+      } else {
+        var y = /\(?\b(19[2-9]\d|20[0-4]\d)\b\)?/.exec(clean) || (f.year && /^\d{4}$/.test(f.year) ? [0, f.year] : null), name = clean.replace(/\(?\b(19[2-9]\d|20[0-4]\d)\b\)?.*$/, '').trim() || clean;
+        movies.push({ key: 'movie:' + MV.norm(name + ' ' + (y ? y[1] : '')), type: 'movie', name: name + (y ? ' (' + y[1] + ')' : ''), year: y ? y[1] : '', url: url, group: group, poster: f.art || '', plot: f.plot || '' });
+      }
+    });
+    var out = movies;
+    Object.keys(shows).forEach(function (n) {
+      var eps = shows[n].sort(function (a, b) { return a.season - b.season || a.ep - b.ep; });
+      out.push({ key: 'series:' + MV.norm(n), type: 'series', name: n, group: group, poster: '', episodes: eps });
+    });
+    return out;
+  }
   var IA = {
     feature_films: { name: 'Películas clásicas', q: 'collection:(feature_films)' },
     spanish: { name: 'Películas en español', q: 'collection:(feature_films OR moviesandfilms) AND language:(spa OR Spanish OR español)' },
@@ -168,7 +200,18 @@
   function absH(sv) { return { Authorization: 'Bearer ' + sv.token }; }
   function loadSrv(sv) {
     var k = sv.id; if (MS.data[k] && MS.data[k].at > Date.now() - 600000) return Promise.resolve(MS.data[k]);
-    var job = sv.kind === 'abs'
+    var job = (sv.kind === 'net' || sv.kind === 'dlna')
+      ? (sv.kind === 'dlna' ? MV.call('dlnaScan', [sv.control, sv.root || '0', true]) : MV.call('netScan', [JSON.stringify(netSpec(sv)), sv.path || '/', true])).then(function (files) {
+          var al = {}, order = [];
+          files.forEach(function (f) {
+            var k = f.path || sv.name; if (!al[k]) { var bits = k.split(' / '); al[k] = { id: k, name: bits[bits.length - 1], artist: bits.length > 1 ? bits[bits.length - 2] : '', art: f.art || '', tracks: [] }; order.push(k); }
+            var u = sv.kind === 'dlna' ? f.url : f.url.replace(/^net:/, 'net:' + sv.id + ':');
+            al[k].tracks.push({ kind: 'music', title: String(f.title || f.file).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/^\d{1,3}[\s.-]+/, ''), sub: al[k].artist ? al[k].artist + ' · ' + al[k].name : al[k].name, art: f.art || al[k].art, url: u,
+              src: /^net:/.test(u) ? (function (uu) { return function () { return MV.srcResolve(uu); }; })(u) : null });
+          });
+          return { albums: order.map(function (k) { return al[k]; }), at: Date.now() };
+        })
+      : sv.kind === 'abs'
       ? MV.getSmallJSON(sv.server + '/api/libraries', absH(sv)).then(function (j) {
           var libs = (j.libraries || []).filter(function (x) { return x.mediaType === 'book' || x.mediaType === 'podcast'; });
           return Promise.all(libs.map(function (lb) { return MV.getJSON(sv.server + '/api/libraries/' + lb.id + '/items?limit=500&sort=media.metadata.title', absH(sv)).then(function (r) { return (r.results || []).map(function (it) {
@@ -181,6 +224,7 @@
     return job.then(function (d) { MS.data[k] = d; return d; });
   }
   function tracksOf(sv, al) {
+    if (al.tracks) return Promise.resolve(al.tracks.map(function (t) { var c = Object.assign({}, t); if (!c.src) delete c.src; return c; }));
     if (sv.kind === 'abs') return MV.getSmallJSON(sv.server + '/api/items/' + al.id + '?expanded=1', absH(sv)).then(function (it) {
       var m = it.media || {}, files = (m.tracks && m.tracks.length ? m.tracks : (m.audioFiles || []).map(function (f) { return { contentUrl: '/api/items/' + al.id + '/file/' + f.ino, title: (f.metadata && f.metadata.filename) || '' }; }));
       if (!files.length && m.episodes) files = m.episodes.filter(function (e) { return e.audioTrack; }).map(function (e) { return { contentUrl: e.audioTrack.contentUrl, title: e.title }; });
@@ -190,13 +234,26 @@
       return ((r.album && r.album.song) || []).map(function (s) { return { kind: 'music', title: s.title, sub: [s.artist, s.album].filter(Boolean).join(' · '), art: al.art, url: sub(sv, 'stream', '&id=' + encodeURIComponent(s.id)) }; });
     });
   }
+  /** Buscar en Mis servidores: canciones ya leídas y álbumes / audiolibros por nombre o artista */
+  MV.musicSrvFind = function (w) {
+    var tracks = [], albums = [];
+    srvs().forEach(function (sv) {
+      var d = MS.data[sv.id]; if (!d) { loadSrv(sv).then(function () { if (MV.viewName() === 'music') MV.rerender(); }, function () {}); return; }
+      (d.albums || []).forEach(function (a, i) {
+        var at = MV.norm(a.name + ' ' + a.artist);
+        if (a.tracks) a.tracks.forEach(function (t) { var tt = MV.norm(t.title + ' ' + at); if (w.every(function (x) { return tt.indexOf(x) >= 0; })) tracks.push(t); });
+        else if (w.every(function (x) { return at.indexOf(x) >= 0; })) albums.push({ sv: sv, i: i, a: a });
+      });
+    });
+    return { tracks: tracks, albums: albums };
+  };
   MV.musicSrvView = function () {
     var list = srvs(); if (!list.length) return '<p class="muted">Agrega tu servidor en Ajustes › Listas › Agregar › Más fuentes.</p>';
     var sv = list.filter(function (x) { return x.id === MS.sel; })[0] || list[0]; MS.sel = sv.id;
     var d = MS.data[sv.id];
     if (!d) { loadSrv(sv).then(function () { if (MV.viewName() === 'music') MV.rerender(); }, function (e) { MS.data[sv.id] = { albums: [], err: e.message, at: Date.now() }; MV.rerender(); }); }
     return '<div class="chips" style="margin-bottom:12px">' + list.map(function (x) { return '<button class="chip f' + (x.id === sv.id ? ' on' : '') + '" data-act="msSel" data-arg="' + esc(x.id) + '">' + esc(x.name) + '</button>'; }).join('') + '<button class="chip f" data-act="msDel" data-arg="' + esc(sv.id) + '">Quitar ' + esc(sv.name) + '</button></div>' +
-      (!d ? '<p class="muted">Cargando ' + esc(sv.name) + '…</p>' : d.err ? '<p class="muted">' + esc(d.err) + '</p>' : !d.albums.length ? '<p class="muted">Ese servidor no tiene ' + (sv.kind === 'abs' ? 'audiolibros' : 'álbumes') + '.</p>' :
+      (!d ? '<p class="muted">Cargando ' + esc(sv.name) + '…</p>' : d.err ? '<p class="muted">' + esc(d.err) + '</p>' : !d.albums.length ? '<p class="muted">Ese servidor no tiene ' + (sv.kind === 'abs' ? 'audiolibros' : sv.kind === 'net' || sv.kind === 'dlna' ? 'canciones' : 'álbumes') + '.</p>' :
         '<div class="mu-grid">' + d.albums.map(function (a, i) { return '<button class="mu-card f" data-act="msPlay" data-arg="' + i + '"><span class="mu-cov" style="--h:' + MV.hue(a.name) + '">' + (a.art ? '<img loading="lazy" src="' + esc(a.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(a.name) + '</b><small>' + esc(a.artist) + '</small></button>'; }).join('') + '</div>');
   };
 
@@ -207,12 +264,15 @@
     { id: 'tvh', h: 'Televisión abierta', name: 'Tvheadend', note: 'Tu servidor de TV con antena o satélite, con guía' },
     { id: 'e2', h: 'Televisión abierta', name: 'Receptor Enigma2', note: 'Vu+, Dreambox, Zgemma…: sus canales por la red (OpenWebif)' },
     { id: 'pub', h: 'Televisión abierta', name: 'Listas públicas', note: 'Canales gratis y legales por país, idioma o categoría' },
-    { id: 'cloudvid', h: 'Tus videos', name: 'Carpeta de videos en la nube', note: 'Películas y series de una carpeta de Drive, Dropbox, MediaFire (MEGA, pronto)' },
+    { id: 'cloudvid', h: 'Tus videos', name: 'Carpeta de videos en la nube', note: 'Películas y series de una carpeta de Drive, Dropbox, MediaFire o MEGA' },
     { id: 'ia', h: 'Tus videos', name: 'Internet Archive', note: 'Películas, dibujos y TV clásica de dominio público' },
     { id: 'opds', h: 'Libros, cómics y música', name: 'Calibre, Komga o Kavita', note: 'Tu biblioteca de libros, cómics y manga en Lectura (OPDS)' },
     { id: 'subsonic', h: 'Libros, cómics y música', name: 'Navidrome / Subsonic', note: 'Tu música en Música › Mis servidores' },
     { id: 'abs', h: 'Libros, cómics y música', name: 'Audiobookshelf', note: 'Tus audiolibros y pódcast en Música › Mis servidores' },
-    { id: 'soon', h: 'En la red de tu casa (próxima actualización)', name: 'DLNA, carpetas de red (SMB), WebDAV y FTP', note: 'Videos de tu computador o disco de red', off: 1 }
+    { id: 'dlna', h: 'En la red de tu casa', name: 'Servidor DLNA / UPnP', note: 'Lo busco solo: Plex, Jellyfin, Emby, Kodi, tu disco de red, el router…' },
+    { id: 'smb', h: 'En la red de tu casa', name: 'Carpeta compartida (SMB / NAS)', note: 'Una carpeta compartida de tu computador o tu disco de red' },
+    { id: 'ftp', h: 'En la red de tu casa', name: 'FTP', note: 'Servidor FTP o FTPS (de la casa o en internet)' },
+    { id: 'dav', h: 'En la red de tu casa', name: 'WebDAV', note: 'Nextcloud, ownCloud, Synology, Koofr…'}
   ];
   MV.sourcesDialog = function () {
     var h = '', last = '';
@@ -235,10 +295,14 @@
     else if (id === 'tvh') b = field('sfName', 'Nombre', 'Tvheadend') + field('sfSrv', 'Dirección', 'http://192.168.1.20:9981') + field('sfUser', 'Usuario (si pide)', '') + field('sfPass', 'Contraseña', '', 'password');
     else if (id === 'e2') b = '<p class="muted">Necesita OpenWebif activado en el receptor.</p>' + field('sfName', 'Nombre', 'Mi receptor') + field('sfSrv', 'Dirección', 'http://192.168.1.30') + field('sfUser', 'Usuario (si pide)', 'root') + field('sfPass', 'Contraseña', '', 'password');
     else if (id === 'pub') { b = '<p class="muted">Colecciones de iptv-org (canales que se emiten gratis) y Free-TV (solo canales abiertos y legales).</p><div class="chips" style="max-height:46vh;overflow:auto">' + PUB.map(function (p, i) { return '<button class="chip f" data-act="srcPub" data-arg="' + i + '">' + esc(p[0]) + '</button>'; }).join('') + '<button class="chip f" data-act="srcPub" data-arg="free">Free-TV (mundo)</button></div>'; btn = ''; }
-    else if (id === 'cloudvid') b = '<p class="muted">Carpeta compartida como pública. Las películas se reconocen por su nombre (ej. «Coco (2017).mp4») y las series por «Serie S01E02» o por carpetas «Temporada 1». Los videos de MEGA se podrán ver en la próxima actualización.</p>' + field('sfName', 'Nombre', 'Mis películas') + field('sfUrl', 'Enlace de la carpeta', 'https://drive.google.com/drive/folders/…');
+    else if (id === 'cloudvid') b = '<p class="muted">Carpeta compartida como pública. Las películas se reconocen por su nombre (ej. «Coco (2017).mp4») y las series por «Serie S01E02» o por carpetas «Temporada 1». En MEGA cuenta tu cuota gratis de transferencia.</p>' + field('sfName', 'Nombre', 'Mis películas') + field('sfUrl', 'Enlace de la carpeta', 'https://drive.google.com/drive/folders/…');
     else if (id === 'ia') { b = '<p class="muted">Colecciones de dominio público de archive.org: se pueden ver gratis y legalmente.</p><div class="chips">' + Object.keys(IA).map(function (k) { return '<button class="chip f" data-act="srcIa" data-arg="' + k + '">' + esc(IA[k].name) + '</button>'; }).join('') + '</div>'; btn = ''; }
     else if (id === 'opds') b = '<div class="chips" id="sfKind">' + [['calibre', 'Calibre / Calibre-Web'], ['komga', 'Komga'], ['kavita', 'Kavita']].map(function (k, i) { return '<button class="chip f' + (i ? '' : ' on') + '" data-act="srcOpdsKind" data-arg="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
       '<p class="muted" id="sfOpdsHelp">Dirección de Calibre-Web o del servidor de Calibre (ej. http://192.168.1.20:8083).</p>' + field('sfName', 'Nombre', 'Mi biblioteca') + field('sfSrv', 'Dirección (en Kavita: el enlace OPDS de tu perfil)', '') + field('sfUser', 'Usuario', '') + field('sfPass', 'Contraseña', '', 'password');
+    else if (id === 'smb') b = '<p class="muted">En el computador: clic derecho en la carpeta › Propiedades › Compartir. Usa la dirección IP del equipo.</p>' + field('sfName', 'Nombre', 'Mi computador') + field('sfSrv', 'Dirección del equipo', '192.168.1.20') + field('sfUser', 'Usuario (vacío = invitado)', '') + field('sfPass', 'Contraseña', '', 'password');
+    else if (id === 'ftp') b = '<p class="muted">Para FTPS escribe la dirección empezando por ftps://</p>' + field('sfName', 'Nombre', 'Mi FTP') + field('sfSrv', 'Dirección (y puerto si no es 21)', '192.168.1.20:21') + field('sfUser', 'Usuario (vacío = anónimo)', '') + field('sfPass', 'Contraseña', '', 'password');
+    else if (id === 'dav') b = '<p class="muted">Nextcloud: https://tu-nube.com/remote.php/dav/files/USUARIO</p>' + field('sfName', 'Nombre', 'Mi nube') + field('sfSrv', 'Dirección WebDAV', 'https://…') + field('sfUser', 'Usuario', '') + field('sfPass', 'Contraseña', '', 'password');
+    else if (id === 'dlna') { dlnaFind(); return; }
     else if (id === 'subsonic') b = field('sfName', 'Nombre', 'Mi música') + field('sfSrv', 'Dirección', 'http://192.168.1.20:4533') + field('sfUser', 'Usuario', '') + field('sfPass', 'Contraseña', '', 'password');
     else if (id === 'abs') b = field('sfName', 'Nombre', 'Audiolibros') + field('sfSrv', 'Dirección', 'http://192.168.1.20:13378') + field('sfUser', 'Usuario', '') + field('sfPass', 'Contraseña', '', 'password');
     var k = KINDS.filter(function (x) { return x.id === id; })[0];
@@ -246,6 +310,35 @@
     OK = 'calibre';
   }
   var OK = 'calibre';
+  // ---------- Elegir carpeta (red de la casa y DLNA) ----------
+  var PK = null;
+  function dlnaFind() {
+    if (!window.Android || !Android.dlnaFind) return MV.toast('Actualiza la app para usar DLNA');
+    MV.modal('<h2>Servidores DLNA</h2><p class="muted">Buscando en tu red… (unos segundos)</p><div class="btns"><button class="btn ghost f" data-act="srcBack">Volver</button></div>');
+    MV.call('dlnaFind', []).then(function (arr) {
+      PK = { servers: arr };
+      MV.modal('<h2>Servidores DLNA</h2>' + (arr.length ? arr.map(function (x, i) { return '<div class="line"><div class="t"><b>' + esc(x.name) + '</b><span>' + esc(x.control.replace(/^https?:\/\//, '').split('/')[0]) + '</span></div><button class="btn sm f" data-act="pkSrv" data-arg="' + i + '">Abrir</button></div>'; }).join('')
+        : '<p class="muted">No encontré servidores. Revisa que el servidor tenga DLNA/UPnP activado y que el equipo esté en el mismo wifi.</p>') +
+        '<div class="btns"><button class="btn f" data-act="srcPick" data-arg="dlna">Buscar otra vez</button><button class="btn ghost f" data-act="srcBack">Volver</button></div>');
+    }, function (e) { MV.toast(e.message || 'No se pudo buscar', 5000); });
+  }
+  function pickOpen(st) { PK = st; pickLoad(); }
+  function pickLoad() {
+    var cur = PK.stack[PK.stack.length - 1];
+    MV.modal('<h2>' + esc(PK.stack.map(function (x) { return x.name; }).join(' › ')) + '</h2><p class="muted">Abriendo…</p><p class="muted" id="sfErr" style="color:#FF8A80"></p><div class="btns"><button class="btn ghost f" data-act="pkUp">Atrás</button></div>');
+    var job = PK.kind === 'dlna' ? MV.call('dlnaBrowse', [PK.l.control, cur.id]) : MV.call('netList', [JSON.stringify(netSpec(PK.l)), cur.id]);
+    job.then(function (arr) {
+      PK.items = arr;
+      var dirs = arr.filter(function (x) { return x.dir; }), vids = arr.filter(function (x) { return !x.dir && (PK.kind === 'dlna' ? x.kind === 'video' : VIDEO.test(x.name)); }).length,
+        auds = arr.filter(function (x) { return !x.dir && (PK.kind === 'dlna' ? x.kind === 'audio' : /\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$/i.test(x.name)); }).length;
+      var root = PK.stack.length === 1 && PK.kind === 'smb';
+      MV.modal('<h2>' + esc(PK.stack.map(function (x) { return x.name; }).join(' › ')) + '</h2>' +
+        '<p class="muted">' + (root ? 'Elige la carpeta compartida.' : 'Entra a la carpeta con tus videos o tu música y elige «Usar esta carpeta». También se leen las subcarpetas.') + (vids || auds ? ' Aquí: ' + [vids ? vids + ' videos' : '', auds ? auds + ' canciones' : ''].filter(Boolean).join(' y ') + '.' : '') + '</p>' +
+        '<div style="max-height:44vh;overflow:auto">' + (dirs.length ? dirs.map(function (d, i) { return '<button class="line f" style="width:100%;text-align:left" data-act="pkIn" data-arg="' + arr.indexOf(d) + '"><div class="t"><b>📁 ' + esc(d.name) + '</b></div></button>'; }).join('') : '<p class="muted">No hay subcarpetas.</p>') + '</div>' +
+        '<p class="muted" id="sfErr" style="min-height:20px;color:#FF8A80"></p><div class="btns">' + (root ? '' : '<button class="btn f" data-act="pkUse" data-arg="video">Usar para películas y series</button><button class="btn f" data-act="pkUse" data-arg="music">Usar para música</button>') +
+        '<button class="btn ghost f" data-act="pkUp">Atrás</button></div>');
+    }, function (e) { err(e.message || 'No se pudo abrir'); });
+  }
   function v(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
   function err(t) { var e = document.getElementById('sfErr'); if (e) e.textContent = t; }
   function addCatalogList(l, okMsg) {
@@ -293,6 +386,14 @@
           MV.closeModal(true); MV.toast(cur.count + ' libros y cómics · están en Utilidades › Lectura', 6000);
         }).catch(function (e) { err(e.message); });
       }
+      if (id === 'smb' || id === 'ftp' || id === 'dav') {
+        var raw = v('sfSrv'); if (!raw) return err('Escribe la dirección');
+        if (!window.Android || !Android.netList) return err('Actualiza la app para usar carpetas de red');
+        var nl = { type: id, name: name || ({ smb: 'Mi computador', ftp: 'Mi FTP', dav: 'Mi nube' })[id], user: user, pass: pass };
+        if (id === 'dav') nl.server = base(raw);
+        else { nl.secure = /^ftps:/i.test(raw); nl.server = raw.replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''); var hp = /^(.*):(\d+)$/.exec(nl.server); if (hp && id === 'ftp') { nl.server = hp[1]; nl.port = +hp[2]; } }
+        return pickOpen({ kind: id, l: nl, stack: [{ id: '/', name: nl.name }] });
+      }
       if (id === 'subsonic' || id === 'abs') {
         if (!srv || !user) return err('Completa la dirección y el usuario');
         var sv = { id: 'ms' + Date.now().toString(36), kind: id, name: name || (id === 'abs' ? 'Audiobookshelf' : 'Mi música'), server: srv, user: user };
@@ -305,7 +406,22 @@
         }).catch(function (e) { err(e.message || 'No se pudo conectar'); });
       }
     },
+    pkSrv: function (i) { var x = PK.servers[+i]; pickOpen({ kind: 'dlna', l: { type: 'dlna', name: x.name, control: x.control }, stack: [{ id: '0', name: x.name }] }); },
+    pkIn: function (i) { var d = PK.items[+i]; PK.stack.push({ id: PK.kind === 'dlna' ? d.id : d.path, name: d.name }); pickLoad(); },
+    pkUp: function () { if (PK && PK.stack && PK.stack.length > 1) { PK.stack.pop(); pickLoad(); } else MV.sourcesDialog(); },
+    pkUse: function (what) {
+      var cur = PK.stack[PK.stack.length - 1], l = Object.assign({}, PK.l), nm = PK.stack.length > 1 ? cur.name : l.name;
+      if (PK.kind === 'dlna') l.root = cur.id; else l.path = cur.id;
+      if (what === 'music') {
+        var sv = Object.assign(l, { id: 'ms' + Date.now().toString(36), kind: PK.kind === 'dlna' ? 'dlna' : 'net', netKind: PK.kind, name: nm });
+        if (sv.kind === 'net') sv.type = PK.kind;
+        saveSrvs(srvs().concat([sv])); MS.sel = sv.id; MV.closeModal(true); MV.toast('Listo: tu música está en Música › Mis servidores', 5000); return;
+      }
+      l.name = nm; err('Buscando videos (puede tardar si son muchas carpetas)…');
+      addCatalogList(l, 'películas y series agregadas');
+    },
     msSel: function (id) { MS.sel = id; MV.rerender(); },
+    msFindAlb: function (arg) { var p = String(arg).split('|'); MS.sel = p[0]; MV.ACT.msPlay(p[1]); },
     msDel: function (id) { var sv = srvs().filter(function (x) { return x.id === id; })[0]; if (!sv) return;
       MV.confirm('¿Quitar ' + sv.name + '?', 'Deja de aparecer en Música. Tu servidor no cambia.', 'Quitar').then(function (ok) { if (!ok) return; saveSrvs(srvs().filter(function (x) { return x.id !== id; })); MS.sel = null; MV.rerender(); }); },
     msPlay: function (i) {

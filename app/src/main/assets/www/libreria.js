@@ -7,7 +7,7 @@
   if (!MV || !MV.VIEWS) return;
   var esc = MV.esc || function (s) { return String(s); };
   var KIND = { libro: 'Libro', manga: 'Manga', comic: 'Cómic', revista: 'Revista' };
-  var cat = 'Todas', F = null;
+  var cat = 'Todas', F = null, Q = '';
 
   function isAdmin() { return !!(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()); }
   function raw() { var c = MV.acct && MV.acct.config; if (c && c.librosExtra) { MV.save('librosExtra', c.librosExtra); return c.librosExtra; } return MV.load('librosExtra', []) || []; }
@@ -57,14 +57,21 @@
     return '<div class="lb-cover">' + (b.portada ? '<img src="' + esc(img(b.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '<b>' + esc(b.nombre) + '</b>' + (saved()[b.id] ? '<em class="td-tag ok">En tu Lectura</em>' : (b.fecha && Date.now() - Date.parse(b.fecha) < 21 * 864e5 ? '<em class="td-tag nw">Nuevo</em>' : '')) + '</div>';
   }
   MV.VIEWS.libreria = function () {
+    MV.VIEWS.libreria.after = MV.VIEWS.libreria.after || function () {
+      var q = document.getElementById('lbQ');
+      if (q) q.addEventListener('input', function () { clearTimeout(q.t); q.t = setTimeout(function () { Q = q.value.trim(); MV.rerender(); var n = document.getElementById('lbQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 450); });
+    };
     var all = raw(), cats = ['Todas'].concat(all.map(function (b) { return b.categoria; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }));
     if (cats.indexOf(cat) < 0) cat = 'Todas';
-    var list = all.filter(function (b) { return cat === 'Todas' || b.categoria === cat; }).map(function (b) { var f = filled(b); if (!f.portada || !f.descripcion) want(b); return f; });
+    var w = Q ? MV.norm(Q).split(' ').filter(Boolean) : [];
+    var list = all.filter(function (b) { if (w.length) { var t = MV.norm([b.nombre, b.autor, b.categoria, b.descripcion].join(' ')); if (!w.every(function (x) { return t.indexOf(x) >= 0; })) return false; } return cat === 'Todas' || b.categoria === cat; }).map(function (b) { var f = filled(b); if (!f.portada || !f.descripcion) want(b); return f; });
     var missing = all.filter(function (b) { return !b.portada || !b.descripcion; }).length;
     return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 12px 0 0">Publicar libro</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
+      (all.length ? '<div class="booksearch" style="margin-bottom:14px"><input class="in f" id="lbQ" placeholder="Buscar en la Librería: título, autor o tema…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>' : '') +
+      (Q ? '<p class="muted" style="margin:0 0 12px">' + (list.length ? list.length + (list.length === 1 ? ' libro' : ' libros') + ' para “' + esc(Q) + '”' : '') + '</p>' : '') +
       (cats.length > 2 ? '<div class="chips" style="margin-bottom:16px">' + cats.map(function (c) { return '<button class="chip f' + (cat === c ? ' on' : '') + '" data-act="lbCat" data-arg="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
       (list.length ? '<div class="lb-grid">' + list.map(function (b) { return '<div class="lb-wrap"><button class="lb-card f" data-act="lbOpen" data-arg="' + esc(b.id) + '">' + cover(b) + '<span>' + esc(b.autor || KIND[b.tipo] || '') + '</span></button>' + (isAdmin() ? '<button class="td-del lb-del f" data-act="lbRemove" data-arg="' + esc(b.id) + '" aria-label="Eliminar de la Librería">✕</button>' : '') + '</div>'; }).join('') + '</div>'
-        : '<p class="muted">' + (isAdmin() ? 'Todavía no hay libros. Toca «Publicar libro» para agregar el primero: lo verán todos tus usuarios.' : 'Pronto habrá libros aquí.') + '</p>');
+        : Q ? '<p class="muted">No encontré “' + esc(Q) + '” en la Librería.</p>' : '<p class="muted">' + (isAdmin() ? 'Todavía no hay libros. Toca «Publicar libro» para agregar el primero: lo verán todos tus usuarios.' : 'Pronto habrá libros aquí.') + '</p>');
   };
 
   function detail(b) {
@@ -80,7 +87,7 @@
   }
 
   // ---------- Publicar (superadministrador) ----------
-  var FIELDS = [['nombre', 'Título', ''], ['autor', 'Autor', ''], ['url', 'Enlace del archivo (EPUB, PDF, CBZ, CBR…)', 'Google Drive, MEGA, MediaFire, Dropbox o enlace directo'], ['portada', 'Enlace de la portada (imagen)', 'Opcional: si no, se toma del libro'],
+  var FIELDS = [['nombre', 'Título', ''], ['autor', 'Autor', ''], ['url', 'Enlace del archivo (EPUB, PDF, CBZ, CBR…)', 'Google Drive, MEGA, MediaFire, Dropbox, Internet Archive o enlace directo'], ['portada', 'Enlace de la portada (imagen)', 'Opcional: si no, se toma del libro'],
     ['descripcion', 'Descripción', ''], ['categoria', 'Categoría', 'Ej: Novela, Infantil, Educación'], ['paginas', 'Páginas (opcional)', ''], ['idioma', 'Idioma (opcional)', 'Español'], ['creditos', 'Créditos y licencia', 'Ej: Dominio público']];
   function readForm() { FIELDS.forEach(function (f) { var el = document.getElementById('lbf-' + f[0]); if (el) F[f[0]] = el.value.trim(); }); }
   function form(b) {
@@ -122,9 +129,9 @@
     })();
   }
 
-  // ---------- Publicar una carpeta entera (Google Drive, MEGA o MediaFire): cada libro con su información buscada sola ----------
+  // ---------- Publicar una carpeta entera (Google Drive, MEGA, MediaFire o Internet Archive): cada libro con su información buscada sola ----------
   function folderForm() {
-    MV.modal('<h2>Publicar una carpeta</h2><p class="muted">Pega el enlace de una carpeta compartida como pública. MiVibra trae todos los libros de adentro (también de las subcarpetas) y busca solo la portada, el autor y la sinopsis de cada uno.</p>' +
+    MV.modal('<h2>Publicar una carpeta</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Drive, MEGA, MediaFire) o de un ítem o colección de Internet Archive (archive.org/details/…). MiVibra trae todos los libros de adentro (también de las subcarpetas) y busca solo la portada, el autor y la sinopsis de cada uno.</p>' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="lbfd-url" placeholder="https://drive.google.com/drive/folders/…">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Categoría (opcional: si la dejas vacía se usa el nombre de cada subcarpeta)</label><input class="in f" id="lbfd-cat" placeholder="Ej: Clásicos de dominio público">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="lbfd-cred" value="Dominio público">' +
@@ -221,7 +228,7 @@
 
   var css = document.createElement('style');
   css.textContent =
-    '.lb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px}' +
+    '.lb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}.lb-grid .lb-cover{border-radius:10px;padding:8px}.lb-grid .lb-cover b{font-size:12px}.lb-grid .lb-card>span{font-size:11.5px}.lb-grid .lb-card{gap:5px}.lb-grid .lb-del{width:26px;height:26px;right:5px;top:5px;font-size:11px}.lb-grid .td-tag{font-size:9.5px;padding:2px 7px;left:6px;top:6px}' +
     '.lb-wrap{position:relative}.lb-del{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:rgba(0,0,0,.55);color:#fff}' +
     '.lb-card{width:100%;display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}' +
     '.lb-card>span{font-size:13px;opacity:.7;padding:0 4px}' +

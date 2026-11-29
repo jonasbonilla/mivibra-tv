@@ -247,14 +247,21 @@
   }
   // Enlaces ya pedidos: se guardan 15 min (así Reproducir es instantáneo si se pidieron al abrir la ficha)
   var ST_MEM = {};
-  MV.stremioStreams = function (type, id, only) {
+  /** onPart (opcional): recibe los enlaces de cada addon apenas responde, para mostrarlos y probarlos sin esperar a los demás. */
+  MV.stremioStreams = function (type, id, only, onPart) {
     var k = type + '|' + id + '|' + (only || ''), c = ST_MEM[k];
-    if (c && Date.now() - c.t < 15 * 60e3) return c.p;
-    var p = rawStreams(type, id, only).then(function (st) {
+    if (c && Date.now() - c.t < 15 * 60e3) {
+      if (onPart) { (c.parts || []).forEach(function (x) { try { onPart(x); } catch (e) {} }); (c.subs = c.subs || []).push(onPart); }
+      return c.p;
+    }
+    var ent = { t: Date.now(), parts: [], subs: onPart ? [onPart] : [] };
+    var emit = function (part) { ent.parts.push(part); ent.subs.forEach(function (f) { try { f(part); } catch (e) {} }); };
+    var p = rawStreams(type, id, only, emit).then(function (st) {
       if (st.length) { (ST_MEM[k] || {}).v = st; return st; }
-      return altId(type, id).then(function (a) { return a && a !== id ? rawStreams(type, a, only).then(function (r) { if (!r.length) r.failed = (r.failed || 0) + (st.failed || 0); return r; }) : st; });
+      return altId(type, id).then(function (a) { return a && a !== id ? rawStreams(type, a, only, emit).then(function (r) { if (!r.length) r.failed = (r.failed || 0) + (st.failed || 0); return r; }) : st; });
     });
-    ST_MEM[k] = { t: Date.now(), p: p };
+    ent.p = p; ST_MEM[k] = ent;
+    p.then(function () { ent.subs = []; }, function () { ent.subs = []; });
     // Solo se guarda si respondieron todos (si alguno falló, la próxima vez se vuelve a preguntar)
     p.then(function (st) { if (!st.length || st.failed) delete ST_MEM[k]; }, function () { delete ST_MEM[k]; });
     var ks = Object.keys(ST_MEM); if (ks.length > 60) delete ST_MEM[ks[0]];
@@ -267,7 +274,7 @@
   MV.stremioPrefetch = function (type, id) { if (!id || !lists().length || PF) return; PF = 1; MV.stremioStreams(type, id).catch(function () {}).then(function () { PF = 0; }); };
   /** Un addon que tarda demasiado no frena a los demás: a los 16 s se sigue sin él. */
   function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('tardó demasiado')); }, ms); })]); }
-  function rawStreams(type, id, only) {
+  function rawStreams(type, id, only, emit) {
     var ls = lists().filter(function (l) { return !only || l.id === only; });
     var animeId = /^(kitsu|mal|anilist|anidb)[:_]/i.test(id);
     // Tipo que entiende cada addon: algunos de anime solo aceptan "anime"
@@ -304,7 +311,7 @@
       }
       var soft = setTimeout(function () { if (got.some(function (g) { return g && g.length; })) out(); }, 5000), early = 0;
       if (!left) out();
-      jobs.forEach(function (j, i) { j.then(function (r) { got[i] = r || []; if (--left === 0) out(); else if (r && r.length && !early) early = setTimeout(out, 1200); }); });
+      jobs.forEach(function (j, i) { j.then(function (r) { got[i] = r || []; if (emit && r && r.length) emit(r.slice().sort(function (a, b) { return score(a) - score(b); })); if (--left === 0) out(); else if (r && r.length && !early) early = setTimeout(out, 1200); }); });
     });
   };
 

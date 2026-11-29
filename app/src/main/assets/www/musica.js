@@ -31,6 +31,8 @@
     return Object.keys(by).sort(function (a, b) { return (by[b][0].at || 0) - (by[a][0].at || 0); }).map(function (k) { return { name: k, songs: by[k], art: (by[k].filter(function (s) { return s.c; })[0] || {}).c || '', artist: by[k][0].a || '' }; });
   }
 
+  /** Buscar en la música de MiVibra */
+  MV.musicaFind = function (w) { return raw().filter(function (s) { var t = MV.norm([s.t, s.a, s.al, s.g].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); }).map(track); };
   MV.musicaView = function () {
     var list = raw(), al = albums(list), cur = sel.album && al.filter(function (x) { return x.name === sel.album; })[0];
     var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
@@ -71,7 +73,7 @@
   }
   var busy = false, bgMode = false;
   function folderForm() {
-    MV.modal('<h2>Publicar carpeta de música</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Google Drive, MEGA, MediaFire o Dropbox). MiVibra trae las canciones (MP3, M4A, FLAC, OGG, WAV), también de las subcarpetas, y busca sola la carátula y el álbum. Si los archivos se llaman «Artista - Canción», mejor.</p>' +
+    MV.modal('<h2>Publicar carpeta de música</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Google Drive, MEGA, MediaFire, Dropbox o un ítem o colección de Internet Archive). MiVibra trae las canciones (MP3, M4A, FLAC, OGG, WAV), también de las subcarpetas, y busca sola la carátula y el álbum. Si los archivos se llaman «Artista - Canción», mejor.</p>' +
       '<label class="muted lab">Enlace de la carpeta</label><input class="in f" id="muf-url" placeholder="https://drive.google.com/drive/folders/…">' +
       '<label class="muted lab">Artista (si todas son del mismo, opcional)</label><input class="in f" id="muf-art">' +
       '<label class="muted lab">Álbum (opcional: si no, el nombre de la subcarpeta o el que se encuentre)</label><input class="in f" id="muf-al">' +
@@ -117,7 +119,7 @@
   }
   function oneForm() {
     MV.modal('<h2>Publicar una canción</h2>' +
-      '<label class="muted lab">Enlace del archivo (Drive, MEGA, MediaFire, Dropbox o directo)</label><input class="in f" id="mu1-u">' +
+      '<label class="muted lab">Enlace del archivo (Drive, MEGA, MediaFire, Dropbox, Internet Archive o directo)</label><input class="in f" id="mu1-u">' +
       '<label class="muted lab">Título</label><input class="in f" id="mu1-t">' +
       '<label class="muted lab">Artista</label><input class="in f" id="mu1-a">' +
       '<label class="muted lab">Álbum (opcional)</label><input class="in f" id="mu1-al">' +

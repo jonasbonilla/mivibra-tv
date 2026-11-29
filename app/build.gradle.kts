@@ -102,6 +102,10 @@ dependencies {
 
     // Servidor local para usar el celular como mando
     implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
+    // Carpetas de red (SMB / NAS), FTP y WebDAV: se leen por partes para reproducir sin bajar el archivo
+    implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Emulación de consolas (núcleos libretro)
     implementation("com.github.Swordfish90:LibretroDroid:0.14.0")

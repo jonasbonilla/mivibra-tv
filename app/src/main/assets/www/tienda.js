@@ -61,7 +61,7 @@
   function extra() { return extraRaw().map(function (x) { return Object.assign({ tipo: 'juego' }, x, { ext: 1, huella: 'x' + hash(x.url + '|' + (x.version || '')) }); }).filter(function (g) { return isAdmin() || avail(g); }); }
   function hiddenIds() { var c = MV.acct && MV.acct.config; if (c && c.tiendaOcultos) { MV.save('tiendaOcultos', c.tiendaOcultos); return c.tiendaOcultos; } return MV.load('tiendaOcultos', []) || []; }
   function allCat() { var hid = hiddenIds(); return (CAT || MV.load('tiendaCat', []) || []).filter(function (g) { g._oculto = hid.indexOf(g.id) >= 0; return !g._oculto || isAdmin(); }).concat(extra()); }
-  var CAT = null, catP = null, busy = {}, tab = 'tienda', catSel = 'Todos';
+  var CAT = null, catP = null, busy = {}, tab = 'tienda', catSel = 'Todos', Q = '';
 
   function load(force) {
     if (catP && !force) return catP;
@@ -196,7 +196,12 @@
     var star = games.filter(function (g) { return g.destacado; })[0] || games[0];
     var cats = ['Todos'].concat(games.map(function (g) { return g.categoria; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }));
     var shown = games.filter(function (g) { return catSel === 'Todos' || g.categoria === catSel; });
-    return head +
+    var box = '<div class="booksearch" style="margin:16px 0"><input class="in f" id="tdQ" placeholder="Buscar en la tienda de juegos…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>';
+    if (Q) {
+      var w = MV.norm(Q).split(' ').filter(Boolean), hit = games.filter(function (g) { var t = MV.norm([g.nombre, g.categoria, g.corto, g.descripcion, g.genero].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); });
+      return head + box + '<p class="muted" style="margin:12px 0">' + (hit.length ? hit.length + (hit.length === 1 ? ' juego' : ' juegos') + ' para “' + esc(Q) + '”' : 'No encontré “' + esc(Q) + '” en la tienda') + '</p><div class="td-grid">' + hit.map(card).join('') + '</div>';
+    }
+    return head + box +
       (star ? '<div class="td-hero glass">' +
         '<div class="td-hero-media">' + (star.video ? '<video src="' + esc(media(star.video)) + '" poster="' + esc(media(star.portada)) + '" autoplay muted loop playsinline></video>' : '<img src="' + esc(media(star.portada)) + '" alt="">') + '</div>' +
         '<div class="td-hero-txt"><small>' + (state(star) === 'new' ? 'NUEVO EN LA TIENDA' : 'DESTACADO') + '</small><h2>' + esc(star.nombre) + '</h2><p class="muted">' + esc(star.descripcion || star.corto || '') + '</p>' +
@@ -205,7 +210,9 @@
       (cats.length > 2 ? '<div class="chips" style="margin:16px 0">' + cats.map(function (c) { return '<button class="chip f' + (catSel === c ? ' on' : '') + '" data-act="tdCat" data-arg="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '<div style="height:16px"></div>') +
       '<div class="td-grid">' + shown.map(card).join('') + '</div>';
   };
-  MV.VIEWS.tienda.after = function () { if (!CAT) load().then(function () { if (MV.viewName() === 'tienda') MV.rerender(); }); };
+  MV.VIEWS.tienda.after = function () {
+    var q = document.getElementById('tdQ');
+    if (q) q.addEventListener('input', function () { clearTimeout(q.t); q.t = setTimeout(function () { Q = q.value.trim(); MV.rerender(); var n = document.getElementById('tdQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 450); }); if (!CAT) load().then(function () { if (MV.viewName() === 'tienda') MV.rerender(); }); };
 
   function detail(g) {
     var dlcs = allCat().filter(function (d) { return d.tipo === 'dlc' && d.de === g.id; });
@@ -227,7 +234,7 @@
 
   // ---------- Cargar un juego (solo el superadministrador) ----------
   var F = null;
-  var FIELDS = [['nombre', 'Nombre del juego', 'Ej: Súper Bloques'], ['url', 'Enlace del juego', 'Google Drive, MEGA, Dropbox, GitHub o enlace directo'], ['archivo', 'Nombre del archivo (con su extensión)', 'Ej: Mario World.sfc · solo para ROM y PC'],
+  var FIELDS = [['nombre', 'Nombre del juego', 'Ej: Súper Bloques'], ['url', 'Enlace del juego', 'Google Drive, MEGA, Dropbox, GitHub, Internet Archive o enlace directo'], ['archivo', 'Nombre del archivo (con su extensión)', 'Ej: Mario World.sfc · solo para ROM y PC'],
     ['portada', 'Enlace de la portada (imagen)', 'Imagen 16:9 · Drive o enlace directo'], ['video', 'Enlace del video corto (opcional)', '.mp4 de unos segundos'], ['fotos', 'Enlaces de fotos (opcional, separados por coma)', ''],
     ['corto', 'Frase corta', 'Ej: Plataformas clásico para 2 jugadores'], ['descripcion', 'Descripción', ''], ['categoria', 'Categoría', 'Ej: Carreras, Deportes, Aventura'], ['jugadores', 'Jugadores', 'Ej: 1 a 4'],
     ['version', 'Versión', '1.0'], ['tamanoMb', 'Tamaño en MB (opcional)', ''], ['novedades', 'Novedades de esta versión', ''], ['creditos', 'Créditos y licencia', 'Autor y licencia del juego']];
@@ -304,7 +311,7 @@
   // ---------- Publicar una carpeta de ROMs (Drive, MEGA o MediaFire): cada juego con su carátula e información ----------
   var RD = { sys: '', busy: false };
   function romDirForm() {
-    MV.modal('<h2>Carpeta de ROMs</h2><p class="muted">Pega el enlace de una carpeta compartida como pública. MiVibra trae todas las ROMs de adentro (también las comprimidas en .zip, .7z o .rar y las de las subcarpetas) y busca sola la carátula y la información de cada juego.</p>' +
+    MV.modal('<h2>Carpeta de ROMs</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Drive, MEGA, MediaFire) o de un ítem o colección de Internet Archive (archive.org/details/…). MiVibra trae todas las ROMs de adentro (también las comprimidas en .zip, .7z o .rar y las de las subcarpetas) y busca sola la carátula y la información de cada juego.</p>' +
       '<h4 style="margin:10px 0 6px">Consola</h4><div class="chips" style="flex-wrap:wrap;overflow:visible">' + sysList().map(function (x) { return '<button class="chip f' + (RD.sys === x.id ? ' on' : '') + '" data-act="tdRdSys" data-arg="' + x.id + '">' + x.name + '</button>'; }).join('') + '</div>' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="tdrd-url" placeholder="https://drive.google.com/drive/folders/…">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="tdrd-cred" placeholder="Ej: Homebrew con permiso del autor">' +
@@ -394,7 +401,7 @@
 
   var css = document.createElement('style');
   css.textContent =
-    '.td-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}' +
+    '.td-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px}.td-grid .td-card{border-radius:16px}.td-grid .td-body{padding:8px 10px 10px;gap:4px}.td-grid .td-body b{font-size:14px;line-height:1.2}.td-grid .td-body .muted,.td-grid .td-body small,.td-grid .td-body p{font-size:12px}.td-grid .btn.sm{height:32px;padding:0 12px;font-size:13px}.td-grid .td-del{width:28px;height:28px;font-size:12px;right:8px;top:6px}' +
     '.td-card{border-radius:22px;overflow:hidden;display:flex;flex-direction:column}' +
     '.td-img{position:relative;display:block;width:100%;aspect-ratio:16/10;padding:0;border:0;background:rgba(255,255,255,.05);cursor:pointer;border-radius:0}' +
     '.td-img img{width:100%;height:100%;object-fit:cover;display:block}.td-box .td-img img,.td-box.td-det-media>img{object-fit:contain;background:rgba(0,0,0,.25)}' +

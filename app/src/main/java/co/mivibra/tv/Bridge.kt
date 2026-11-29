@@ -24,6 +24,8 @@ class Bridge(private val a: MainActivity) {
     private val io = Executors.newFixedThreadPool(4)
     /** Descargas largas (MEGA, colecciones) aparte: así no traban la carga de listas ni el resto de la app. */
     private val dl = Executors.newFixedThreadPool(2)
+    // Carpetas de red y DLNA: aparte, para que una búsqueda larga no frene las descargas
+    private val netx = Executors.newFixedThreadPool(3)
     /** Pedidos a internet (addons, listas, fichas): muchos a la vez, para que uno lento no haga esperar a los demás. */
     // Pedidos chicos (addons, fichas, cuentas): cada uno en su propio hilo (hasta 32 a la vez), así un addon lento
     // no deja en fila a los demás (antes con 12 hilos los addons lentos tapaban todo y "no respondía" nadie)
@@ -744,6 +746,37 @@ class Bridge(private val a: MainActivity) {
         dl.execute {
             try { reply(id, true, Mega.list(link)) }
             catch (e: Exception) { reply(id, false, e.message ?: "No se pudo leer el enlace de MEGA") }
+        }
+    }
+
+    // ---------- Carpetas de red (SMB, FTP, WebDAV), DLNA y videos de MEGA ----------
+    @JavascriptInterface
+    fun netList(id: String, spec: String, path: String) { netx.execute {
+        try { reply(id, true, NetFiles.list(JSONObject(spec), path)) } catch (e: Exception) { reply(id, false, netErr(e)) } } }
+    @JavascriptInterface
+    fun netScan(id: String, spec: String, path: String, audio: Boolean) { netx.execute {
+        try { reply(id, true, NetFiles.scan(JSONObject(spec), path, audio) { progress(id, it) }) } catch (e: Exception) { reply(id, false, netErr(e)) } } }
+    @JavascriptInterface
+    fun netStream(id: String, spec: String, path: String, size: String) { netx.execute {
+        try { reply(id, true, NetFiles.stream(spec, path, size.toLongOrNull() ?: 0)) } catch (e: Exception) { reply(id, false, netErr(e)) } } }
+    @JavascriptInterface
+    fun dlnaFind(id: String) { netx.execute {
+        try { reply(id, true, NetFiles.dlnaFind(a)) } catch (e: Exception) { reply(id, false, netErr(e)) } } }
+    @JavascriptInterface
+    fun dlnaBrowse(id: String, control: String, obj: String) { netx.execute {
+        try { reply(id, true, NetFiles.dlnaBrowse(control, obj)) } catch (e: Exception) { reply(id, false, netErr(e)) } } }
+    @JavascriptInterface
+    fun dlnaScan(id: String, control: String, obj: String, audio: Boolean) { netx.execute {
+        try { reply(id, true, NetFiles.dlnaScan(control, obj, audio) { progress(id, it) }) } catch (e: Exception) { reply(id, false, netErr(e)) } } }
+    private fun netErr(e: Exception): String {
+        val m = (e.message ?: "").lowercase()
+        return when {
+            e is java.net.UnknownHostException || m.contains("unknown host") || m.contains("failed to connect to") && m.contains("host") -> "No encontré ese equipo en la red. Revisa la dirección (por ejemplo 192.168.1.20)"
+            e is java.net.ConnectException || m.contains("econnrefused") || m.contains("connection refused") -> "El equipo no aceptó la conexión: revisa que el servicio esté encendido y el puerto"
+            e is java.net.SocketTimeoutException || m.contains("timed out") || m.contains("timeout") -> "El equipo no respondió a tiempo (¿está encendido y en la misma red?)"
+            m.contains("logon failure") || m.contains("access is denied") || m.contains("access_denied") -> "Usuario o contraseña incorrectos, o sin permiso para esa carpeta"
+            m.contains("bad network name") || m.contains("cannot find") || m.contains("not found") -> "No existe esa carpeta compartida"
+            else -> e.message ?: "No se pudo conectar"
         }
     }
 

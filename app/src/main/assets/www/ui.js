@@ -3508,10 +3508,10 @@
         b.innerHTML = '<p class="muted" style="margin:4px 0">Buscando la que funciona…</p>' + ad;
       }
     }
-    // Se prueban de a 3 a la vez; cada resultado se muestra apenas llega
+    // Se prueban de a 6 a la vez (nunca dos de la misma cuenta); cada resultado se muestra apenas llega
     function pump() {
       if (!canProbe) { banner(); return; }
-      while (probing < 3 && !done) {
+      while (probing < 6 && !done) {
         // la siguiente sin probar cuya cuenta no se esté probando ya
         var nx = -1; for (var j = 0; j < SRC.length; j++) if (!SRC[j].qd && !BUSY[acctOf(SRC[j].url)]) { nx = j; break; }
         if (nx < 0) break; SRC[nx].qd = true; qi++;
@@ -3549,7 +3549,19 @@
         Promise.race([o.addon().then(function (ad) {
           if (!ad || !ad.id || done) { var dg = (o.it && o.it._idDiag || []).filter(function (v, k, a) { return a.indexOf(v) === k; }).slice(0, 3).join(' · '); adMsg = 'No pude identificar este título para buscarlo en tus addons.' + (dg ? ' (' + dg + ')' : ''); return []; }
           MV._stTorrents = 0; MV._stTorSrc = []; MV._stDiag = {};
-          return MV.stremioStreams(ad.type, ad.id).then(function (st) {
+          // Cada addon se muestra y se empieza a probar apenas responde (sin esperar al más lento)
+          var toRow = function (x) {
+            var lang = MV.stLang ? MV.stLang(x) : '', ln = listName(x.lid) || 'Addon';
+            var label = String(x.src || '').replace(/\s+/g, ' ').trim();
+            return { url: x.url, ua: x.ua, ref: x.ref, lid: x.lid, src: x.src, kind: 'addon', name: ln + (label && label.toLowerCase() !== ln.toLowerCase() ? ' · ' + label.slice(0, 30) : ''), tags: [lang === 'lat' ? 'Latino' : lang === 'cast' ? 'Castellano' : lang === 'sub' ? 'Subtitulado' : '', String(x.title || '').split(/\n/)[0].slice(0, 60)] };
+          };
+          var onPart = function (part) {
+            if (done || !part || !part.length) return;
+            var pp = part.filter(function (x) { return x.url; }); if (MV.stAutoSort) pp = MV.stAutoSort(pp.slice(), o.opts || { name: o.title }, ad.anime);
+            var nAd = SRC.filter(function (y) { return y.kind === 'addon'; }).length; if (nAd >= 24) return;
+            add(pp.slice(0, Math.min(8, 24 - nAd)).map(toRow));
+          };
+          return MV.stremioStreams(ad.type, ad.id, '', onPart).then(function (st) {
             st = (st || []).filter(function (x) { return x.url; });
             if (MV.stAutoSort) st = MV.stAutoSort(st.slice(), o.opts || { name: o.title }, ad.anime);
             // Qué dijo cada addon (para que sepas por qué alguno no aparece)
@@ -3558,11 +3570,7 @@
             if (!names.length) st.forEach(function (x) { var n = listName(x.lid); if (n && withL.indexOf(n) < 0) withL.push(n); });   // (ya estaban pedidos)
             var without = names.filter(function (n) { return withL.indexOf(n) < 0; }).map(function (n) { return n + (typeof D[n] === 'string' && D[n] ? ' (' + D[n] + ')' : ' (sin enlaces)'); });
             adMsg = (withL.length ? 'Addons con enlaces: ' + withL.join(', ') + '. ' : 'Tus addons no tienen enlaces directos para este título. ') + (without.length ? 'Sin enlaces: ' + without.join(', ') + '.' : '');
-            return st.slice(0, 14).map(function (x) {
-              var lang = MV.stLang ? MV.stLang(x) : '', ln = listName(x.lid) || 'Addon';
-              var label = String(x.src || '').replace(/\s+/g, ' ').trim();
-              return { url: x.url, ua: x.ua, ref: x.ref, lid: x.lid, src: x.src, kind: 'addon', name: ln + (label && label.toLowerCase() !== ln.toLowerCase() ? ' · ' + label.slice(0, 30) : ''), tags: [lang === 'lat' ? 'Latino' : lang === 'cast' ? 'Castellano' : lang === 'sub' ? 'Subtitulado' : '', String(x.title || '').split(/\n/)[0].slice(0, 60)] };
-            });
+            return st.slice(0, 14).map(toRow);
           });
         }), addonT]).catch(function (e) { adMsg = e && e.message === 'lento' ? 'Tus addons tardaron demasiado en responder (revisa tu conexión o los addons en Ajustes).' : 'Tus addons no respondieron.'; return []; }).then(function (list) { addonsDone = true; if (!done) { add(list); banner(); } });
       }
@@ -4288,6 +4296,7 @@
     musicScan: function () { scanMusic(); },
     musicShuffle: function () { var l = (MUSIC.local || []).slice(); for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = l[i]; l[i] = l[j]; l[j] = t; } AU.play(l, 0); setTimeout(MV.rerender, 50); },
     localPlay: function (i) { AU.play(MUSIC.local || [], +i); setTimeout(MV.rerender, 50); },
+    mqPlay: function (i) { AU.play((MUSIC.lres || []).slice(), +i); setTimeout(MV.rerender, 50); },
     audPlay: function (i) { AU.play(MUSIC.aud || [], +i); setTimeout(MV.rerender, 50); },
     musicGenre: function (g) { MUSIC.genre = g; MUSIC.q = ''; MUSIC.aud = null; MV.rerender(); },
     musicSearch: function () { MUSIC.q = ((document.getElementById('musicIn') || {}).value || '').trim(); MUSIC.aud = null; MV.rerender(); },
@@ -6471,11 +6480,36 @@
       return '<button class="track f' + (on ? ' on' : '') + '" data-act="' + act + '" data-arg="' + i + '" data-fid="t-' + MV.hash(t.url) + '"><div class="art" style="--h:' + MV.hue(t.title) + '">' + (t.art ? '<img loading="lazy" src="' + esc(t.art) + '" alt="" onerror="this.remove()">' : '') + IC.music + '</div><div class="t"><b>' + esc(t.title) + '</b><span>' + esc(t.sub) + (t.dur ? ' · ' + Math.floor(t.dur / 60) + ':' + ('0' + t.dur % 60).slice(-2) : '') + '</span></div>' + (on ? '<i class="eq"></i>' : '') + '</button>';
     }).join('') + '</div>';
   }
+  function musicFind(q) {
+    var w = MV.norm(q).split(' ').filter(Boolean), ok = function (t) { var n = MV.norm(t); return w.every(function (x) { return n.indexOf(x) >= 0; }); };
+    var sec = [], all = [];
+    var add = function (name, list) { list = list.filter(function (t) { return t && t.url; }); if (!list.length) return; sec.push([name, all.length, list.length]); all = all.concat(list); };
+    add('De MiVibra', MV.musicaFind ? MV.musicaFind(w) : []);
+    if (!MUSIC.local) MUSIC.local = MV.load('musicCache', null);
+    add('Mi música', (MUSIC.local || []).filter(function (t) { return ok((t.title || '') + ' ' + (t.sub || '')); }));
+    var srv = MV.musicSrvFind ? MV.musicSrvFind(w) : { tracks: [], albums: [] };
+    add('Mis servidores', srv.tracks);
+    var seen = {};
+    add('Mis listas', [].concat.apply([], plLists().map(function (l) { return (l.items || []).filter(function (t) { return !/youtu/.test(t.url || '') && t.kind !== 'yt' && ok((t.title || '') + ' ' + (t.sub || '') + ' ' + l.name) && !seen[t.url] && (seen[t.url] = 1); }); })));
+    MUSIC.lres = all;
+    var h = '';
+    if (srv.albums.length) h += '<h4 class="hwh">Álbumes y audiolibros en tus servidores</h4><div class="mu-grid" style="margin-bottom:16px">' + srv.albums.slice(0, 60).map(function (x) { return '<button class="mu-card f" data-act="msFindAlb" data-arg="' + esc(x.sv.id + '|' + x.i) + '"><span class="mu-cov" style="--h:' + MV.hue(x.a.name) + '">' + (x.a.art ? '<img loading="lazy" src="' + esc(x.a.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.a.name) + '</b><small>' + esc(x.a.artist) + '</small></button>'; }).join('') + '</div>';
+    sec.forEach(function (s) {
+      var part = trackRows(all.slice(s[1], s[1] + Math.min(s[2], 150)), 'mqPlay').replace(/data-arg="(\d+)"/g, function (m, i) { return 'data-arg="' + (s[1] + +i) + '"'; });
+      h += '<h4 class="hwh">' + s[0] + ' · ' + s[2] + '</h4>' + part;
+    });
+    return h || '<div class="empty glass"><p class="muted">No encontré “' + esc(q) + '” en tu música. Para buscar en todo internet usa la pestaña YouTube Music.</p></div>';
+  }
   VIEWS.music = function () {
     var tabs = [['ytm', 'YouTube Music'], ['mivibra', 'De MiVibra']].concat(MV.musicSrvHas && MV.musicSrvHas() ? [['srv', 'Mis servidores']] : []).concat([['mine', 'Mi música'], ['free', 'Música libre'], ['lists', 'Mis listas']]);
     var html = top('Música') + '<div class="chips">' + tabs.map(function (t) { return '<button class="chip f' + (MUSIC.tab === t[0] ? ' on' : '') + '" data-act="musicTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (MUSIC.tab === 'apps') MUSIC.tab = 'mine';
     if (MUSIC.tab === 'ytm') return html + ytMusic();
+    if (MUSIC.tab !== 'free') {
+      // Buscar solo en tus bibliotecas de música (no en YouTube)
+      html += '<div class="booksearch" style="margin:0 0 14px"><input class="in f" id="musicLQ" value="' + esc(MUSIC.lq || '') + '" placeholder="Buscar en tu música: De MiVibra, Mi música, Mis servidores y Mis listas" autocomplete="off" enterkeyhint="search"></div>';
+      if (MUSIC.lq) return html + musicFind(MUSIC.lq);
+    }
     if (MUSIC.tab === 'lists') return html + playlistsView();
     if (MUSIC.tab === 'mivibra' && MV.musicaView) return html + MV.musicaView();
     if (MUSIC.tab === 'srv' && MV.musicSrvView) return html + MV.musicSrvView();
@@ -6497,6 +6531,8 @@
       (MUSIC.local.length > (limits.music || 200) ? '<button class="btn ghost more f" data-act="more" data-arg="music">Ver más</button>' : '');
   };
   VIEWS.music.after = function () {
+    var lq = document.getElementById('musicLQ');
+    if (lq) lq.addEventListener('input', function () { clearTimeout(lq.t); lq.t = setTimeout(function () { MUSIC.lq = lq.value.trim(); MV.rerender(); var n = document.getElementById('musicLQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 450); });
     var i = document.getElementById('musicIn'); if (i) i.addEventListener('keydown', function (e) { if (e.key === 'Enter') ACT.musicSearch(); });
     var y = document.getElementById('ytmIn'); if (y) y.addEventListener('keydown', function (e) { if (e.key === 'Enter') { MV._typedAt = Date.now(); ACT.ytmSearch(); } });
   };

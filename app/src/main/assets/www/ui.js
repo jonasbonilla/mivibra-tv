@@ -3486,9 +3486,12 @@
         if (!x.url || SRC.some(function (y) { return y.url === x.url; })) return;
         var mm = /^(https?:\/\/[^\/]+)\/(?:movie|series|live)\/([^\/]+)\//i.exec(x.url), lk = mm && U[(mm[1] + '|' + mm[2]).toLowerCase()];
         if (lk) { if (lk.ua && !x.ua) x.ua = lk.ua; if (lk.base) x.url = lk.base + x.url.slice(mm[1].length); }
-        SRC.push(x); box.insertAdjacentHTML('beforeend', row(x, SRC.length - 1));
+        // Si una fila no se puede dibujar completa, sale simple: un enlace que funciona nunca se pierde
+        var i = SRC.length, h;
+        try { h = row(x, i); } catch (e) { h = '<button class="stopt f" data-act="spPick" data-arg="' + i + '" id="spR' + i + '"><b>' + esc(String(x.name || x.src || 'Enlace')) + '</b><span id="spS' + i + '" style="font-weight:700">' + (canProbe ? '… Probando' : '') + '</span></button>'; }
+        SRC.push(x); box.insertAdjacentHTML('beforeend', h);
       });
-      pump();
+      try { pump(); } catch (e) { banner(); }
     }
     function status(i, html, color, dim) {
       var el = document.getElementById('spS' + i); if (el) { el.innerHTML = html; el.style.color = color; }
@@ -3576,7 +3579,7 @@
             adMsg = (withL.length ? 'Addons con enlaces: ' + withL.join(', ') + '. ' : 'Tus addons no tienen enlaces directos para este título. ') + (without.length ? 'Sin enlaces: ' + without.join(', ') + '.' : '');
             return st.slice(0, 14).map(toRow);
           });
-        }), addonT]).catch(function (e) { adMsg = e && e.message === 'lento' ? 'Tus addons tardaron demasiado en responder (revisa tu conexión o los addons en Ajustes).' : 'Tus addons no respondieron.'; return []; }).then(function (list) { addonsDone = true; if (!done) { add(list); banner(); } });
+        }), addonT]).catch(function (e) { adMsg = e && e.message === 'lento' ? 'Tus addons tardaron demasiado en responder (revisa tu conexión o los addons en Ajustes).' : 'Tus addons no respondieron.'; return []; }).then(function (list) { addonsDone = true; if (!done) { try { add(list); } catch (e) {} banner(); } });
       }
     });
   }

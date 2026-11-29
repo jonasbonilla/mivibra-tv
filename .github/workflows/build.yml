@@ -48,7 +48,7 @@ jobs:
       - name: Compilar
         run: |
           set -o pipefail
-          gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle :app:assembleMovilRelease :app:assembleTvRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
       # Si falla, deja los errores como comentario del commit (fácil de revisar desde el celular)
       - name: Reportar errores
@@ -74,7 +74,8 @@ jobs:
       - name: Renombrar APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/MiVibraTV-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/movil/release/app-movil-release.apk "out/MiVibraTV-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk "out/MiVibraTV-TV-${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:

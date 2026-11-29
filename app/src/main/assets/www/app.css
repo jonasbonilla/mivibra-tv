@@ -1629,3 +1629,6 @@ html.pip .ytp .ytmc, html.pip .ytp .xm, html.pip .ytp .ytside { display: none !i
 button.line { appearance: none; -webkit-appearance: none; width: 100%; background: rgba(255,255,255,.05); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin: 0 0 8px; text-align: left; font: inherit; cursor: pointer; }
 button.line:last-child { border-bottom: 1px solid var(--line); }
 button.line:focus, button.line:hover { outline: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+
+/* Cuadrículas grandes en TV: las tarjetas fuera de pantalla no se dibujan hasta acercarse */
+html.tv .grid > .card { content-visibility: auto; contain-intrinsic-size: auto 240px; }

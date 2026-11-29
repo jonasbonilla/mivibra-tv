@@ -29,6 +29,14 @@ android {
         }
     }
 
+    // Dos apps con el mismo identificador (se actualizan una encima de la otra, sin desinstalar):
+    // "movil" para celular y tableta, "tv" para Android TV / Google TV (más liviana, modo televisor siempre)
+    flavorDimensions += "equipo"
+    productFlavors {
+        create("movil") { dimension = "equipo" }
+        create("tv") { dimension = "equipo" }
+    }
+
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("mivibra")

@@ -229,6 +229,8 @@
     var rank = { low: 0, mid: 1, high: 2 };
     if (measured && rank[measured] < rank[auto]) auto = measured;
     MV.perfAuto = auto; MV.perfMode = mode;
+    // App de TV: siempre en modo liviano (más fluida y menos memoria), salvo que en Ajustes elijas «calidad»
+    if (MV.device && MV.device.flavor === 'tv') auto = 'low';
     MV.perf = mode === 'max' ? 'low' : mode === 'quality' ? 'high' : auto;
     MV.lite = MV.perf === 'low';
     try {

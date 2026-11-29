@@ -1337,6 +1337,10 @@ class Bridge(private val a: MainActivity) {
 
     // ---------------- Dispositivo ----------------
 
+    /** Carátulas guardadas en el equipo: cuánto ocupan y borrarlas (Ajustes) */
+    @JavascriptInterface fun imgCacheSize(): Long = ImgCache.size()
+    @JavascriptInterface fun imgCacheClear() { ImgCache.clear() }
+
     @JavascriptInterface
     fun deviceInfo(): String {
         val ui = a.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
@@ -1345,6 +1349,7 @@ class Bridge(private val a: MainActivity) {
         val touch = a.packageManager.hasSystemFeature("android.hardware.touchscreen")
         return JSONObject()
             .put("tv", tv)
+            .put("flavor", BuildConfig.FLAVOR)
             .put("ramMb", try { val mi = android.app.ActivityManager.MemoryInfo(); (a.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi); mi.totalMem / 1048576 } catch (_: Exception) { 0L })
             .put("lowRam", try { (a.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice } catch (_: Exception) { false })
             .put("touch", touch)

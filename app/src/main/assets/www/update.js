@@ -9,6 +9,8 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function current() { return +(MV.device.versionCode || 0); }
 
+  // Televisor (Android TV / Google TV): recibe la app de TV, más liviana
+  var TVAPK = !!(MV.device && (MV.device.tv || MV.device.flavor === 'tv'));
   /** Plan B si la API de GitHub falla o llega al límite: la página de novedades (releases.atom). */
   function fetchFromFeed() {
     return MV.getText('https://github.com/' + REPO + '/releases.atom').then(function (t) {
@@ -17,7 +19,7 @@
       var n = +m[1];
       var notes = ((t.split('<entry>')[1] || '').match(/<content[^>]*>([\s\S]*?)<\/content>/) || ['', ''])[1]
         .replace(/&lt;[^&]*&gt;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s{2,}/g, ' ').trim();
-      var file = PC ? 'MiVibraTV-PC-' + n + '.exe' : 'MiVibraTV-' + n + '.apk';
+      var file = PC ? 'MiVibraTV-PC-' + n + '.exe' : (TVAPK ? 'MiVibraTV-TV-' : 'MiVibraTV-') + n + '.apk';
       return { version: n, url: 'https://github.com/' + REPO + '/releases/download/build-' + n + '/' + file, size: 0, notes: notes, mandatory: /\[obligatoria\]/i.test(notes) };
     });
   }
@@ -30,7 +32,10 @@
       var r = JSON.parse(t);
       var n = +(String(r.tag_name || '').replace(/\D+/g, '')) || 0;
       // En el PC se busca el instalador .exe; en Android, la APK
-      var apk = (r.assets || []).find(function (a) { return PC ? /\.exe$/i.test(a.name) : /\.apk$/i.test(a.name); });
+      // Cada equipo recibe su app: el televisor la de TV y el celular la de celular (mismo identificador: se instala encima)
+      var apks = (r.assets || []).filter(function (a) { return /\.apk$/i.test(a.name); });
+      var apk = PC ? (r.assets || []).find(function (a) { return /\.exe$/i.test(a.name); })
+        : (apks.filter(function (a) { return TVAPK ? /-TV-\d+\.apk$/i.test(a.name) : !/-TV-\d+\.apk$/i.test(a.name); })[0] || apks[0]);
       if (!n || !apk) { var er = new Error(PC ? 'Todavía no hay instalador para PC en esta versión' : 'No hay APK publicada'); er.noFile = PC; throw er; }
       var notes = String(r.body || '').replace(/Co-Authored-By:.*$/gim, '').replace(/Claude-Session:.*$/gim, '').trim();
       return { version: n, url: apk.browser_download_url, size: apk.size || 0, notes: notes, mandatory: /\[obligatoria\]/i.test(notes), date: r.published_at };

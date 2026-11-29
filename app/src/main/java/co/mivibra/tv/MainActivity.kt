@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Carátulas guardadas en el equipo y reducidas al tamaño de pantalla (más rápido y menos memoria)
+        try { ImgCache.init(this, BuildConfig.FLAVOR == "tv" || (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature("android.software.leanback")) } catch (_: Throwable) {}
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         // Si la app se cierra por un error, se guarda qué pasó para mostrarlo al abrirla de nuevo (y poder arreglarlo)
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -114,7 +116,7 @@ class MainActivity : ComponentActivity() {
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(request.url)
+                ImgCache.serve(request) ?: loader.shouldInterceptRequest(request.url)
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == "appassets.androidplatform.net") return false

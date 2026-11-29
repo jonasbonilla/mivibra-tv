@@ -2913,7 +2913,8 @@
     return '<div class="panel glass"><h2>Rendimiento</h2><p class="muted">La app detecta tu equipo y se ajusta sola: en TV box modestos quita el vidrio, el fondo animado y las transiciones para que vaya fluida.</p>' +
       '<p class="muted" style="font-size:13px">' + esc(spec) + '<br>Detectado: <b>' + names[MV.perfAuto] + '</b> · Ahora: <b>' + names[MV.perf] + '</b>' + (MV.perfFps ? ' · ' + MV.perfFps + ' fps' : '') + '</p>' +
       '<div class="chips">' + [['auto', 'Automático'], ['max', 'Máximo rendimiento'], ['quality', 'Máxima calidad']].map(function (o) { return '<button class="chip f' + (MV.perfMode === o[0] ? ' on' : '') + '" data-act="perfMode" data-arg="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
-      (A && A.openDiag && !MV.device.webtv ? '<div class="btns"><button class="btn sm ghost f" data-act="openDiag">' + (MV.device.desktop ? 'Abrir Soporte MiVibra PC' : 'Optimizar el equipo (Soporte MiVibra)') + '</button></div>' : '') + '</div>';
+      (A && A.imgCacheSize ? '<p class="muted" style="font-size:13px;margin-top:14px">Carátulas guardadas en este equipo: <b>' + (Math.round(A.imgCacheSize() / 1048576)) + ' MB</b>. Aparecen al instante y sin internet; las que hace más tiempo no ves se borran solas.</p><div class="btns"><button class="btn sm ghost f" data-act="imgCacheClear">Borrar carátulas guardadas</button></div>' : '') +
+            (A && A.openDiag && !MV.device.webtv ? '<div class="btns"><button class="btn sm ghost f" data-act="openDiag">' + (MV.device.desktop ? 'Abrir Soporte MiVibra PC' : 'Optimizar el equipo (Soporte MiVibra)') + '</button></div>' : '') + '</div>';
   }
   SETTINGS.playback = function () {
     var langs = [['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués'], ['ja', 'Japonés'], ['ko', 'Coreano']];
@@ -4539,6 +4540,7 @@
     introMode: function (m) { P.introMode = m; MV.savePrefs(); MV.rerender(); },
     introSound: function (_, el) { P.introSound = P.introSound === false; MV.savePrefs(); if (el) el.classList.toggle('on', P.introSound !== false); },
     introNow: function () { if (MV.playIntro) MV.playIntro(true); },
+    imgCacheClear: function () { try { A.imgCacheClear(); } catch (e) {} MV.toast('Carátulas borradas: se vuelven a guardar al verlas', 3000); MV.rerender(); },
     perfMode: function (m) {
       MV.setPerfMode(m);
       MV.toast('Aplicando…');

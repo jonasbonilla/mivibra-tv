@@ -181,7 +181,7 @@
   }
   function card(g) {
     return '<div class="td-card glass' + (g.formato === 'rom' ? ' td-box' : '') + '"><button class="td-img f" data-act="tdOpen" data-arg="' + esc(g.id) + '" aria-label="' + esc(g.nombre) + '">' +
-      (g.portada ? '<img src="' + esc(media(g.portada)) + '" alt="" loading="lazy">' : '') + badge(g) + '</button>' +
+      (g.portada ? '<img src="' + esc(media(g.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + badge(g) + '</button>' +
       '<div class="td-body">' + (isAdmin() ? '<button class="td-del f" data-act="tdRemove" data-arg="' + esc(g.id) + '" aria-label="Eliminar de la Tienda" title="Eliminar de la Tienda">✕</button>' : '') + '<b>' + esc(g.nombre) + (g._oculto ? ' <small class="muted">(oculto)</small>' : '') + '</b><span class="muted">' + esc((g.formato ? FMT[g.formato] + (g.ext && isAdmin() && !avail(g) ? ' · no disponible aquí' : '') + ' · ' : '') + (g.corto || g.categoria || '')) + '</span><div id="tdB-' + esc(g.id) + '">' + btnHtml(g) + '</div></div></div>';
   }
   function paint(g) {
@@ -225,7 +225,7 @@
     var fotos = g.fotos && g.fotos.length ? g.fotos : g.formato === 'rom' && /\/Named_Boxarts\//.test(g.portada || '') ? [g.portada.replace('/Named_Boxarts/', '/Named_Snaps/'), g.portada.replace('/Named_Boxarts/', '/Named_Titles/')] : [];
     var shots = fotos.slice(0, 3).map(function (f) { return '<img src="' + esc(media(f)) + '" alt="" loading="lazy">'; }).join('');
     MV.modal('<div class="td-det">' +
-      '<div class="td-det-media' + (g.formato === 'rom' ? ' td-box' : '') + '">' + (g.video ? '<video src="' + esc(media(g.video)) + '" poster="' + esc(media(g.portada)) + '" autoplay muted loop playsinline controls></video>' : '<img src="' + esc(media(g.portada)) + '" alt="">') + (shots ? '<div class="td-shots">' + shots + '</div>' : '') + '</div>' +
+      '<div class="td-det-media' + (g.formato === 'rom' ? ' td-box' : '') + '">' + (g.video ? '<video src="' + esc(media(g.video)) + '" poster="' + esc(media(g.portada)) + '" autoplay muted loop playsinline controls></video>' : g.portada ? '<img src="' + esc(media(g.portada)) + '" alt="" onerror="this.remove()">' : '') + (shots ? '<div class="td-shots">' + shots + '</div>' : '') + '</div>' +
       '<div class="td-det-txt"><h2>' + esc(g.nombre) + '</h2><p class="muted">' + esc(g.descripcion || '') + '</p>' +
       '<div class="btns"><span id="tdM-' + esc(g.id) + '">' + btnHtml(g, true) + '</span>' +
       (installed(g) && NATIVE && ST.inst[g.id].remote ? '<button class="btn ghost f" data-act="tdGet" data-arg="' + esc(g.id) + '">Guardar para jugar sin internet' + (g.tamano ? ' · ' + mb(g.tamano) : '') + '</button>' : '') +
@@ -234,7 +234,7 @@
       (dlcs.length ? '<h4>Expansiones</h4>' + dlcs.map(function (d) { return '<div class="td-dlc"><div><b>' + esc(d.nombre) + '</b><br><span class="muted">' + esc(d.corto || '') + (d.tamano ? ' · ' + mb(d.tamano) : '') + '</span></div><span id="tdB-' + esc(d.id) + '">' + (installed(g) ? btnHtml(d) : '<span class="muted">Primero descarga el juego</span>') + '</span></div>'; }).join('') : '') +
       '<div class="td-facts">' + [['Formato', g.formato ? FMT[g.formato] : ''], ['Jugadores', g.jugadores], ['Tamaño', mb(g.tamano)], ['Versión', g.version], ['Precio', 'Gratis'], ['Novedades', g.novedades]].filter(function (x) { return x[1]; }).map(function (x) { return '<div><span class="muted">' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>' +
       (g.creditos ? '<p class="muted" style="font-size:13px;margin:0">' + esc(g.creditos) + '</p>' : '') +
-      (isAdmin() ? '<div class="btns">' + (g.ext ? '<button class="btn ghost f" data-act="tdEdit" data-arg="' + esc(g.id) + '">Editar</button>' : '') + '<button class="btn ghost f" data-act="tdRemove" data-arg="' + esc(g.id) + '">' + (g.ext ? 'Eliminar de la Tienda' : g._oculto ? 'Volver a mostrar' : 'Ocultar de la Tienda') + '</button></div>' : '') +
+      (isAdmin() ? '<div class="btns">' + (g.ext ? '<button class="btn ghost f" data-act="tdEdit" data-arg="' + esc(g.id) + '">Editar</button>' + (g.formato === 'rom' ? '<button class="btn ghost f" data-act="tdRescan" data-arg="' + esc(g.id) + '">Buscar carátula e información otra vez</button>' : '') : '') + '<button class="btn ghost f" data-act="tdRemove" data-arg="' + esc(g.id) + '">' + (g.ext ? 'Eliminar de la Tienda' : g._oculto ? 'Volver a mostrar' : 'Ocultar de la Tienda') + '</button></div>' : '') +
       '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div></div></div>', { wide: true });
   }
 
@@ -255,19 +255,33 @@
   function romInfo(g) {
     var x = sysOf(g.sistema); if (!x) return Promise.resolve(g);
     var r = { path: 'tienda:' + (g.id || g.nombre), name: g.archivo || g.nombre };
-    var cov = MV.findCover ? MV.findCover(r, x, g.nombre).catch(function () { return null; }) : Promise.resolve(null);
-    var meta = MV.scrapeGame ? MV.scrapeGame(Object.assign({}, r, { name: g.nombre }), x, true).catch(function () { return null; }) : Promise.resolve(null);
-    return Promise.all([cov, meta]).then(function (res) {
+    var fileName = MV.cleanRomName ? MV.cleanRomName(g.archivo || '') : '';
+    // Carátula: por el archivo exacto, el nombre que escribiste o el del archivo
+    var tries = [g.nombre, fileName].filter(function (t, i, arr) { return t && arr.indexOf(t) === i; });
+    function cover(i) { if (!MV.findCover || i >= tries.length) return Promise.resolve(null); return MV.findCover(r, x, tries[i]).catch(function () { return null; }).then(function (c) { return c || cover(i + 1); }); }
+    return cover(0).then(function (c) {
+      // La ficha se busca con el nombre exacto del juego que dio la carátula («Resident Evil 3 - Nemesis»), no con el que escribiste
+      var exact = c && c.n ? String(c.n).replace(/\s*[\[(].*$/, '').replace(/, The$/i, '').trim() : '';
+      var meta = MV.scrapeGame ? MV.scrapeGame(Object.assign({}, r, { name: exact || g.nombre }), x, true).catch(function () { return null; }) : Promise.resolve(null);
+      return meta.then(function (m) { return [c, m]; });
+    }).then(function (res) {
       var c = res[0], m = res[1] || {};
-      if (c && c.n) { if (!g.portada) g.portada = boxart(x, c.n);
-}
+      if (c && c.n) { if (!g.portada) g.portada = boxart(x, c.n); }
+      // Si la ficha es de la saga entera y no de este juego, no se usa su descripción
+      var saga = m.unsure || /\b(es una (serie|saga|franquicia) de|is a (video game )?(series|franchise)|franquicia de medios)\b/i.test(m.desc || '');
       if (!m.none) {
-        if (!g.descripcion && m.desc) g.descripcion = m.desc;
-        if (!g.corto) g.corto = [x.name, m.year, m.genre].filter(Boolean).join(' · ');
-        if (!g.categoria && m.genre) g.categoria = cap1(String(m.genre).split(',')[0]);
-        if (!g.creditos && (m.dev || m.pub)) g.creditos = [m.dev ? 'Desarrollo: ' + m.dev : '', m.pub ? 'Editor: ' + m.pub : ''].filter(Boolean).join(' · ');
-        if (!g.jugadores && m.modes) g.jugadores = m.modes;
+        if (!g.descripcion && m.desc && !saga) g.descripcion = m.desc;
+        if (!saga) {
+          if (!g.corto) g.corto = [x.name, m.year, m.genre].filter(Boolean).join(' · ');
+          if (!g.categoria && m.genre) g.categoria = cap1(String(m.genre).split(',')[0]);
+          if (!g.creditos && (m.dev || m.pub)) g.creditos = [m.dev ? 'Desarrollo: ' + m.dev : '', m.pub ? 'Editor: ' + m.pub : ''].filter(Boolean).join(' · ');
+          if (!g.jugadores && m.modes) g.jugadores = m.modes;
+        }
       }
+      // Sin carátula de consola: la imagen de la ficha de Wikipedia o la del ítem de Internet Archive
+      if (!g.portada && m.img && !saga) g.portada = m.img;
+      var ia = /archive\.org\/(?:details|download)\/([^\/?#&]+)/i.exec(g.url || '');
+      if (!g.portada && ia) g.portada = 'https://archive.org/services/img/' + ia[1];
       if (!g.corto) g.corto = x.name;
       return g;
     });
@@ -414,6 +428,12 @@
     tdRdSys: function (k, el) { RD.sys = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },
     tdRdGo: function () { romDirGo(); },
     tdRdBg: function () { RD.bg = true; MV.closeModal(true); MV.toast('Sigo publicando en segundo plano: puedes seguir usando la app', 3500); },
+    tdRescan: function (id) {
+      var list = extraRaw(), g = list.filter(function (x) { return x.id === id; })[0]; if (!g) return;
+      MV.closeModal(true); MV.toast('Buscando carátula e información de ' + g.nombre + '…', 3000);
+      var o = Object.assign({}, g, { portada: '', descripcion: '', corto: '', categoria: '', creditos: '', fotos: [] });
+      romInfo(o).then(function (r) { publish(list.map(function (x) { return x.id === id ? r : x; }), r.nombre + (r.portada ? ': carátula e información actualizadas' : ': no encontré la carátula (revisa el nombre del juego)')); });
+    },
     tdEdit: function (id) { var g = extraRaw().filter(function (x) { return x.id === id; })[0]; if (g) { MV.closeModal(true); form(g); } },
     tdRemove: function (id) {
       var g = byId(id); if (!g) return;

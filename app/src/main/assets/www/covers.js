@@ -55,8 +55,10 @@
     var hit = mine.filter(function (x) { return w.some(function (y) { return same(x, y); }); }).length;
     // los números (Toy Story 3, FIFA 98) tienen que coincidir
     var num = function (arr) { return arr.filter(function (z) { return /^\d+$/.test(z) || /^(ii|iii|iv|v|vi)$/.test(z); }).map(function (z) { return /^\d+$/.test(z) ? z : ROMAN[z]; }).sort().join(','); };
-    if (num(mine) !== num(w)) return 0;
-    var s = hit / Math.max(w.length, mine.length);
+    // los números tienen que coincidir; si tú no escribiste número («Resident Evil Nemesis») se acepta el que traiga, con algo menos de puntaje
+    var nm = num(mine), nw = num(w), pen = 1;
+    if (nm !== nw) { if (nm || !nw) return 0; pen = 0.85; }
+    var s = hit / Math.max(w.filter(function (z) { return !/^\d+$/.test(z) && !/^(ii|iii|iv|v|vi)$/.test(z) || nm; }).length, mine.length) * pen;
     if (/\(USA/.test(cand)) s += 0.03; else if (/\(Europe|\(World/.test(cand)) s += 0.02;
     if (/\(Beta|\(Proto|\(Demo|\(Kiosk/.test(cand)) s -= 0.05;
     return s;

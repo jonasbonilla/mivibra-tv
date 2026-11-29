@@ -770,7 +770,7 @@
     if (sl && sl.ch && sl.ts > tvTs) heroIt = { stream: true, tab: sl.tab, ch: sl.ch, key: 'st:' + sl.tab + ':' + sl.ch, name: sl.ch, type: 'stream' };
     // Si lo último que usaste fue YouTube (o YouTube Music), ese video va en el recuadro
     var yl = MV.isKids() ? null : MV.load('ytLast', null), ylv = yl && yl.list && yl.list[yl.idx || 0];
-    if (ylv && yl.ts > Math.max(tvTs, sl && sl.ts || 0, (hist[0] && hist[0].ts) || 0)) heroIt = { yt: true, v: ylv, t: yl.t || 0, key: 'yt:' + ylv.id, name: ylv.title, type: 'yt' };
+    if (ylv && yl.ts > Math.max(tvTs, sl && sl.ts || 0, (hist[0] && hist[0].ts) || 0, +MV.load('lastPlayTs', 0) || 0)) heroIt = { yt: true, v: ylv, t: yl.t || 0, key: 'yt:' + ylv.id, name: ylv.title, type: 'yt' };
     MV._heroIt = heroIt;
     var out = '<div class="vhead"><div class="t"><span class="kick">' + esc(cap(new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }))) + '</span>' +
       '<h1>' + greet() + (p ? ', ' + esc(p.name) : '') + '</h1>' +
@@ -3048,6 +3048,8 @@
     Promise.all(jobs).then(fire, fire);
   }
   function launch(req, ctx) {
+    // Lo último que abriste en el reproductor (canal, película, capítulo): el Inicio lo pone en el recuadro antes que YouTube
+    if (!ctx.markTs) { ctx.markTs = 1; MV.save('lastPlayTs', Date.now()); if (MV.ytPlayer && MV.ytPlayer.isOpen()) MV.ytPlayer.close(); }
     if (!ctx.skipsDone) { ctx.skipsDone = true; return withSkips(req, ctx, function () { launch(req, ctx); }); }
     var isRom = ctx.item && ctx.item.type === 'rom';
     // Reproductor externo (Ajustes › Reproducción): canales, películas y series se abren en otra app

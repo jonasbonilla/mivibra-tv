@@ -183,9 +183,9 @@
       var ref = db.collection('rooms').doc(code);
       return ref.set({ host: u.uid, game: g, players: [u.uid], names: [myName()], state: 'open', at: Date.now() }).then(function () {
         ST.room = { code: code, ref: ref };
-        var share = 'Juega ' + gameOf(g).name + ' conmigo en MiVibra TV: abre Jugar en línea › Unirme con código y escribe ' + code;
+        var share = 'Juega ' + gameOf(g).name + ' conmigo en MiVibra TV: abre ' + gameOf(g).name + ' › Unirme con código y escribe ' + code;
         MV.modal('<div style="text-align:center"><small class="muted" style="letter-spacing:.14em;font-weight:800">SALA PARA AMIGOS · ' + esc(gameOf(g).name.toUpperCase()) + '</small><h2 style="font-size:44px;letter-spacing:.2em;margin:16px 0">' + code + '</h2>' +
-          '<p class="muted">' + (inviteUid ? 'Le enviamos el reto. Cuando acepte, empieza la partida.' : 'Dile a tu amigo que entre a Jugar en línea › Unirme con código y escriba este código.') + '</p>' +
+          '<p class="muted">' + (inviteUid ? 'Le enviamos el reto. Cuando acepte, empieza la partida.' : 'Dile a tu amigo que abra ' + esc(gameOf(g).name) + ' › Unirme con código y escriba este código.') + '</p>' +
           '<div class="btns" style="justify-content:center"><button class="btn f" data-act="onShare" data-arg="' + esc(share) + '">Compartir por WhatsApp</button><button class="btn ghost f" data-act="onCloseRoom" data-autofocus>Cancelar</button></div></div>');
         ST.room.unsub = ref.onSnapshot(function (d) {
           var x = d.exists ? d.data() : null; if (!x || !ST.room || ST.room.code !== code) return;
@@ -254,7 +254,7 @@
     var p = ST.playing; ST.playing = null; presence('lobby'); if (!p) return;
     fs().then(function (db) { return db.collection('rooms').doc(p.code).update({ state: 'done', at: Date.now() }); }).catch(function () {});
     var r = p.res || {}, isFriend = ST.friends.some(function (f) { return f.name === p.rival && f.uid; });
-    MV.go('online');
+    if (MV.viewName && MV.viewName() !== 'movimiento' && MV.viewName() !== 'tienda') MV.go('movimiento');
     setTimeout(function () {
       MV.modal('<div style="text-align:center"><h2>' + (r.kind === 'win' ? '¡Ganaste!' : r.kind === 'tie' ? 'Empate' : r.quit ? 'Abandonaste la partida' : 'Perdiste esta vez') + '</h2>' +
         '<p class="muted">Contra ' + esc(p.rival) + (r.delta != null ? ' · ' + (r.delta >= 0 ? '+' : '') + r.delta + ' puntos (' + r.pts + ')' : '') + '</p>' +
@@ -281,15 +281,52 @@
   };
   MV.onlineClosed = function () { if (ST.playing) setTimeout(afterGame, 1200); };
 
+  // ---------- En línea dentro de cada juego: al abrirlo eliges jugar aquí o buscar partida ----------
+  function byRuta(k) { k = String(k || ''); return GAMES.filter(function (g) { return g.ruta === k || g.id === k || g.ruta === k + '/'; })[0]; }
+  MV.onlineHas = function (k) { return !!byRuta(k); };
+  MV.onlineMenu = function (k, playLocal) {
+    var g = byRuta(k); if (!g) return playLocal();
+    ST.game = g.id; ST.local = playLocal;
+    if (ready() && !ST.lobbyT) { ST.lobbyT = 1; loadSocial().then(refreshLobby); presence('lobby'); }
+    var friends = (ST.friendsOn || ST.friends || []).filter(function (f) { return f.on; }).slice(0, 3);
+    MV.modal('<h2>' + esc(g.name) + '</h2>' +
+      '<div class="on-menu">' +
+      '<button class="on-quick f" data-act="onLocal" data-autofocus><small>JUGAR AQUÍ</small><b>Jugar en este equipo</b><span>Solo, contra MiVibra o con quien esté contigo</span></button>' +
+      '<button class="on-quick f" data-act="onQuick" style="--c:#E5333F"><small>EN LÍNEA · PARTIDA RÁPIDA</small><b>Buscar rival de ' + esc(g.name) + '</b><span>Te emparejamos con otra persona que esté buscando. ' + esc(g.how) + '.</span></button>' +
+      '<div class="on-two"><button class="on-card glass f" data-act="onHost"><b>Invitar a un amigo</b><span>Crea una sala y comparte su código</span></button>' +
+      '<button class="on-card glass f" data-act="onJoin"><b>Unirme con código</b><span>El código que te mandaron</span></button></div>' +
+      (friends.length ? '<div class="on-friends glass"><b>Amigos en línea</b>' + friends.map(function (f) { return '<span class="on-fr">' + avatar(f.name, 26) + esc(f.name) + '</span><button class="btn sm f" data-act="onChallenge" data-arg="' + esc(f.uid) + '">Retar</button>'; }).join('') + '</div>' : '') +
+      (g.rank ? '<button class="btn ghost f" data-act="onRankShow" style="margin-top:8px">🏆 Ranking de ' + esc(g.name) + '</button>' : '') +
+      '</div><div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
+  };
+  function needLogin() { if (ready()) return false; MV.closeModal(true); MV.toast('Para jugar en línea inicia sesión con tu cuenta de MiVibra (Ajustes › Cuentas)', 5000); return true; }
   Object.assign(MV.ACT, {
+    onLocal: function () { MV.closeModal(true); var f = ST.local; if (f) f(); },
+    onRankShow: function () {
+      var g = gameOf(ST.game); MV.closeModal(true);
+      if (needLogin()) return;
+      MV.modal('<h2>Ranking · ' + esc(g.name) + '</h2><p class="muted">Cargando…</p>');
+      ST.rank = null; ST.rankErr = ''; loadRank(true);
+      var paint = function () {
+        var rk = ST.rank || [];
+        if (!MV.modalOpen()) return;
+        MV.modal('<h2>🏆 Ranking · ' + esc(g.name) + '</h2>' + (ST.rankErr === 'rules' ? '<p class="muted">Falta publicar las reglas nuevas de Firestore para el ranking.</p>' : !ST.rank ? '<p class="muted">Cargando…</p>' : !rk.length ? '<p class="muted">Todavía nadie ha jugado en línea. ¡Sé el primero!</p>' :
+          '<ol class="on-rank" style="padding:0">' + rk.map(function (r, i) { return '<li class="' + (r.uid === user().uid ? 'me' : '') + '"><b>' + (i + 1) + '</b>' + avatar(r.name, 28) + '<span>' + esc(r.name) + '</span><b>' + r.pts + '</b></li>'; }).join('') + '</ol>') +
+          (ST.mine && !rk.some(function (r) { return r.uid === user().uid; }) ? '<p>Tú: ' + ST.mine.pts + ' puntos' + (ST.mine.pos ? ' · puesto ' + ST.mine.pos : '') + '</p>' : '') +
+          '<p class="muted" style="font-size:13px">Ganar suma ' + PTS.win + ', empatar ' + PTS.tie + ' y perder resta ' + (-PTS.loss) + '. Abandonar cuenta como derrota.</p><div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
+        if (!ST.rank && !ST.rankErr) setTimeout(paint, 700);
+      };
+      setTimeout(paint, 600);
+    },
     onGame: function (id) { ST.game = id; ST.rank = null; ST.rankErr = ''; loadRank(true); MV.rerender(); },
-    onQuick: function () { MV.closeModal(true); quick(); },
+    onQuick: function () { if (needLogin()) return; MV.closeModal(true); quick(); },
     onCancel: function () { stopSearch(); MV.closeModal(true); presence('lobby'); },
     onGo: function () { launch(); },
-    onHost: function () { hostRoom(); },
+    onHost: function () { if (needLogin()) return; MV.closeModal(true); hostRoom(); },
     onShare: function (t) { var u = 'https://wa.me/?text=' + encodeURIComponent(t); if (window.Android && Android.openExternal) Android.openExternal(u); else window.open(u, '_blank'); },
     onCloseRoom: function () { var r = ST.room; ST.room = null; if (r) { r.unsub && r.unsub(); r.ref.delete().catch(function () {}); } MV.closeModal(true); },
     onJoin: function () {
+      if (needLogin()) return;
       MV.modal('<h2>Unirme con código</h2><p class="muted">Escribe el código de 6 letras y números que te mandó tu amigo.</p><input class="in f" id="onCode" maxlength="7" autocomplete="off" style="font-size:28px;letter-spacing:.3em;text-align:center;text-transform:uppercase" placeholder="K7Q4MZ">' +
         '<div class="btns"><button class="btn f" data-act="onJoinGo">Entrar</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
       setTimeout(function () { var i = document.getElementById('onCode'); if (i) { i.focus(); i.addEventListener('keydown', function (e) { if (e.key === 'Enter') MV.ACT.onJoinGo(); }); } }, 60);

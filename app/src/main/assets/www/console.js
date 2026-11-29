@@ -213,13 +213,12 @@
     var nat = natives();
     if (nat.length) cards.splice(Math.min(cards.length, (all.length ? 1 : 0) + (favs().length ? 1 : 0)), 0, '<button class="cf gx-card" data-act="sys" data-arg="native" data-title="Instalados en ' + (nativeLabel() === 'PC' ? 'el PC' : 'este equipo') + '" data-sys="' + nat.length + (nat.length === 1 ? ' juego' : ' juegos') + '" style="--c:#2E7DD7"><i class="gx-n">' + nat.length + '</i><span class="gx-ic">' + PAD + '</span><b>' + nativeLabel() + '</b></button>');
     if (MV.VIEWS && MV.VIEWS.movimiento) cards.unshift(mvCard(true), storeCard(true));
-    if (onlineCard()) cards.splice(MV.VIEWS && MV.VIEWS.movimiento ? 2 : 0, 0, onlineCard());
     var rec = (MV.load('recentGames', []) || []).filter(function (r) { return all.some(function (x) { return x.path === r.path; }); }).slice(0, 14);
     return topBar() +
       '<section class="gx-home">' +
 
       (all.length || nat.length ? '<div class="crow gx-cards">' + cards.join('') + '</div><div class="gx-dots" id="gxDots"></div><div class="gx-sysname"><span class="gx-sysic" id="gxSysIc"></span><b id="ctitle"></b><span id="csys"></span></div>'
-        : '<div class="crow gx-cards">' + (MV.VIEWS && MV.VIEWS.movimiento ? mvCard(false) + storeCard(false) : '') + onlineCard() + '<button class="cf gx-card" data-act="scan" data-title="Buscar juegos" data-sys="Conecta tu USB y presiona OK" style="--c:#FF6900"><span class="gx-ic">' + ic('usb') + '</span><b>Buscar juegos</b></button><button class="cf gx-card" data-act="send" data-title="Enviar desde el celular" data-sys="Pasa juegos por WiFi" style="--c:#4C8DFF"><span class="gx-ic">' + ic('send') + '</span><b>Desde el celular</b></button></div><div class="gx-sysname"><b id="ctitle"></b><span id="csys"></span></div>') +
+        : '<div class="crow gx-cards">' + (MV.VIEWS && MV.VIEWS.movimiento ? mvCard(false) + storeCard(false) : '') + '<button class="cf gx-card" data-act="scan" data-title="Buscar juegos" data-sys="Conecta tu USB y presiona OK" style="--c:#FF6900"><span class="gx-ic">' + ic('usb') + '</span><b>Buscar juegos</b></button><button class="cf gx-card" data-act="send" data-title="Enviar desde el celular" data-sys="Pasa juegos por WiFi" style="--c:#4C8DFF"><span class="gx-ic">' + ic('send') + '</span><b>Desde el celular</b></button></div><div class="gx-sysname"><b id="ctitle"></b><span id="csys"></span></div>') +
       (rec.length ? '<h4 class="clabel">Jugados recientemente</h4><div class="crow gx-recent">' + rec.map(function (r) { return tile(r, false); }).join('') + '</div>' : '') +
       '</section><p id="cdesc" hidden></p>' + hints('Salir');
   }

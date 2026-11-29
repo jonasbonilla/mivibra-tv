@@ -138,7 +138,7 @@
   MV.VIEWS.movimiento.after = function () { if (meta === null && uid()) loadMeta().then(function (m) { if (m && MV.viewName() === 'movimiento') MV.rerender(); }); };
   Object.assign(MV.ACT, {
     mvEditor: function () { openFrame('muneco/'); },
-    mvPlay: function (p) { openFrame(p || 'vallas/'); },
+    mvPlay: function (p) { p = p || 'vallas/'; if (MV.onlineMenu && MV.onlineHas(p)) MV.onlineMenu(p, function () { openFrame(p); }); else openFrame(p); },
     mvSoon: function () { MV.toast('Este deporte llega pronto', 3000); },
     mvClose: function () { MV.mvFrame.close(); }
   });

@@ -471,7 +471,7 @@
     tdOpen: function (id) { var g = byId(id); if (g) detail(g); },
     tdGet: function (id) { var g = byId(id); if (g) install(g); },
     tdUpdAll: function () { updates().reduce(function (p, g) { return p.then(function () { return install(g); }); }, Promise.resolve()); },
-    tdPlay: function (id) { var g = byId(id); if (g) { if (MV.modalOpen()) MV.closeModal(true); play(g); } },
+    tdPlay: function (id) { var g = byId(id); if (g) { if (MV.modalOpen()) MV.closeModal(true); if ((!g.formato || g.formato === 'web') && MV.onlineMenu && MV.onlineHas(g.id)) MV.onlineMenu(g.id, function () { play(g); }); else play(g); } },
     tdDel: function (id) { var g = byId(id); if (!g) return; MV.confirm('¿Desinstalar ' + g.nombre + '?', 'Se borra de este equipo para liberar espacio. Lo puedes volver a descargar gratis cuando quieras.', 'Desinstalar').then(function (ok) { if (ok) { MV.closeModal(true); uninstall(g); } }); }
   });
 

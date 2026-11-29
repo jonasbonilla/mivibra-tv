@@ -66,13 +66,20 @@
     if (cats.indexOf(cat) < 0) cat = 'Todas';
     var w = Q ? MV.norm(Q).split(' ').filter(Boolean) : [];
     var list = all.filter(function (b) { if (w.length) { var t = MV.norm([b.nombre, b.autor, b.categoria, b.descripcion].join(' ')); if (!w.every(function (x) { return t.indexOf(x) >= 0; })) return false; } return cat === 'Todas' || b.categoria === cat; }).map(function (b) { var f = filled(b); if (!f.portada || !f.descripcion) want(b); return f; });
+    // Filtros: categoría, autor, tipo (libro, cómic, manga…) e idioma; y el orden
+    list = MV.flt ? MV.flt.apply('lib', list, [
+      { key: 'cat', label: 'Categoría', of: function (b) { return b.categoria; } },
+      { key: 'aut', label: 'Autor', of: function (b) { return String(b.autor || '').split(/\s*(?:;|&)\s*/); } },
+      { key: 'tipo', label: 'Tipo', of: function (b) { return KIND[b.tipo] || 'Libro'; } },
+      { key: 'idi', label: 'Idioma', of: function (b) { return b.idioma; } }
+    ], [['rec', 'Recientes', null], ['az', 'Título A–Z', function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); }], ['aut', 'Autor A–Z', function (a, b) { return String(a.autor || 'zz').localeCompare(String(b.autor || 'zz'), 'es'); }]]) : list;
     var missing = all.filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion; }).length;
     return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 8px 0 0">Publicar libro</button><button class="btn ghost f sm" data-act="lbFill" style="margin:0 12px 0 0">Buscar carátulas' + (missing ? ' (' + missing + ')' : '') + '</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
       (all.length ? '<div class="booksearch" style="margin-bottom:14px"><input class="in f" id="lbQ" placeholder="Buscar en la Librería: título, autor o tema…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>' : '') +
       (Q ? '<p class="muted" style="margin:0 0 12px">' + (list.length ? list.length + (list.length === 1 ? ' libro' : ' libros') + ' para “' + esc(Q) + '”' : '') + '</p>' : '') +
-      (cats.length > 2 ? '<div class="chips" style="margin-bottom:16px">' + cats.map(function (c) { return '<button class="chip f' + (cat === c ? ' on' : '') + '" data-act="lbCat" data-arg="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
+      (MV.flt ? MV.flt.bar('lib') : '') + (MV.flt && MV.flt.active('lib') ? '<p class="muted" style="margin:-6px 0 12px">' + list.length + (list.length === 1 ? ' libro' : ' libros') + '</p>' : '') +
       (list.length ? '<div class="lb-grid">' + list.map(function (b) { return '<div class="lb-wrap"><button class="lb-card f" data-act="lbOpen" data-arg="' + esc(b.id) + '">' + cover(b) + '<span>' + esc(b.autor || KIND[b.tipo] || '') + '</span></button>' + (isAdmin() ? '<button class="td-del lb-del f" data-act="lbRemove" data-arg="' + esc(b.id) + '" aria-label="Eliminar de la Librería">✕</button>' : '') + '</div>'; }).join('') + '</div>'
-        : Q ? '<p class="muted">No encontré “' + esc(Q) + '” en la Librería.</p>' : '<p class="muted">' + (isAdmin() ? 'Todavía no hay libros. Toca «Publicar libro» para agregar el primero: lo verán todos tus usuarios.' : 'Pronto habrá libros aquí.') + '</p>');
+        : Q ? '<p class="muted">No encontré “' + esc(Q) + '” en la Librería.</p>' : MV.flt && MV.flt.active('lib') ? '<p class="muted">Ningún libro con esos filtros.</p>' : '<p class="muted">' + (isAdmin() ? 'Todavía no hay libros. Toca «Publicar libro» para agregar el primero: lo verán todos tus usuarios.' : 'Pronto habrá libros aquí.') + '</p>');
   };
 
   function detail(b) {

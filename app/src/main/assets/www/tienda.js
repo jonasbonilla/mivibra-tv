@@ -218,6 +218,13 @@
     var cats = ['Todos'].concat(base.map(function (g) { return g.categoria; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }));
     if (cats.indexOf(catSel) < 0) catSel = 'Todos';
     var shown = base.filter(function (g) { return catSel === 'Todos' || g.categoria === catSel; });
+    // Filtros: género, año y jugadores; y el orden (cada consola guarda los suyos)
+    var fid = 'td-' + (sysSel || 'mv');
+    if (MV.flt) shown = MV.flt.apply(fid, shown, [
+      { key: 'gen', label: 'Género', of: function (g) { return String(g.categoria || '').split(/\s*[,/]\s*/); } },
+      { key: 'ano', label: 'Año', of: function (g) { var m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec([g.corto, g.descripcion].join(' ')); return m ? m[1] : ''; } },
+      { key: 'jug', label: 'Jugadores', of: function (g) { return g.jugadores ? String(g.jugadores) : ''; } }
+    ], [['rec', 'Recientes', null], ['az', 'Nombre A–Z', function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); }], ['ano', 'Año', function (a, b) { var y = function (g) { var m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec([g.corto, g.descripcion].join(' ')); return m ? +m[1] : 9999; }; return y(a) - y(b); }]]);
     var folders = sysSel ? '' : Object.keys(bySys).map(function (id) { var y = sysOf(id) || { id: id, name: 'Otras consolas' }; return { y: y, n: bySys[id].length }; })
       .sort(function (a, b) { return b.n - a.n; });
     var foldersHtml = !sysSel && folders.length ? '<h3 style="margin:22px 0 12px">Consolas</h3><div class="td-sysgrid">' + folders.map(function (f) {
@@ -237,7 +244,7 @@
         '<div class="td-ctrls">' + (star.controles || []).map(function (c) { return '<span>' + esc(CTRL[c] || c) + '</span>'; }).join('') + '</div>' +
         '<div class="btns"><span id="tdM-' + esc(star.id) + '">' + btnHtml(star, true) + '</span><button class="btn ghost f" data-act="tdOpen" data-arg="' + esc(star.id) + '">Ver detalles</button></div></div></div>' : '') +
       (sysSel ? '' : foldersHtml) +
-      (cats.length > 2 ? '<div class="chips" style="margin:16px 0">' + cats.map(function (c) { return '<button class="chip f' + (catSel === c ? ' on' : '') + '" data-act="tdCat" data-arg="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '<div style="height:16px"></div>') +
+      '<div style="margin-top:14px">' + (MV.flt ? MV.flt.bar(fid) : '') + '</div>' +
       '<div class="td-grid"' + (foldersHtml ? ' style="margin-top:12px"' : '') + '>' + shown.map(card).join('') + '</div>';
   };
   var CLOGO = ['nes', 'snes', 'gb', 'gbc', 'gba', 'n64', 'nds', 'md', 'sms', 'gg', 'psx', 'a26', 'a78', 'lynx', 'pce', 'ngp', 'ws', 'arcade', 'neogeo', 'psp', 'dc', 'gc', 'sg1000',

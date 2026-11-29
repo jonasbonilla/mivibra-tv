@@ -87,7 +87,14 @@
   /** Buscar en la música de MiVibra */
   MV.musicaFind = function (w) { return raw().filter(function (s) { var t = MV.norm([s.t, s.a, s.al, s.g].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); }).map(track); };
   MV.musicaView = function () {
-    var list = raw(), al = albums(list), cur = sel.album && al.filter(function (x) { return x.name === sel.album; })[0];
+    var full = raw();
+    // Filtros: género, artista y álbum; y el orden
+    var list = MV.flt ? MV.flt.apply('mus', full, [
+      { key: 'gen', label: 'Género', of: function (x) { return x.g; } },
+      { key: 'art', label: 'Artista', of: function (x) { return String(x.a || '').split(/\s*(?:,|&| feat\.? | ft\.? | x )\s*/i); } },
+      { key: 'alb', label: 'Álbum', of: function (x) { return x.al; } }
+    ], [['rec', 'Recientes', function (a, b) { return (b.at || 0) - (a.at || 0); }], ['az', 'Canción A–Z', function (a, b) { return String(a.t).localeCompare(String(b.t), 'es'); }], ['art', 'Artista A–Z', function (a, b) { return String(a.a || 'zz').localeCompare(String(b.a || 'zz'), 'es'); }]]) : full;
+    var al = albums(list), cur = sel.album && albums(full).filter(function (x) { return x.name === sel.album; })[0], fbar = MV.flt ? MV.flt.bar('mus') : '';
     var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn ghost f sm" data-act="muFixCovers">Completar carátulas</button><button class="btn ghost f sm" data-act="muTidy">Separar playlists y quitar repetidas</button><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
     if (!list.length) return adm + '<div class="empty glass"><h2>Música de MiVibra</h2><p class="muted">' + (isAdmin() ? 'Publica tus canciones desde una carpeta de Google Drive, MEGA, MediaFire o Dropbox: todos tus usuarios las escuchan aquí.' : 'Pronto habrá música aquí.') + '</p></div>';
     if (cur) {
@@ -106,9 +113,9 @@
     var kl = list.filter(isKept);
     var fl = favs().map(songBy).filter(Boolean);
     if (sel.album === '\u266B') {
-      var all = list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      var all = (MV.flt && (MV.load('flt', {}).mus || {})._sort) ? list : list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
       return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muAllPlay">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio</button></div>' +
-        '<h2>Todas las canciones · ' + all.length + '</h2><p class="muted">Arma tus propias listas con ⋯ › Añadir a una lista.</p><div class="tracks">' + all.slice(0, ALLN).map(function (s2) {
+        fbar + '<h2>Todas las canciones · ' + all.length + '</h2><p class="muted">Arma tus propias listas con ⋯ › Añadir a una lista.</p><div class="tracks">' + all.slice(0, ALLN).map(function (s2) {
           return '<div class="mu-row"><button class="track f" data-act="muAllPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>' + (isFav(s2) ? '♥ ' : '') + (isKept(s2) ? '⬇ ' : '') + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
         }).join('') + '</div>' + (all.length > ALLN ? '<button class="btn ghost more f" data-act="muAllMore">Ver más</button>' : '');
     }
@@ -124,7 +131,7 @@
           return '<div class="mu-row"><button class="track f" data-act="muKeptPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>⬇ ' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
         }).join('') + '</div>' : '<p class="muted">Aún no has descargado canciones. Abre una canción con ⋯ › Descargar, o un álbum › Descargar álbum.</p>');
     }
-    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u266B">🎵 Todas las canciones (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2665">♥ Favoritas (' + fl.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' +
+    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u266B">🎵 Todas las canciones (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2665">♥ Favoritas (' + fl.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' + fbar + (MV.flt && MV.flt.active('mus') ? '<p class="muted" style="margin:-6px 0 12px">' + list.length + (list.length === 1 ? ' canción' : ' canciones') + ' · ' + al.length + (al.length === 1 ? ' álbum' : ' álbumes') + '</p>' : '') +
       '<div class="mu-grid">' + al.map(function (x) {
         return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + ' · ' + x.songs.length + '</small></button>';
       }).join('') + '</div>';

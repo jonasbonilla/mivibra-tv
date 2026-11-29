@@ -313,7 +313,7 @@
   function romDirForm() {
     MV.modal('<h2>Carpeta de ROMs</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Drive, MEGA, MediaFire) o de un ítem o colección de Internet Archive (archive.org/details/…). MiVibra trae todas las ROMs de adentro (también las comprimidas en .zip, .7z o .rar y las de las subcarpetas) y busca sola la carátula y la información de cada juego.</p>' +
       '<h4 style="margin:10px 0 6px">Consola</h4><div class="chips" style="flex-wrap:wrap;overflow:visible">' + sysList().map(function (x) { return '<button class="chip f' + (RD.sys === x.id ? ' on' : '') + '" data-act="tdRdSys" data-arg="' + x.id + '">' + x.name + '</button>'; }).join('') + '</div>' +
-      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="tdrd-url" placeholder="https://drive.google.com/drive/folders/…">' +
+      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="tdrd-url" placeholder="Drive, MEGA, MediaFire o archive.org/details/…">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="tdrd-cred" placeholder="Ej: Homebrew con permiso del autor">' +
       '<p id="tdrd-msg" class="muted" style="min-height:22px;margin:12px 0 0"></p>' +
       '<div class="btns"><button class="btn f" data-act="tdRdGo" id="tdrd-go">Buscar juegos y publicar</button><button class="btn ghost f" data-act="tdRdBg" id="tdrd-bg" hidden>Seguir en segundo plano</button><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');

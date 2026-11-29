@@ -132,7 +132,7 @@
   // ---------- Publicar una carpeta entera (Google Drive, MEGA, MediaFire o Internet Archive): cada libro con su información buscada sola ----------
   function folderForm() {
     MV.modal('<h2>Publicar una carpeta</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Drive, MEGA, MediaFire) o de un ítem o colección de Internet Archive (archive.org/details/…). MiVibra trae todos los libros de adentro (también de las subcarpetas) y busca solo la portada, el autor y la sinopsis de cada uno.</p>' +
-      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="lbfd-url" placeholder="https://drive.google.com/drive/folders/…">' +
+      '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Enlace de la carpeta</label><input class="in f" id="lbfd-url" placeholder="Drive, MEGA, MediaFire o archive.org/details/…">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Categoría (opcional: si la dejas vacía se usa el nombre de cada subcarpeta)</label><input class="in f" id="lbfd-cat" placeholder="Ej: Clásicos de dominio público">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="lbfd-cred" value="Dominio público">' +
       '<div class="chips" style="margin-top:10px">' + Object.keys(KIND).map(function (k) { return '<button class="chip f' + (k === 'libro' ? ' on' : '') + '" data-act="lbFdKind" data-arg="' + k + '">' + KIND[k] + '</button>'; }).join('') + '</div>' +

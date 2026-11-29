@@ -146,7 +146,12 @@
       if (f === 'rom' && MV.ACT.scanRoms) setTimeout(function () { MV.ACT.scanRoms(); }, 300);
       MV.toast(f === 'apk' ? 'Sigue los pasos del instalador de Android para ' + g.nombre : 'Listo: ' + g.nombre + ' ya está en MiVibra Movimiento' + (f === 'rom' ? ' y en tus juegos de consolas' : ''), 4500);
       paint(g); refresh();
-    }).catch(function (e) { delete busy[g.id]; paint(g); MV.toast('No se pudo descargar ' + g.nombre + ': ' + ((e && e.message) || 'revisa tu conexión'), 6000); });
+    }).catch(function (e) {
+      delete busy[g.id]; paint(g);
+      var ex = extOfGame(g), rs = g.formato === 'web' ? romSystemsFor(ex) : [];
+      if (rs.length) return MV.toast(g.nombre + ' es una ROM (.' + ex + ') pero se publicó como Juego web' + (isAdmin() ? ': edítalo y elige formato ROM y la consola (' + rs.map(function (x) { return x.name; }).slice(0, 4).join(', ') + ').' : '. Avísale al administrador.'), 8000);
+      MV.toast('No se pudo descargar ' + g.nombre + ': ' + ((e && e.message) || 'revisa tu conexión'), 6000);
+    });
   }
   function playExt(g) {
     var i = ST.inst[g.id] || {};
@@ -241,6 +246,9 @@
     ['version', 'Versión', '1.0'], ['tamanoMb', 'Tamaño en MB (opcional)', ''], ['novedades', 'Novedades de esta versión', ''], ['creditos', 'Créditos y licencia', 'Autor y licencia del juego']];
   var ROM_SKIP = ['video', 'fotos', 'corto', 'descripcion', 'categoria', 'jugadores', 'tamanoMb', 'novedades', 'creditos'];
   function sysList() { return ((window.MVD && MVD.SYSTEMS) || []).filter(function (x) { return x.thumbs && !x.port; }); }
+  /** Extensión del archivo del juego (del nombre o del enlace) y las consolas que la usan */
+  function extOfGame(g) { var n = (g.archivo || decodeURIComponent(String(g.url || '').split(/[?#]/)[0].split('/').pop() || '')).toLowerCase(), m = /\.([a-z0-9]{2,4})$/.exec(n); return m ? m[1] : ''; }
+  function romSystemsFor(ext) { return ext && ['zip', '7z', 'rar', 'html', 'htm', 'apk', 'exe'].indexOf(ext) < 0 ? sysList().filter(function (x) { return (x.exts || []).indexOf(ext) >= 0; }) : []; }
   function sysOf(id) { return sysList().filter(function (x) { return x.id === id; })[0]; }
   function boxart(x, n) { return 'https://thumbnails.libretro.com/' + encodeURIComponent(x.thumbs) + '/' + 'Named_Boxarts/' + encodeURIComponent(n.replace(/[&*\/:`<>?\\|"]/g, '_')) + '.png'; }
   /** Carátula, fotos y ficha (Wikipedia/Wikidata) de una ROM, como en Juegos. */
@@ -293,6 +301,16 @@
     if (!g.nombre || !/^https?:\/\//.test(g.url || '')) return MV.toast('Escribe el nombre y un enlace que empiece por https://', 4000);
     if ((g.formato === 'rom' || g.formato === 'pc') && !/\.[a-z0-9]{2,4}$/i.test(g.archivo || '')) {
       var tail = decodeURIComponent((g.url.split('?')[0].split('/').pop()) || ''); if (/\.[a-z0-9]{2,4}$/i.test(tail)) g.archivo = tail; else return MV.toast('Escribe el nombre del archivo con su extensión (ej: Juego.sfc)', 4500);
+    }
+    // Un archivo de consola (.chd, .iso, .sfc…) publicado como juego web o de PC: se pasa a ROM y se elige la consola
+    if (g.formato !== 'rom' && g.formato !== 'apk') {
+      var ex = extOfGame(g), rs = romSystemsFor(ex);
+      if (rs.length) {
+        F.formato = 'rom'; if (!F.archivo) F.archivo = decodeURIComponent(String(g.url).split(/[?#]/)[0].split('/').pop() || '');
+        if (rs.length === 1) F.sistema = rs[0].id;
+        MV.closeModal(true); form();
+        return MV.toast('Ese archivo es una ROM (.' + ex + '): lo cambié a formato ROM. ' + (rs.length === 1 ? 'Consola: ' + rs[0].name + '. Toca Publicar.' : 'Elige la consola (' + rs.map(function (x) { return x.name; }).slice(0, 5).join(', ') + ') y toca Publicar.'), 8000);
+      }
     }
     var slug = String(g.nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 30);
     var out = { id: g.id || ('u-' + slug + '-' + Date.now().toString(36)), formato: g.formato, nombre: g.nombre, url: g.url,

@@ -134,7 +134,15 @@ class GameActivity : ComponentActivity() {
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = showMenu()
+            override fun handleOnBackPressed() {
+                // En el celular, Atrás (gesto) cierra lo que esté abierto en vez de abrir el menú
+                when {
+                    configView != null -> finishConfig()
+                    testView != null -> closeTest()
+                    pad?.editing == true -> {}
+                    else -> showMenu()
+                }
+            }
         })
         RemoteHub.setGame(this)
     }
@@ -325,6 +333,8 @@ class GameActivity : ComponentActivity() {
             setTextColor(Color.WHITE); textSize = 26f; gravity = Gravity.CENTER
             setBackgroundColor(0xE6000000.toInt())
         }
+        // Tocar la pantalla: saltar ese botón (o cerrar si no hay mando conectado)
+        configView?.setOnClickListener { if (physicalPads() == 0 && !configPhone) finishConfig() else { configStep++; showConfigStep() } }
         root.addView(configView, FrameLayout.LayoutParams(-1, -1))
         showConfigStep()
     }
@@ -332,7 +342,7 @@ class GameActivity : ComponentActivity() {
     private fun showConfigStep() {
         if (configStep >= CONFIG_STEPS.size) { finishConfig(); return }
         configView?.text = "Configurar mando  (${configStep + 1}/${CONFIG_STEPS.size})\n\nPresiona en el mando " + (if (configPhone) "(celular)" else "o en el celular") + ":\n\n${CONFIG_STEPS[configStep].first}\n\n" +
-            "Si tu mando no tiene ese botón, presiona Atrás en el control de la TV para saltarlo."
+            "Si tu mando no tiene ese botón, presiona Atrás en el control de la TV o toca la pantalla para saltarlo."
     }
 
     private fun finishConfig() {
@@ -383,13 +393,15 @@ class GameActivity : ComponentActivity() {
             setTextColor(Color.WHITE); textSize = 15f; typeface = android.graphics.Typeface.MONOSPACE
             setBackgroundColor(0xE6000000.toInt()); setPadding(40, 30, 40, 30)
         }
+        testView?.setOnClickListener { closeTest() }
         root.addView(testView, FrameLayout.LayoutParams(-1, -1))
-        testLog("Probar mando — presiona botones y mueve la cruceta y las palancas.\nPara salir presiona Atrás en el control de la TV.")
+        testLog("Probar mando — presiona botones y mueve la cruceta y las palancas.\nPara salir presiona Atrás en el control de la TV o toca la pantalla.")
     }
     private fun testLog(line: String) {
         testLines.addLast(line); while (testLines.size > 22) testLines.removeFirst()
         testView?.text = testLines.joinToString("\n")
     }
+    private fun closeTest() { (testView?.parent as? FrameLayout)?.removeView(testView); testView = null; testLines.clear(); retroView.requestFocus() }
     private fun testKey(e: KeyEvent): Boolean {
         val d = e.device
         if (e.keyCode == KeyEvent.KEYCODE_BACK && (d == null || !fromGamepad(e.source)) && e.action == KeyEvent.ACTION_UP) {
@@ -632,12 +644,35 @@ class GameActivity : ComponentActivity() {
         m.header("Pantalla y controles")
         if (frameItem != null) act("🖼  $frameItem") { chooseFrame() }
         act("📱  Celular como mando") { phoneQr() }
-        act("🎮  Configurar mando") { startConfig() }
+        if (pad != null) act("👆  Ajustar controles en pantalla") { touchSettings() }
+        act(if (pad != null) "🎮  Configurar mando físico" else "🎮  Configurar mando") {
+            if (pad != null && physicalPads() == 0) Toast.makeText(this, "Conecta un mando Bluetooth o USB para configurarlo. Para los controles en pantalla usa «Ajustar controles en pantalla».", Toast.LENGTH_LONG).show()
+            else startConfig()
+        }
         act("🕹  Probar mando") { startTest() }
         if (padItem != null) act("👆  $padItem") { val show = pad?.visibility != View.VISIBLE; padHiddenByUser = !show; setPadVisible(show) }
         m.header("Salir")
         act("⏏  Salir del juego") { saveSram(); finish() }
         m.close("Continuar").show()
+    }
+
+    /** Controles en pantalla: cruceta o palanca, tamaño, transparencia, mover y restablecer */
+    private fun touchSettings() {
+        val p = pad ?: return
+        val m = GlassMenu(this, "Controles en pantalla").onDismiss { retroView.requestFocus() }
+        m.header("Dirección")
+        m.option("✚  Cruceta (botones de dirección)", p.dpadMode) { p.setDpad(true); if (p.visibility != View.VISIBLE) setPadVisible(true) }
+        m.option("🕹  Palanca (joystick)", !p.dpadMode) { p.setDpad(false); if (p.visibility != View.VISIBLE) setPadVisible(true) }
+        val sp = getSharedPreferences("mandos", MODE_PRIVATE)
+        val sc = sp.getFloat("tp_scale", 1f); val al = sp.getFloat("tp_alpha", 1f)
+        m.header("Tamaño")
+        listOf("Pequeño" to 0.8f, "Normal" to 1f, "Grande" to 1.2f, "Muy grande" to 1.4f).forEach { (n, f) -> m.option(n, kotlin.math.abs(sc - f) < 0.01f) { p.setScale(f); touchSettings() } }
+        m.header("Transparencia")
+        listOf("Más visibles" to 1.6f, "Normal" to 1f, "Más transparentes" to 0.5f).forEach { (n, f) -> m.option(n, kotlin.math.abs(al - f) < 0.01f) { p.setAlpha(f); touchSettings() } }
+        m.header("Posición")
+        m.option("✋  Mover botones") { setPadVisible(true); p.onEditDone = { Toast.makeText(this, "Posición guardada", Toast.LENGTH_SHORT).show() }; p.startEdit() }
+        m.option("↺  Restablecer todo") { p.reset(); Toast.makeText(this, "Controles como al principio", Toast.LENGTH_SHORT).show() }
+        m.close("Listo").show()
     }
 
     private fun saveState() {

@@ -11,8 +11,42 @@
   function isAdmin() { return !!(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()); }
   function raw() { var c = MV.acct && MV.acct.config; if (c && c.musicaExtra) { MV.save('musicaExtra', c.musicaExtra); return c.musicaExtra; } return MV.load('musicaExtra', []) || []; }
   function extOf(s) { var m = AUDIO.exec(s.f || s.u || ''); return m ? m[1].toLowerCase() : 'mp3'; }
+  // ---------- Sin internet: canciones descargadas (guardadas en la app hasta que las quites) ----------
+  var KEPT = null;
+  function kept() {
+    if (KEPT) return KEPT; KEPT = {};
+    try { if (A && A.audioKept) JSON.parse(A.audioKept()).forEach(function (f) { KEPT[f.key] = f.path; }); } catch (e) {}
+    return KEPT;
+  }
+  function keyOf(s) { return String(s.id || '').replace(/[^\w-]/g, '_').slice(0, 80); }
+  function isKept(s) { return !!kept()[keyOf(s)]; }
+  var DL = {};   // descargando ahora: id → %
+  function keep(s, quiet) {
+    if (!(A && A.audioKeep)) { MV.toast('Las descargas funcionan en la app instalada'); return Promise.resolve(false); }
+    if (isKept(s)) return Promise.resolve(true);
+    if (DL[s.id] != null) return Promise.resolve(false);
+    DL[s.id] = 0; repaint();
+    var u = s.u || '', d = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(u);
+    var real = /mediafire\.com\//i.test(u) && MV.bookSrc ? MV.bookSrc({ url: u }) : Promise.resolve(d ? 'https://drive.usercontent.google.com/download?id=' + d[1] + '&export=download&confirm=t' : /dropbox\.com\//.test(u) ? u.replace(/[?&]dl=0/, '') + (u.indexOf('?') < 0 ? '?' : '&') + 'raw=1' : u);
+    return real.then(function (url) {
+      return MV.call('audioKeep', [keyOf(s), url, extOf(s)], function (p) { if (p >= 0) { DL[s.id] = p; var e = document.getElementById('mudl-' + keyOf(s)); if (e) e.textContent = p + '%'; } });
+    }).then(function (path) {
+      kept()[keyOf(s)] = path; delete DL[s.id]; saveLyrics(s); repaint();
+      if (!quiet) MV.toast('Descargada: ' + s.t + ' · la puedes escuchar sin internet', 3500);
+      return true;
+    }).catch(function (e) { delete DL[s.id]; repaint(); if (!quiet) MV.toast('No se pudo descargar ' + s.t + ': ' + ((e && e.message) || ''), 5000); return false; });
+  }
+  function forget(s) { try { if (A && A.audioForget) A.audioForget(keyOf(s)); } catch (e) {} delete kept()[keyOf(s)]; repaint(); }
+  // La letra se guarda junto con la canción, para verla sin internet
+  function saveLyrics(s) {
+    if (!MV.lyricsPrefetch) return;
+    MV.lyricsPrefetch({ title: s.t, artist: s.a || '' });
+  }
+  function repaint() { if (MV.viewName && MV.viewName() === 'music' && !MV.modalOpen()) MV.rerender(); }
+
   /** Dirección que el reproductor puede abrir */
   function srcOf(s) {
+    var kp = kept()[keyOf(s)]; if (kp && MV.mediaUrl) return Promise.resolve(MV.mediaUrl(kp, extOf(s)));
     var u = s.u || '';
     var d = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(u) || /drive\.usercontent\.google\.com\/[^?]*\?(?:[^#]*&)?id=([\w-]{10,})/.exec(u);
     if (d) return Promise.resolve('https://drive.usercontent.google.com/download?id=' + d[1] + '&export=download&confirm=t');
@@ -25,7 +59,14 @@
     }
     return Promise.resolve(u);
   }
-  function track(s) { return { kind: 'music', title: s.t, sub: [s.a, s.al].filter(Boolean).join(' · '), art: s.c || '', url: s.u, src: function () { return srcOf(s); }, mv: s.id }; }
+  function track(s) { return { kind: 'music', title: s.t, artist: s.a || '', sub: [s.a, s.al].filter(Boolean).join(' · '), art: s.c || '', url: s.u, src: function () { return srcOf(s); }, mv: s.id }; }
+  /** Canciones de MiVibra en tus listas o en la cola: se abren con su enlace real (o la descargada, sin internet) */
+  MV.trackSrc = function (t) {
+    if (!t || t.kind !== 'music' || !t.url) return null;
+    var s = raw().filter(function (x) { return x.u === t.url || (t.mv && x.id === t.mv); })[0];
+    return s ? function () { return srcOf(s); } : null;
+  };
+  function songBy(id) { return raw().filter(function (x) { return x.id === id; })[0]; }
   function albums(list) {
     var by = {}; list.forEach(function (s) { var k = s.al || 'Sencillos'; (by[k] = by[k] || []).push(s); });
     return Object.keys(by).sort(function (a, b) { return (by[b][0].at || 0) - (by[a][0].at || 0); }).map(function (k) { return { name: k, songs: by[k], art: (by[k].filter(function (s) { return s.c; })[0] || {}).c || '', artist: by[k][0].a || '' }; });
@@ -38,15 +79,26 @@
     var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
     if (!list.length) return adm + '<div class="empty glass"><h2>Música de MiVibra</h2><p class="muted">' + (isAdmin() ? 'Publica tus canciones desde una carpeta de Google Drive, MEGA, MediaFire o Dropbox: todos tus usuarios las escuchan aquí.' : 'Pronto habrá música aquí.') + '</p></div>';
     if (cur) {
-      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muPlayAll" data-arg="' + esc(cur.name) + '">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="' + esc(cur.name) + '">Aleatorio</button></div>' +
+      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muPlayAll" data-arg="' + esc(cur.name) + '">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="' + esc(cur.name) + '">Aleatorio</button>' +
+        '<button class="btn ghost sm f" data-act="muAlbQ" data-arg="' + esc(cur.name) + '">Añadir a la cola</button><button class="btn ghost sm f" data-act="muAlbPl" data-arg="' + esc(cur.name) + '">Guardar como lista</button>' +
+        (cur.songs.every(isKept) ? '<button class="btn ghost sm f" data-act="muAlbDl" data-arg="' + esc(cur.name) + '">⬇ Descargado · quitar</button>' : '<button class="btn ghost sm f" data-act="muAlbDl" data-arg="' + esc(cur.name) + '">⬇ Descargar álbum</button>') + '</div>' +
         '<div class="mu-head">' + (cur.art ? '<img src="' + esc(cur.art) + '" alt="" onerror="this.remove()">' : '') + '<div><h2>' + esc(cur.name) + '</h2><p class="muted">' + esc(cur.artist) + ' · ' + cur.songs.length + (cur.songs.length === 1 ? ' canción' : ' canciones') + '</p></div></div>' +
         '<div class="tracks">' + cur.songs.map(function (s, i) {
           var on = MV.audio && MV.audio.current() && MV.audio.current().url === s.u;
-          return '<div class="mu-row"><button class="track f' + (on ? ' on' : '') + '" data-act="muPlay" data-arg="' + esc(cur.name) + '|' + i + '"><div class="art" style="--h:' + MV.hue(s.t) + '">' + (s.c ? '<img loading="lazy" src="' + esc(s.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s.t) + '</b><span>' + esc(s.a || '') + '</span></div></button>' +
+          return '<div class="mu-row"><button class="track f' + (on ? ' on' : '') + '" data-act="muPlay" data-arg="' + esc(cur.name) + '|' + i + '"><div class="art" style="--h:' + MV.hue(s.t) + '">' + (s.c ? '<img loading="lazy" src="' + esc(s.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s.t) + '</b><span>' + (isKept(s) ? '⬇ ' : '') + esc(s.a || '') + '</span></div></button>' +
+            (DL[s.id] != null ? '<span class="mu-dl" id="mudl-' + keyOf(s) + '">' + DL[s.id] + '%</span>' : '') +
+            '<button class="mu-more f" data-act="muMore" data-arg="' + esc(s.id) + '" aria-label="Más opciones de ' + esc(s.t) + '">⋯</button>' +
             (isAdmin() ? '<button class="td-del f" data-act="muDel" data-arg="' + esc(s.id) + '" aria-label="Quitar canción">✕</button>' : '') + '</div>';
         }).join('') + '</div>';
     }
-    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button></div>' +
+    var kl = list.filter(isKept);
+    if (sel.album === '\u2B07') {
+      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button>' + (kl.length ? '<button class="btn sm f" data-act="muKeptPlay">Escuchar todo</button>' : '') + '</div>' +
+        '<h2>Descargadas · ' + kl.length + '</h2><p class="muted">Se escuchan sin internet.</p>' + (kl.length ? '<div class="tracks">' + kl.map(function (s2) {
+          return '<div class="mu-row"><button class="track f" data-act="muKeptPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>⬇ ' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
+        }).join('') + '</div>' : '<p class="muted">Aún no has descargado canciones. Abre una canción con ⋯ › Descargar, o un álbum › Descargar álbum.</p>');
+    }
+    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' +
       '<div class="mu-grid">' + al.map(function (x) {
         return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + ' · ' + x.songs.length + '</small></button>';
       }).join('') + '</div>';
@@ -128,6 +180,38 @@
   }
   Object.assign(MV.ACT, {
     muAlbum: function (n) { sel.album = n || ''; MV.rerender(); },
+    muMore: function (id) {
+      var s2 = songBy(id); if (!s2) return; var k = isKept(s2);
+      MV.modal('<h2>' + esc(s2.t) + '</h2><p class="muted" style="margin-top:-4px">' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</p>' +
+        [['muNow', '▶  Reproducir ahora'], ['muNext', '⤵  Reproducir a continuación'], ['muQ', '＋  Añadir a la cola'], ['muPl', '☰  Añadir a una lista'], ['muLyr', '♪  Ver la letra'],
+          k ? ['muForget', '🗑  Quitar la descarga'] : ['muKeep', '⬇  Descargar (escuchar sin internet)']].map(function (o) { return '<button class="line f" data-act="' + o[0] + '" data-arg="' + esc(id) + '" style="width:100%"><div class="t"><b>' + o[1] + '</b></div></button>'; }).join('') +
+        '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
+    },
+    muNow: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.shuffle(false); MV.audio.play([track(s2)], 0); } },
+    muNext: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.enqueue(track(s2), true); MV.toast('Sonará a continuación', 2500); } },
+    muQ: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.enqueue(track(s2), false); MV.toast('Agregada a la cola', 2500); } },
+    muPl: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2 && MV.plAddDialog) MV.plAddDialog({ kind: 'music', title: s2.t, sub: [s2.a, s2.al].filter(Boolean).join(' · '), art: s2.c || '', url: s2.u, mv: s2.id }); },
+    muLyr: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) MV.lyricsOpen({ kind: 'music', title: s2.t, artist: s2.a || '', url: s2.u }); },
+    muKeep: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) keep(s2); },
+    muForget: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { forget(s2); MV.toast('Descarga quitada', 2500); } },
+    muKeptPlay: function (id) { var l = raw().filter(isKept), i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
+    muAlbQ: function (n) { var al = albums(raw()).filter(function (x) { return x.name === n; })[0]; if (!al) return; al.songs.forEach(function (x) { MV.audio.enqueue(track(x), false); }); MV.toast(al.songs.length + ' canciones agregadas a la cola', 3000); },
+    muAlbPl: function (n) {
+      var al = albums(raw()).filter(function (x) { return x.name === n; })[0]; if (!al) return;
+      var ls = MV.load('playlists', []) || [];
+      ls.unshift({ id: 'pl' + Date.now().toString(36), name: al.name, items: al.songs.map(function (x) { return { kind: 'music', title: x.t, sub: [x.a, x.al].filter(Boolean).join(' · '), art: x.c || '', url: x.u, mv: x.id }; }) });
+      MV.save('playlists', ls); if (MV.plReload) MV.plReload(); MV.toast('Lista «' + al.name + '» creada · está en Música › Mis listas', 4000);
+    },
+    muAlbDl: function (n) {
+      var al = albums(raw()).filter(function (x) { return x.name === n; })[0]; if (!al) return;
+      if (al.songs.every(isKept)) { MV.confirm('¿Quitar las descargas de ' + al.name + '?', 'Liberas espacio; las sigues escuchando con internet.', 'Quitar').then(function (ok) { if (ok) al.songs.forEach(forget); }); return; }
+      var todo = al.songs.filter(function (x) { return !isKept(x); }), i = 0, ok = 0, task = MV.bg ? MV.bg.start('Descargando ' + al.name) : null;
+      (function next() {
+        var x = todo[i++]; if (!x) { if (task) task.done(ok + ' de ' + todo.length + ' canciones descargadas de ' + al.name); return; }
+        if (task) task.set(i + ' de ' + todo.length + ' · ' + x.t);
+        keep(x, true).then(function (r) { if (r) ok++; next(); });
+      })();
+    },
     muPlay: function (a) { var p = String(a).split('|'), al = albums(raw()).filter(function (x) { return x.name === p[0]; })[0]; if (!al) return; MV.audio.shuffle(false); MV.audio.play(al.songs.map(track), +p[1]); setTimeout(MV.rerender, 50); },
     muPlayAll: function (n) { var al = albums(raw()).filter(function (x) { return x.name === n; })[0]; if (!al) return; MV.audio.shuffle(false); MV.audio.play(al.songs.map(track), 0); setTimeout(MV.rerender, 50); },
     muShuffle: function (n) { var l = n ? (albums(raw()).filter(function (x) { return x.name === n; })[0] || { songs: [] }).songs : raw(); if (!l.length) return; MV.audio.shuffle(true); MV.audio.play(l.map(track), Math.floor(Math.random() * l.length)); setTimeout(MV.rerender, 50); },
@@ -153,7 +237,7 @@
   });
   if (MV.on) MV.on('acct', function () { if (MV.viewName && MV.viewName() === 'music' && !MV.modalOpen()) MV.rerender(); });
   var css = document.createElement('style');
-  css.textContent = '.mu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mu-card{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}' +
+  css.textContent = '.mu-row{position:relative;display:flex;align-items:center;gap:6px}.mu-row .track{flex:1;min-width:0}.mu-more{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--text);font-size:18px;flex:none}.mu-more:focus{outline:3px solid var(--accent)}.mu-dl{font:700 12px var(--ui);opacity:.8;min-width:40px;text-align:right}' + '.mu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mu-card{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}' +
     '.mu-cov{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,hsl(var(--h),55%,45%),hsl(var(--h),55%,25%));border:1px solid var(--line)}.mu-cov img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}.mu-cov i{font-style:normal;font-size:48px;opacity:.7}' +
     '.mu-card b{font-size:15px;line-height:1.2}.mu-card small{font-size:12px;opacity:.75}.mu-card:focus .mu-cov{outline:3px solid var(--accent);outline-offset:2px}' +
     '.mu-head{display:flex;gap:16px;align-items:center;margin:0 0 14px}.mu-head img{width:120px;height:120px;border-radius:14px;object-fit:cover}.mu-head h2{margin:0}' +

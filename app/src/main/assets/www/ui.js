@@ -5103,6 +5103,8 @@
       useEl(eqOn() && !cur._noEq && ensureEq() ? eqEl : plain);
       if (el === eqEl && ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
       // Canciones de la nube (Drive, MediaFire, MEGA…): primero se averigua la dirección que se puede reproducir
+      // Canciones de MiVibra guardadas en tus listas: se abren con su enlace real o la descargada
+      if (!cur.src && !cur._src && MV.trackSrc) { var rs = MV.trackSrc(cur); if (rs) cur.src = rs; }
       if (cur.src && !cur._src) { var me = cur; setStatus('Preparando…'); me.src().then(function (u) { me._src = u; if (queue[idx] === me) start(); }, function (e) { if (queue[idx] === me) { setStatus((e && e.message) || 'No se pudo abrir la canción'); draw(); } }); return; }
       el.src = cur._src || cur.url;
       var p = el.play(); if (p && p.catch) p.catch(function () {});
@@ -5146,6 +5148,8 @@
     return {
       status: '',
       play: function (list, i) { queue = list; played = {}; idx = i || 0; start(); },
+      /** Añadir a la cola: a continuación (next) o al final; si no suena nada, empieza a sonar */
+      enqueue: function (t, next) { if (!cur || !queue.length) { queue = [t]; played = {}; idx = 0; start(); return; } if (next) queue.splice(idx + 1, 0, t); else queue.push(t); draw(); },
       toggle: function () { if (!cur) return; if (el.paused) { if (el === eqEl && ctx && ctx.state === 'suspended') ctx.resume().catch(function () {}); el.play(); } else el.pause(); draw(); },
       next: function () { var n = nextIdx(); if (n >= 0) { idx = n; start(); } },
       prev: function () { if (el.currentTime > 5) el.currentTime = 0; else if (idx > 0) { idx--; start(); } },
@@ -6358,6 +6362,7 @@
   var PLS = null;
   function plLists() { if (!PLS) PLS = MV.load('playlists', []) || []; return PLS; }
   function plSave() { MV.save('playlists', plLists()); }
+  MV.plReload = function () { PLS = null; };
   function plCur() { return plLists().filter(function (x) { return x.id === MUSIC.pl; })[0] || null; }
   /** Reproduce una lista: las de YouTube con el reproductor de YouTube y el resto (Mi música, Música libre) con el de audio. */
   function plStart(items, i, shuf) {
@@ -6408,11 +6413,24 @@
     return { title: cleanSong(title), artist: cleanSong(artist), src: c.src || (c.kind ? 'au' : 'yt') };
   }
   var LYR_T = null;
+  // Letras: se guardan las que ya viste o descargaste, para verlas sin internet
+  function lyrKey(s) { return MV.norm((s.artist || '') + '|' + s.title); }
+  function lyrFetch(s) {
+    var C = MV.load('lyrCache', {}) || {}, k = lyrKey(s);
+    if (C[k]) return Promise.resolve([C[k]]);
+    var q = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(s.title) + (s.artist ? '&artist_name=' + encodeURIComponent(s.artist) : '');
+    return MV.getJSON(q).then(function (r) { return (r && r.length) ? r : MV.getJSON('https://lrclib.net/api/search?q=' + encodeURIComponent((s.artist + ' ' + s.title).trim())); }).then(function (r) {
+      r = (r || []).filter(function (x) { return !x.instrumental; });
+      var best = r.filter(function (x) { return x.syncedLyrics; })[0] || r.filter(function (x) { return x.plainLyrics; })[0];
+      if (best) { var C2 = MV.load('lyrCache', {}) || {}, ks = Object.keys(C2); if (ks.length > 400) delete C2[ks[0]]; C2[k] = { syncedLyrics: best.syncedLyrics || '', plainLyrics: best.plainLyrics || '' }; MV.save('lyrCache', C2); }
+      return best ? [best] : [];
+    });
+  }
+  MV.lyricsPrefetch = function (t) { var s = songInfo(Object.assign({ kind: 'music' }, t)); if (s && s.title) lyrFetch(s).catch(function () {}); };
   MV.lyricsOpen = function (i) {
     var s = songInfo(i); if (!s || !s.title) { MV.toast('No hay una canción sonando'); return; }
     MV.modal('<h2>' + esc(s.title) + '</h2><p class="muted" style="margin-top:-4px">' + esc(s.artist || '') + '</p><div class="lyr" id="lyr"><div class="spinner"></div></div><div class="btns"><button class="btn ghost f" data-act="closeModal" data-autofocus>Cerrar</button></div>', { onClose: function () { clearInterval(LYR_T); } });
-    var q = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(s.title) + (s.artist ? '&artist_name=' + encodeURIComponent(s.artist) : '');
-    MV.getJSON(q).then(function (r) { return (r && r.length) ? r : MV.getJSON('https://lrclib.net/api/search?q=' + encodeURIComponent((s.artist + ' ' + s.title).trim())); }).then(function (r) {
+    lyrFetch(s).then(function (r) {
       var box = document.getElementById('lyr'); if (!box) return;
       r = (r || []).filter(function (x) { return !x.instrumental; });
       var best = r.filter(function (x) { return x.syncedLyrics; })[0] || r.filter(function (x) { return x.plainLyrics; })[0];

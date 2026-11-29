@@ -812,6 +812,36 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** Música de MiVibra para escuchar sin internet: queda guardada en la app (no en la caché) hasta que la borres. */
+    @JavascriptInterface
+    fun audioKeep(id: String, key: String, url: String, ext0: String) {
+        dl.execute {
+            try {
+                val ext = ext0.lowercase().takeIf { it.matches(Regex("mp3|m4a|aac|flac|ogg|opus|wav")) } ?: "mp3"
+                val dir = File(a.filesDir, "musica"); dir.mkdirs()
+                val safe = key.replace(Regex("[^\\w-]"), "_").take(80)
+                val f = File(dir, "$safe.$ext")
+                if (!f.isFile || f.length() < 1000) {
+                    val tmp = File(dir, f.name + ".part")
+                    Fetch.get(url, tmp, decompress = false) { progress(id, it) }
+                    if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
+                }
+                reply(id, true, f.absolutePath)
+            } catch (e: Exception) { reply(id, false, e.message ?: "No se pudo descargar la canción") }
+        }
+    }
+    @JavascriptInterface
+    fun audioKept(): String {
+        val arr = JSONArray()
+        File(a.filesDir, "musica").listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.forEach { arr.put(JSONObject().put("key", it.nameWithoutExtension).put("path", it.absolutePath).put("size", it.length())) }
+        return arr.toString()
+    }
+    @JavascriptInterface
+    fun audioForget(key: String): Boolean {
+        val safe = key.replace(Regex("[^\\w-]"), "_").take(80)
+        return File(a.filesDir, "musica").listFiles()?.filter { it.nameWithoutExtension == safe }?.all { it.delete() } ?: true
+    }
+
     /** Colecciones comprimidas (.zip/.rar/.7z con libros adentro): lista y saca un libro. */
     @JavascriptInterface
     fun bookPack(id: String, json: String) {

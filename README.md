@@ -10,7 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/simank19/mivibra-tv/releases/latest"><b>⬇ Android (APK)</b></a>
+  <a href="https://github.com/simank19/mivibra-tv/releases/latest"><b>📱 Celular y tablet (APK)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/simank19/mivibra-tv/releases/latest"><b>📺 Android TV (APK de TV)</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/simank19/mivibra-tv/releases/latest"><b>💻 PC Windows (.exe)</b></a>
   &nbsp;·&nbsp;
@@ -24,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/capturas/plataformas.jpg" width="880" alt="MiVibra TV en Android TV, PC, Samsung, LG, Roku y el celular como control">
+  <img src="docs/capturas/plataformas.jpg" width="880" alt="MiVibra TV en el televisor y en el celular">
 </p>
 
 ---
@@ -39,7 +41,8 @@ MiVibra TV junta en un solo lugar las listas que ya tienes (M3U, Xtream Codes, P
 
 | Pantalla | Descarga | Cómo se instala | Se actualiza sola | Qué no tiene |
 |---|---|---|---|---|
-| **Android TV, TV Box, celular y tablet** | [APK](https://github.com/simank19/mivibra-tv/releases/latest) | Abrir el APK ([ver abajo](#instalar)) | ✅ Avisa con la campana | — (es la versión completa) |
+| **Celular y tablet Android** | `MiVibraTV-N.apk` en [Releases](https://github.com/simank19/mivibra-tv/releases/latest) | Abrir el APK ([ver abajo](#instalar)) | ✅ Avisa con la campana | — (es la versión completa) |
+| **Android TV, Google TV y TV Box** | `MiVibraTV-TV-N.apk` en [Releases](https://github.com/simank19/mivibra-tv/releases/latest) | Abrir el APK ([ver abajo](#instalar)) | ✅ Avisa con la campana | — (más liviana: modo televisor siempre activo) |
 | **PC Windows 10/11** | [Instalador .exe](https://github.com/simank19/mivibra-tv/releases/latest) | Abrir el .exe ([ver abajo](#instalar)) | ✅ Sola | — |
 | **TV Samsung (Tizen)** | [MiVibraTV-Samsung.wgt](https://github.com/simank19/mivibra-tv/releases/latest/download/MiVibraTV-Samsung.wgt) | [Guía Samsung](docs/INSTALAR-SAMSUNG.md) | ✅ Al abrirla | Descargas, reproductor externo, portales MAC, PSP/Dreamcast/GameCube |
 | **TV LG (webOS)** | [MiVibraTV-LG.ipk](https://github.com/simank19/mivibra-tv/releases/latest/download/MiVibraTV-LG.ipk) | [Guía LG](docs/INSTALAR-LG.md) | ✅ Al abrirla | Igual que Samsung; el modo desarrollador de LG hay que extenderlo cada 50 horas |
@@ -47,52 +50,35 @@ MiVibra TV junta en un solo lugar las listas que ya tienes (M3U, Xtream Codes, P
 
 **Enlaces directos** (siempre bajan la versión más reciente): [APK](https://simank19.github.io/mivibra-tv/descargar/apk/) · [PC](https://simank19.github.io/mivibra-tv/descargar/pc/) · [Samsung](https://simank19.github.io/mivibra-tv/descargar/samsung/) · [LG](https://simank19.github.io/mivibra-tv/descargar/lg/) · [Roku](https://simank19.github.io/mivibra-tv/descargar/roku/)
 
+Las dos APK tienen el **mismo identificador**: cada equipo recibe la suya al actualizar (el televisor la de TV y el celular la de celular), sin desinstalar ni perder nada.
+
 En todas usas la **misma cuenta**: tus listas, perfiles, favoritos y "Continuar viendo" se sincronizan, y puedes agregar listas desde el **[panel web](https://simank19.github.io/mivibra-tv/panel/)** con el código de cada TV. El **celular sirve como control** en todas (en Samsung, LG y Roku escaneando el código QR de Ajustes).
 
 ## Cómo se ve
 
 | Televisor | |
 |---|---|
-| <img src="docs/capturas/tv-peliculas.jpg" alt="Películas con estrenos y filtros"> | <img src="docs/capturas/tv-ficha.jpg" alt="Ficha de una película"> |
-| **Películas:** estrenos primero, filtros por categoría, género y orden | **Ficha automática:** sinopsis, reparto, géneros y audio/subtítulos |
-| <img src="docs/capturas/tv-envivo.jpg" alt="Canales en vivo"> | <img src="docs/capturas/tv-buscar.jpg" alt="Buscador con teclado"> |
-| **En vivo:** secciones, países, categorías y guía | **Buscar:** teclado QWERTY para el control remoto, actores y cartelera |
-| <img src="docs/capturas/tv-perfiles.jpg" alt="Perfiles con avatares 3D"> | <img src="docs/capturas/tv-infantil.jpg" alt="Perfil infantil"> |
-| **Perfiles** con avatares 3D y PIN | **Perfil infantil** con tiempo límite y YouTube para niños |
-| <img src="docs/capturas/tv-utilidades.jpg" alt="Panel de utilidades"> | <img src="docs/capturas/tv-navegador.jpg" alt="Navegador"> |
-| **Utilidades:** YouTube, música, radio, navegador, juegos, Twitch y Kick, Mis páginas, diagnóstico, +18 y celular como control | **Navegador** con bloqueador de anuncios, cursor con el control y accesos rápidos |
-| <img src="docs/capturas/tv-ajustes-listas.jpg" alt="Ajustes de listas"> | <img src="docs/capturas/tv-ajustes-temas.jpg" alt="Ajustes de temas e intro"> |
-| **Ajustes › Listas:** activar, guía EPG, borrar, sin repetidos, solo latino y agregar desde el celular o la web | **Ajustes › Temas:** intro de bienvenida, tutorial, temas por celebración y colores |
-| <img src="docs/capturas/tv-agregar-lista.jpg" alt="Agregar tu lista"> | <img src="docs/capturas/tv-celular-mando.jpg" alt="Celular como mando"> |
-| **Agrega tu lista:** con el QR desde el celular, desde el panel web con el código de la TV o con el control | **Celular como mando:** escanea el código y úsalo como control remoto o mando de juego (jugador 1 y 2) |
-| <img src="docs/capturas/tv-inicio.jpg" alt="Inicio con canal en vivo"> | |
-| **Inicio:** canal en vivo, Continuar viendo, Deportes en vivo con marcador y el canal que lo transmite | |
-
-**Roku**
-
-| | | |
-|---|---|---|
-| <img src="docs/capturas/roku-envivo.jpg" alt="Roku: TV en vivo con guía"> | <img src="docs/capturas/roku-peliculas.jpg" alt="Roku: películas"> | <img src="docs/capturas/roku-enlaces.jpg" alt="Roku: elegir enlace de un addon"> |
-| **TV en vivo** con lo que están dando ahora y después | **Películas y series** de tus listas, addons, Plex y Jellyfin | **Addons de Stremio:** elige el enlace, latino primero |
-
-**Juegos estilo consola**
-
-| | |
-|---|---|
-| <img src="docs/capturas/tv-juegos.jpg" alt="Juegos: inicio de la consola"> | <img src="docs/capturas/tv-juegos-biblioteca.jpg" alt="Juegos: biblioteca por consola"> |
-| **Inicio:** jugados recientemente con carátula, consolas con su ícono y botones de buscar, BIOS, enviar, información, emuladores, editar y borrar | **Biblioteca:** todos tus juegos en estantes por consola |
-| <img src="docs/capturas/tv-juegos-opciones.jpg" alt="Ficha de un juego"> | <img src="docs/capturas/tv-intro-consolas.jpg" alt="Intro de bienvenida (consolas)"> |
-| **Opciones de cada juego** (dejar presionado OK o el lápiz): ficha, renombrar, carátula, emulador y sistema | **Intro de bienvenida** con las secciones de la app y las consolas |
+| <img src="docs/capturas/tv-inicio.jpg" alt="Inicio con canal en vivo"> | <img src="docs/capturas/tv-peliculas.jpg" alt="Películas con estrenos y filtros"> |
+| **Inicio:** canal en vivo, Continuar viendo, deportes y accesos | **Películas:** estrenos primero, filtros por categoría, género y orden |
+| <img src="docs/capturas/tv-ficha.jpg" alt="Ficha de una película"> | <img src="docs/capturas/tv-envivo.jpg" alt="Canales en vivo"> |
+| **Ficha:** calificación, favoritos, tráiler, audio y subtítulos | **En vivo:** secciones, categorías y guía |
+| <img src="docs/capturas/tv-musica.jpg" alt="Música de MiVibra con filtros"> | <img src="docs/capturas/tv-musica-filtro.jpg" alt="Filtro de géneros"> |
+| **Música de MiVibra:** álbumes, favoritas, descargas y filtros por género, artista y álbum | **Filtros** con cuántos hay de cada opción |
+| <img src="docs/capturas/tv-libreria.jpg" alt="Librería"> | <img src="docs/capturas/tv-tienda-consolas.jpg" alt="Tienda: carpetas por consola"> |
+| **Librería:** libros gratis con filtros por categoría, autor, tipo e idioma | **Tienda de juegos:** una carpeta con su logo para cada consola |
+| <img src="docs/capturas/tv-tienda-ps.jpg" alt="Tienda: juegos de PlayStation"> | <img src="docs/capturas/tv-online.jpg" alt="Jugar en línea dentro de cada juego"> |
+| **Cada consola** con sus juegos, buscador y filtros | **En línea dentro de cada juego:** partida rápida, invitar, código y ranking |
+| <img src="docs/capturas/tv-fuentes.jpg" alt="Más fuentes"> | <img src="docs/capturas/tv-utilidades.jpg" alt="Utilidades"> |
+| **Más fuentes:** Silo, TDT con antena, Enigma2, DLNA, carpetas de red, nube e Internet Archive | **Utilidades:** YouTube, música, radio, navegador, juegos, lectura, cursos y más |
 
 | Celular | | |
 |---|---|---|
-| <img src="docs/capturas/cel-inicio.jpg" width="260" alt="Inicio en celular"> | <img src="docs/capturas/cel-peliculas.jpg" width="260" alt="Películas en celular"> | <img src="docs/capturas/cel-ficha.jpg" width="260" alt="Ficha en celular"> |
-| <img src="docs/capturas/cel-mando.jpg" width="260" alt="Celular como mando"> | <img src="docs/capturas/cel-enviar-juegos.jpg" width="260" alt="Enviar juegos desde el celular"> | <img src="docs/capturas/cel-panel-listas.jpg" width="260" alt="Panel web para agregar listas"> |
-| **Control remoto y mando** | **Enviar juegos y BIOS** a la TV | **Panel web:** agrega tu lista con el código de la TV |
-| <img src="docs/capturas/cel-control-tv.jpg" width="260" alt="Control para Samsung, LG y Roku"> | | |
-| **Control para Samsung y LG** por internet, con envío de juegos directo por Wi-Fi | | |
+| <img src="docs/capturas/cel-inicio.jpg" width="260" alt="Inicio en celular"> | <img src="docs/capturas/cel-musica.jpg" width="260" alt="Música en celular"> | <img src="docs/capturas/cel-musica-menu.jpg" width="260" alt="Menú de una canción"> |
+| **Inicio** | **Música de MiVibra** | **Cada canción:** favoritas, cola, listas, letra y descargar |
+| <img src="docs/capturas/cel-libreria.jpg" width="260" alt="Librería en celular"> | <img src="docs/capturas/cel-tienda.jpg" width="260" alt="Tienda en celular"> | <img src="docs/capturas/cel-ficha.jpg" width="260" alt="Ficha en celular"> |
+| **Librería** | **Tienda de juegos** | **Ficha** |
 
-<sub>Las carátulas y títulos de las capturas son de ejemplo: clásicos de dominio público, canales y juegos inventados.</sub>
+<sub>Las carátulas, títulos, canales, álbumes, libros y juegos de las capturas son de ejemplo, creados para mostrar la app.</sub>
 
 ## Tu lista, tu TV
 
@@ -146,7 +132,32 @@ Cada usuario monta **su propia lista** y, si tiene un servicio con MiVibra, la s
 - **Tutorial guiado** de una sola vez por sección, con las novedades marcadas.
 - Actualizaciones automáticas con una **campana** en la barra de arriba.
 
+### Tiendas de MiVibra (lo que publicas desde tu celular le llega a todos)
+- **Tienda de juegos**, **Librería** y **Música de MiVibra**, guardadas en la nube y sin límite de cantidad.
+- **Publicar carpetas enteras** de Google Drive, MEGA, MediaFire, Dropbox o **Internet Archive** (ítems, carpetas, colecciones y el contenido de un .zip). Varios enlaces a la vez, uno por línea.
+- Todo corre **en segundo plano** con botón **Pausar / Seguir**, sigue aunque salgas de la app y **retoma solo** después de actualizar, sin repetir lo ya publicado.
+- **Carátulas e información reales** automáticas (juegos, libros y música) y botones para completar las que falten.
+- **Carpetas por consola** con su logo; la consola de cada ROM se **detecta sola** (por carpeta, colección o extensión).
+- **Buscadores y filtros** en cada tienda: categoría, autor, tipo, idioma, género, artista, álbum, año, jugadores y orden.
+
+### Música de MiVibra
+- Canciones sueltas con su **álbum real** (las playlists se separan) y **sin repetidas**.
+- **Favoritas**, **añadir a la cola** o reproducir a continuación, **tus propias listas**, **letras** y **descargas para escuchar sin internet** (también álbumes completos).
+- **Mis servidores:** Navidrome/Subsonic, Audiobookshelf, carpetas de red y DLNA.
+
+### Más fuentes (Ajustes › Listas › Agregar › Más fuentes)
+- **Silo**, **HDHomeRun** y **Tvheadend** (TDT con antena), **receptores Enigma2**, **DLNA/UPnP**, **carpetas de red SMB/NAS**, **FTP** y **WebDAV** (Nextcloud, ownCloud, Synology).
+- **Carpetas de video en la nube** (Drive, Dropbox, MediaFire y MEGA), **Internet Archive** (cine de dominio público) y **listas públicas** por país, idioma o categoría.
+- **Calibre, Komga y Kavita** para libros, cómics y manga.
+- **Addon principal (★):** el que más usas se busca primero y sus enlaces salen arriba.
+
+### Rendimiento
+- **App de celular y app de TV** por separado; la de TV siempre en modo liviano.
+- **Carátulas guardadas en el equipo** y reducidas al tamaño de pantalla: aparecen al instante y gastan menos memoria (Android, LG y Samsung).
+- Lo que ya cargó una lista queda guardado aunque se corte; el reproductor tiene tope de memoria y, si la app se cierra, avisa por qué.
+
 ### Juegos estilo consola
+- **MiVibra Movimiento:** juegos con tu cuerpo (cámara) y **en línea dentro de cada juego**: partida rápida, invitar a un amigo, unirte con código y ranking.
 - **Pantalla tipo consola**: jugados recientemente, tus **consolas con su ícono** y una **biblioteca por estantes**.
 - NES, SNES, Game Boy/Color/Advance, N64, Nintendo DS, PlayStation, **PSP**, Dreamcast y GameCube (con RetroArch), Sega Genesis, Master System, Game Gear, Atari, PC Engine, Neo Geo Pocket, WonderSwan, **Neo Geo** (romsets y `.neo`) y arcade; ports como Doom, Quake, Wolfenstein 3D y Cave Story.
 - ROMs desde la memoria, **cualquier USB o carpeta** (explorador propio) o **enviadas desde el celular** por Wi-Fi. Abre **zip, 7z y rar**, incluso rar en partes y archivos dentro de otros.

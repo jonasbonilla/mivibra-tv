@@ -167,11 +167,23 @@
       });
       // Primero todos los catálogos normales (Netflix, Apple TV+, populares…) y después los que se piden por género
       cats = cats.concat(byGenre).slice(0, LIM.cats);
-      var out = [], seen = {}, perCat = [], failedCats = [];
+      var out = [], seen = {}, perCat = [], failedCats = [], PGK = [];
+      Object.defineProperty(list, '_pgKeys', { value: PGK, writable: true, configurable: true, enumerable: false });
       // De a 6 catálogos a la vez (con muchos a la vez algunos servidores cortan)
       var queue = cats.map(function (c, i) { return Object.assign({ _i: i }, c); }), workers = [];
       // Una página que falla se pide otra vez (los servidores gratuitos a veces cortan); si vuelve a fallar se avisa
-      function getPage(url) { return MV.getJSON(url).catch(function () { return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return MV.getJSON(url); }); }); }
+      // Cada página queda guardada apenas llega: si la lectura completa se corta (cierras o actualizas la app),
+      // al retomar se usan las páginas ya leídas y solo se piden las que faltaban (sirven 20 horas)
+      function getPage(url) {
+        var k = 'stpg:' + url; PGK.push(k);
+        return MV.idbGet(k).catch(function () { return null; }).then(function (c) {
+          if (!list._fresh && c && c.j && c.ts > Date.now() - 20 * 3600e3) return c.j;
+          return MV.getJSON(url).catch(function () { return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return MV.getJSON(url); }); }).then(function (j) {
+            if (deep && j && j.metas && j.metas.length) MV.idbSet(k, { ts: Date.now(), j: { metas: j.metas } }).catch(function () {});
+            return j;
+          });
+        });
+      }
       function runOne(c) {
         var bad = false;
         // Páginas seguidas según lo que trae cada una (Kitsu da 20 por página, Cinemeta 100); solo si el catálogo acepta "skip"

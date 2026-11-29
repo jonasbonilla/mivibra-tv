@@ -463,10 +463,15 @@
     // Las listas grandes (canales, películas, series) se piden una por una y se reintentan: antes, si en el TV fallaba
     // la de películas o series (muy pesadas), la lista quedaba solo con canales y así se guardaba 12 horas
     function big(action, type) {
-      var n = 0;
-      function go() { return xtGet(list, action, '', true).then(function (j) { if (!asList(j).length && n < 1) throw new Error('vacía'); return j; }); }
+      var n = 0, sk = 'xtsec:' + list.id + ':' + action;
+      // Cada sección (canales, películas, series) queda guardada apenas llega: si la app se cierra o se actualiza
+      // a mitad de la carga, al retomar no se vuelve a descargar lo que ya estaba (sirve 6 horas)
+      function go() { return xtGet(list, action, '', true).then(function (j) { if (!asList(j).length && n < 1) throw new Error('vacía'); if (asList(j).length) MV.idbSet(sk, { ts: Date.now(), j: j }).catch(function () {}); return j; }); }
+      return MV.idbGet(sk).catch(function () { return null; }).then(function (c) {
+        if (!list._fresh && c && c.j && c.ts > Date.now() - 6 * 3600e3 && asList(c.j).length) return c.j;
+        return go().catch(again);
+      });
       function again(e) { if (++n > 2) { failed.push(type); return []; } return new Promise(function (r) { setTimeout(r, 1500 * n); }).then(go).catch(again); }
-      return go().catch(again);
     }
     var tv = MV.device && MV.device.tv;
     var cats = Promise.all([safe(xtGet(list, 'get_live_categories')), safe(xtGet(list, 'get_vod_categories')), safe(xtGet(list, 'get_series_categories'))]);
@@ -1589,6 +1594,8 @@
       // Mostrar ya lo guardado aunque tenga más de 12 horas; la lista se actualiza después en segundo plano, una por una
       if (cached && !force && stale && cached.v === 8 && cached.items && cached.items.length) { list._stale = true; return cached.items.map(retag); }
       list._stale = false;
+      // «Actualizar» a mano: se descarga todo de nuevo (no se usan las partes guardadas)
+      Object.defineProperty(list, '_fresh', { value: !!force, writable: true, configurable: true, enumerable: false });
       var job;
       if (list.type === 'xtream') job = buildFromXtream(list);
       else if (list.type === 'stalker') job = buildFromStalker(list);
@@ -1631,6 +1638,10 @@
         if (items.length) { list.hadItems = true; list.zeroLoads = 0; } else list.zeroLoads = (list.zeroLoads || 0) + 1;
         // Incompleta: se guarda como "vieja" para que se vuelva a pedir en la próxima actualización (no en 12 horas)
         MV.idbSet(ck, { ts: partial ? Date.now() - 12 * 3600e3 : Date.now(), v: 8, gv: 3, sv: ST_V, items: items, deep: deep }); listStamp(list.id);
+        // La lista ya quedó guardada completa: las partes sueltas de Xtream ya no hacen falta
+        // Igual con las páginas de un addon leído completo: la próxima actualización vuelve a pedirlas frescas
+        if (list.type === 'stremio' && deep && !partial && list._pgKeys) list._pgKeys.forEach(function (k) { MV.idbDel(k); });
+        if (list.type === 'xtream' && !partial) ['get_live_streams', 'get_vod_streams', 'get_series'].forEach(function (a) { MV.idbDel('xtsec:' + list.id + ':' + a); });
         if (list.type === 'stremio') { var dm = MV.load('listDeep', {}) || {}; dm[list.id] = deep ? 1 : 0; MV.save('listDeep', dm); }
         return items;
       }).catch(function (e) {

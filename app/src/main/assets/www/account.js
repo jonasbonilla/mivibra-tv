@@ -91,6 +91,8 @@
       for (var j = chunks.length; j < old; j++) partDoc(n + '-' + j).delete().catch(function () {});
     });
   }
+  /** La tienda ya se leyó de la nube (para retomar publicaciones sin repetir) */
+  acct.partReady = function (n) { return partState[n] === 'ok' || partState[n] === 'none'; };
   acct.partsDenied = function () { return Object.keys(partState).some(function (n) { return partState[n] === 'denied'; }); };
   acct.configSize = function () { try { var c = Object.assign({}, acct.config || {}); Object.keys(PARTS).forEach(function (f) { if (partState[PARTS[f]] === 'ok') delete c[f]; }); return JSON.stringify(c).length; } catch (e) { return 0; } };
   function sharedLists() {

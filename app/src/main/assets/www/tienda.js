@@ -14,21 +14,29 @@
     var box = null, tasks = [];
     function paint() {
       if (!box) { box = document.createElement('div'); box.id = 'bgTasks'; box.style.cssText = 'position:fixed;left:16px;bottom:96px;z-index:90;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(420px,80vw)'; document.body.appendChild(box); }
-      box.innerHTML = tasks.map(function (t) { return '<div style="padding:9px 14px;border-radius:14px;background:rgba(30,32,36,.9);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.3)"><b style="display:block">' + MV.esc(t.label) + '</b><span style="opacity:.85">' + MV.esc(t.text || 'Trabajando…') + '</span></div>'; }).join('');
+      box.innerHTML = tasks.map(function (t, i) { return '<div style="padding:9px 14px;border-radius:14px;background:rgba(30,32,36,.9);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.3);display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b style="display:block">' + MV.esc(t.label) + (t.paused ? ' · en pausa' : '') + '</b><span style="opacity:.85">' + MV.esc(t.text || 'Trabajando…') + '</span></div>' +
+        (t.canPause ? '<button class="f" data-act="bgPause" data-arg="' + i + '" style="pointer-events:auto;flex:none;border:1px solid rgba(255,255,255,.3);background:' + (t.paused ? '#3ecf8e' : 'rgba(255,255,255,.12)') + ';color:' + (t.paused ? '#06210f' : '#fff') + ';border-radius:999px;padding:7px 12px;font:700 12px Inter,system-ui,sans-serif">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button>' : '') + '</div>'; }).join('');
     }
     return {
       start: function (label) {
         var t = { label: label, text: '' }, A = window.Android, last = 0; tasks.push(t); paint();
         // Notificación del sistema: así sigue aunque salgas de la app
         if (A && A.bgStart) try { A.bgStart(/^Descargando/.test(label) ? label : 'Publicando · ' + label); } catch (e) {}
+        var waiters = [];
+        t.toggle = function () { t.paused = !t.paused; paint(); if (A && A.bgUpdate) try { A.bgUpdate(t.paused ? 'En pausa · ' + (t.text || '') : t.text || 'Siguiendo…'); } catch (e) {} if (!t.paused) { var w = waiters; waiters = []; w.forEach(function (f) { f(); }); } };
         return {
+          /** Antes de cada elemento: si está en pausa, espera a que toques «Seguir» */
+          gate: function () { t.canPause = true; if (!t.paused) return Promise.resolve(); paint(); return new Promise(function (r) { waiters.push(r); }); },
+          pause: function () { if (!t.paused) t.toggle(); },
           set: function (x) { t.text = x; paint(); var n = Date.now(); if (A && A.bgUpdate && n - last > 1000) { last = n; try { A.bgUpdate(x); } catch (e) {} } },
           done: function (x) { tasks = tasks.filter(function (y) { return y !== t; }); paint(); if (!tasks.length && A && A.bgStop) try { A.bgStop(); } catch (e) {} if (x) MV.toast(x, 5000); }
         };
       },
-      busy: function () { return tasks.length; }
+      busy: function () { return tasks.length; },
+      toggle: function (i) { var t = tasks[+i]; if (t && t.toggle) t.toggle(); }
     };
   })();
+  if (window.MV && window.MV.ACT) window.MV.ACT.bgPause = function (i) { window.MV.bg.toggle(i); };
   var MV = window.MV;
   if (!MV || !MV.VIEWS) return;
   var BASE = 'https://simank19.github.io/mivibra-tv/movimiento/';
@@ -390,16 +398,17 @@
   }
   // Publicar ROMs: uno o varios enlaces (uno por línea), sin límite de cantidad. Va guardando cada 50 juegos,
   // así lo avanzado no se pierde, y sigue en segundo plano aunque salgas de la app.
-  function romDirGo() {
+  function romDirGo(rs) {
     if (RD.busy) return;
     var task = null, msg = function (t) { var e = document.getElementById('tdrd-msg'); if (e && !RD.bg) e.textContent = t; if (task) task.set(t); }, v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
-    var urls = v('tdrd-url').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), cred = v('tdrd-cred'), x = sysOf(RD.sys);
+    if (rs) RD.sys = rs.sys || 'auto';
+    var urls = rs ? rs.urls.slice() : v('tdrd-url').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), cred = rs ? rs.cred || '' : v('tdrd-cred'), x = sysOf(RD.sys);
     var auto = RD.sys === 'auto' || !x; x = auto ? null : x;
     if (!urls.length) return msg('Pega el enlace de la carpeta (empieza por https://). Puedes poner varios, uno por línea.');
     if (!MV.cloudFiles) return msg('Actualiza la app para usar esta opción.');
     var exts = (auto ? [].concat.apply([], sysList().map(function (y) { return y.exts || []; })) : (x.exts || [])).concat(['zip', '7z', 'rar']).filter(function (e, i, a) { return a.indexOf(e) === i; });
     var re = new RegExp('\\.(' + exts.join('|') + ')$', 'i');
-    RD.busy = true; RD.bg = false; var go = document.getElementById('tdrd-go'); if (go) go.disabled = true;
+    RD.busy = true; RD.bg = !!rs; var go = document.getElementById("tdrd-go"); if (go) go.disabled = true;
     task = MV.bg.start('Tienda: ' + (x ? x.name : 'ROMs')); var bgb = document.getElementById('tdrd-bg'); if (bgb) bgb.hidden = false;
     var total = 0, errs = [], pend = [], saving = Promise.resolve(), stamp = Date.now(), seq = 0;
     function flush() {
@@ -431,7 +440,8 @@
         files = files.filter(function (f) { return !have[f.url]; });
         if (!files.length) return;
         var i = 0, done = 0;
-        function one() {
+        function one() { return (task && task.gate ? task.gate() : Promise.resolve()).then(one0); }
+      function one0() {
           var f = files[i++]; if (!f) return Promise.resolve();
           var file = f.file || f.title, name = (MV.cleanRomName ? MV.cleanRomName(file) : file.replace(/\.[^.]+$/, '')) || file;
           var g = { id: 'u-' + (stamp + (seq++) * 7).toString(36), formato: 'rom', sistema: f.sys.id, nombre: name, url: f.url, archivo: file, portada: '', fotos: [], corto: '', descripcion: '', categoria: '', jugadores: '', controles: ['rem', 'bt', 'cel'], version: '1.0', tamano: 0, novedades: '', creditos: cred, destacado: false, fecha: new Date().toISOString().slice(0, 10), at: Date.now() };
@@ -445,7 +455,10 @@
         return Promise.all([one(), one()]);
       }).catch(function (e) { errs.push((urls.length > 1 ? 'Enlace ' + n + ': ' : '') + (e.message || 'no se pudo leer')); });
     }
-    urls.reduce(function (p, u, k) { return p.then(function () { return oneLink(u, k + 1); }); }, Promise.resolve()).then(flush).then(function () {
+    // Lo que falta queda guardado: si actualizas la app o se cierra, se retoma solo al abrirla
+    var saveQ = function (k) { var rest = urls.slice(k); MV.save('pubQ_tienda', rest.length ? { urls: rest, sys: RD.sys, cred: cred } : null); };
+    saveQ(0);
+    urls.reduce(function (p, u, k) { return p.then(function () { return oneLink(u, k + 1); }).then(function () { return flush(); }).then(function () { saveQ(k + 1); }); }, Promise.resolve()).then(flush).then(function () {
       RD.busy = false; if (go) go.disabled = false;
       var m = total ? total + (total === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda' : 'No había juegos nuevos para publicar';
       if (errs.length) m += ' · ' + errs.join(' · ');
@@ -453,6 +466,18 @@
       task.done(m); task = null; MV.rerender();
     });
   }
+  // Al abrir la app: retoma la publicación que quedó a medias (por una actualización o un cierre)
+  function resumeQ() {
+    var q = MV.load('pubQ_tienda', null); if (!q || !q.urls || !q.urls.length) return;
+    var tries = 0;
+    (function wait() {
+      if (++tries > 60) return;
+      if (!(isAdmin() && MV.acct && MV.acct.partReady && MV.acct.partReady('tienda'))) return setTimeout(wait, 2000);
+      MV.toast('Retomando la publicación de la Tienda (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
+      RD.bg = true; romDirGo(q);
+    })();
+  }
+  setTimeout(resumeQ, 4000);
   /** Guarda sin avisar (para ir guardando mientras se publica) */
   function pushQuiet(list) {
     if (!MV.acct || !MV.acct.push) return Promise.resolve();
@@ -468,13 +493,13 @@
       if (!todo.length) return MV.toast('Todas las ROMs ya tienen carátula', 3500);
       FIX.busy = true; var task = MV.bg.start('Tienda: carátulas'), i = 0, got = 0, upd = {}, n = 0, saving = Promise.resolve();
       var save = function () { var u = upd; upd = {}; if (!Object.keys(u).length) return Promise.resolve(); return pushQuiet(extraRaw().map(function (g) { return u[g.id] || g; })); };
-      (function next() {
+      (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
         var g = todo[i++];
         if (!g) { saving.then(save).then(function () { FIX.busy = false; task.done(got + ' de ' + todo.length + ' carátulas encontradas'); MV.rerender(); }); return; }
         task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
         var o = Object.assign({}, g, { portada: IARX.test(g.portada || '') ? '' : g.portada });
         romInfo(o).catch(function () { return o; }).then(function (r) { if (r.portada) got++; if (r.portada !== g.portada || r.descripcion !== g.descripcion) upd[g.id] = r; if (++n % 50 === 0) saving = saving.then(save); MV.sleep(300).then(next); });
-      })();
+      }); })();
     },
     tdNew: function () { form(null); },
     tdRomDir: function () { romDirForm(); },

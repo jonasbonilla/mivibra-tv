@@ -2822,6 +2822,7 @@
           return '<button class="line selrow f' + (on ? ' on' : '') + '" data-act="lselToggle" data-arg="' + l.id + '" data-fid="ls-' + l.id + '" aria-pressed="' + on + '"><i class="chk"></i><div class="t"><b>' + esc(l.name) + '</b><span>' + stateTag(l) + esc(listKind(l)) + ' · ' + (l.count || 0) + ' elementos' + (l.enabled === false ? ' · desactivada' : '') + (l.error ? ' · ' + esc(l.error) : '') + '</span></div></button>';
         }
         return '<div class="line"><div class="t"><b>' + esc(l.name) + '</b><span>' + stateTag(l) + (MV.SRC && MV.SRC[l.type] ? esc(listKind(l)) : l.type === 'xtream' ? 'Xtream Codes · ' + esc(l.host) : l.type === 'fb' ? 'Firebase' + (MV.acct.canEditList(l) ? ' · ' + esc((l.fb || {}).projectId || '') + (l.coll ? ' / ' + esc(l.coll) : '') : '') : l.type === 'web' ? 'Página web' + (MV.acct.canEditList(l) ? ' · ' + esc(l.url) : '') : l.type === 'mvplugin' ? 'Plugin de MiVibra · ' + esc(l.ref || '') : l.type === 'stremio' ? 'Addon de Stremio' : l.type === 'jellyfin' ? 'Jellyfin · ' + esc(l.server) : l.type === 'plex' ? 'Plex · ' + esc(l.server) : l.type === 'stalker' ? 'Portal MAC · ' + esc(l.mac) + ((l.macs || []).length > 1 ? ' (+' + (l.macs.length - 1) + ' de respaldo)' : '') : l.type === 'file' ? 'Archivo' : esc(l.url)) + ' · ' + (l.type === 'stremio' && !l.count ? 'solo da enlaces (sin catálogo)' : (l.count || 0) + ' elementos' + (l.counts ? ' (' + [['live', 'canales'], ['movie', 'películas'], ['series', 'series']].filter(function (t) { return l.counts[t[0]]; }).map(function (t) { return l.counts[t[0]].toLocaleString('es-CO') + ' ' + t[1]; }).join(', ') + ')' : '')) + ((S.hiddenDupes || {})[l.id] ? ' · ' + S.hiddenDupes[l.id] + ' repetidos ocultos' : '') + (l.epg ? ' · con guía' : '') + (l.error ? ' · ' + esc(l.error) : '') + '</span></div>' +
+          (l.type === 'stremio' ? '<button class="iconbtn f" data-act="stPrio" data-arg="' + l.id + '" aria-label="' + (MV.stIsPrio(l.id) ? 'Quitar de addon principal' : 'Marcar como addon principal') + '" title="Addon principal: se busca primero y sus enlaces salen arriba" style="font-size:20px;color:' + (MV.stIsPrio(l.id) ? '#ffd166' : 'inherit') + '">' + (MV.stIsPrio(l.id) ? '★' : '☆') + '</button>' : '') +
           '<button class="toggle f' + ((MV.testOn() ? MV.listOn(l) : l.enabled !== false) ? ' on' : '') + '" data-act="listToggle" data-arg="' + l.id + '" aria-label="Activar lista"></button>' +
           '<button class="iconbtn f" data-act="listEpg" data-arg="' + l.id + '" aria-label="Guía EPG">' + IC.guide + '</button>' +
           '<button class="iconbtn f" data-act="listDelete" data-arg="' + l.id + '" aria-label="Eliminar">' + IC.trash + '</button></div>';
@@ -3489,7 +3490,10 @@
         // Si una fila no se puede dibujar completa, sale simple: un enlace que funciona nunca se pierde
         var i = SRC.length, h;
         try { h = row(x, i); } catch (e) { h = '<button class="stopt f" data-act="spPick" data-arg="' + i + '" id="spR' + i + '"><b>' + esc(String(x.name || x.src || 'Enlace')) + '</b><span id="spS' + i + '" style="font-weight:700">' + (canProbe ? '… Probando' : '') + '</span></button>'; }
-        SRC.push(x); box.insertAdjacentHTML('beforeend', h);
+        SRC.push(x);
+        // Tu addon principal sale arriba de la lista
+        if (x.lid && MV.stIsPrio(x.lid)) { var tmp = document.createElement('div'); tmp.innerHTML = h; var el0 = tmp.firstChild, firstNon = [].filter.call(box.children, function (c) { var k = SRC[+c.getAttribute('data-arg')]; return !(k && k.lid && MV.stIsPrio(k.lid)); })[0]; if (el0) box.insertBefore(el0, firstNon || null); }
+        else box.insertAdjacentHTML('beforeend', h);
       });
       try { pump(); } catch (e) { banner(); }
     }
@@ -3503,7 +3507,7 @@
       var ad = adMsg ? '<p class="muted" style="margin:2px 0 8px;font-size:.88em">' + esc(adMsg) + '</p>' : '';
       if (best >= 0) {
         // Todas las que funcionan, la más rápida primero (de tu lista y de cada addon)
-        var okL = SRC.map(function (x, i) { return { x: x, i: i }; }).filter(function (o2) { return o2.x.ok; }).sort(function (a2, b2) { return (a2.x.ms || 0) - (b2.x.ms || 0); }).slice(0, 5);
+        var okL = SRC.map(function (x, i) { return { x: x, i: i }; }).filter(function (o2) { return o2.x.ok; }).sort(function (a2, b2) { var pa = a2.x.lid && MV.stIsPrio(a2.x.lid) ? 0 : 1, pb = b2.x.lid && MV.stIsPrio(b2.x.lid) ? 0 : 1; return pa - pb || (a2.x.ms || 0) - (b2.x.ms || 0); }).slice(0, 5);
         var first = !document.getElementById('spGo');
         b.innerHTML = okL.map(function (o2, k) {
           return '<button class="btn f" data-act="spPick" data-arg="' + o2.i + '"' + (k ? '' : ' id="spGo"') + ' style="width:100%;margin-bottom:6px;justify-content:flex-start;background:' + (k ? 'rgba(62,207,142,.18)' : '#3ecf8e') + ';color:' + (k ? '#c9f5e2' : '#0b1a12') + ';border-color:#3ecf8e">▶ ' + qBadge(o2.x) + 'Funciona en: ' + esc(o2.x.name) + (o2.x.kind ? ' <small style="opacity:.75;margin-left:6px">' + esc(o2.x.kind) + '</small>' : '') + '</button>';
@@ -3520,7 +3524,8 @@
       if (!canProbe) { banner(); return; }
       while (probing < 6 && !done) {
         // la siguiente sin probar cuya cuenta no se esté probando ya
-        var nx = -1; for (var j = 0; j < SRC.length; j++) if (!SRC[j].qd && !BUSY[acctOf(SRC[j].url)]) { nx = j; break; }
+        var nx = -1; for (var j = 0; j < SRC.length; j++) if (!SRC[j].qd && !BUSY[acctOf(SRC[j].url)] && SRC[j].lid && MV.stIsPrio(SRC[j].lid)) { nx = j; break; }
+        if (nx < 0) for (j = 0; j < SRC.length; j++) if (!SRC[j].qd && !BUSY[acctOf(SRC[j].url)]) { nx = j; break; }
         if (nx < 0) break; SRC[nx].qd = true; qi++;
         (function (i) {
           probing++;
@@ -3575,7 +3580,7 @@
             var D = MV._stDiag || {}, names = Object.keys(D);
             var withL = names.filter(function (n) { return typeof D[n] === 'number' && D[n] > 0; });
             if (!names.length) st.forEach(function (x) { var n = listName(x.lid); if (n && withL.indexOf(n) < 0) withL.push(n); });   // (ya estaban pedidos)
-            var without = names.filter(function (n) { return withL.indexOf(n) < 0; }).map(function (n) { return n + (typeof D[n] === 'string' && D[n] ? ' (' + D[n] + ')' : ' (sin enlaces)'); });
+            var without = names.filter(function (n) { return withL.indexOf(n) < 0; }).map(function (n) { return n + (typeof D[n] === 'string' && D[n] ? ' (' + D[n] + ')' : D[n] === undefined ? ' (todavía buscando: sus enlaces aparecen aquí apenas responda)' : ' (sin enlaces)'); });
             adMsg = (withL.length ? 'Addons con enlaces: ' + withL.join(', ') + '. ' : 'Tus addons no tienen enlaces directos para este título. ') + (without.length ? 'Sin enlaces: ' + without.join(', ') + '.' : '');
             return st.slice(0, 14).map(toRow);
           });
@@ -4458,6 +4463,13 @@
     presetAdd: function (i) {
       var p = D.PRESETS[+i]; MV.closeModal(true); MV.toast('Agregando “' + p.name + '”…');
       MV.addList({ type: 'url', name: p.name, url: p.url, preset: true }).then(function () { MV.rerender(); MV.toast('Lista agregada'); }).catch(function (e) { MV.toast(e.message); });
+    },
+    stPrio: function (id) {
+      var p = MV.stPrioList(), i = p.indexOf(id);
+      if (i >= 0) p.splice(i, 1); else p.push(id);
+      MV.save('stPrio', p); MV.rerender();
+      var l = (S.lists || []).filter(function (x) { return x.id === id; })[0];
+      MV.toast(i >= 0 ? 'Ya no es principal: ' + (l ? l.name : '') : '★ ' + (l ? l.name : 'Addon') + ' es principal: se busca primero y sus enlaces salen arriba', 4000);
     },
     listToggle: function (id) {
       var l = S.lists.find(function (x) { return x.id === id; });

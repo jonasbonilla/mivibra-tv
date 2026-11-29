@@ -117,7 +117,7 @@
       if (!got) return MV.toast('No encontré información nueva. Revisa que los archivos tengan el nombre del libro.', 5000);
       publish(raw().map(function (b) { return upd[b.id] || b; }), 'Fichas completadas: ' + got);
     }
-    (function next() {
+    (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
       var b = todo[i++];
       if (!b || stop) return save();
       var bar = document.getElementById('lbFillBar'), t = document.getElementById('lbFillMsg');
@@ -128,7 +128,7 @@
         var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; if (got % 100 === 0) pushQuiet(raw().map(function (y) { return upd[y.id] || y; })); }
         MV.sleep(cached ? 0 : 700).then(next);
       });
-    })();
+    }); })();
   }
 
   // ---------- Publicar una carpeta entera (Google Drive, MEGA, MediaFire o Internet Archive): cada libro con su información buscada sola ----------
@@ -143,13 +143,31 @@
   }
   var fdKind = 'libro', fdBusy = false, fdBg = false, fdTask = null;
   /** Varios enlaces (uno por línea): se publican uno tras otro en segundo plano */
-  function folderGo() {
+  var FDR = false;
+  function folderGo(rs) {
     if (fdBusy) return;
-    var el = document.getElementById('lbfd-url'), urls = (el ? el.value : '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); });
-    if (urls.length <= 1) return folderGo1(urls[0] || '', true);
+    FDR = !!rs;
+    var el = document.getElementById('lbfd-url'), gv = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
+    var urls = rs ? rs.urls.slice() : (el ? el.value : '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); });
+    FDC = rs ? (rs.opt || FDC) : { cat: gv('lbfd-cat'), cred: gv('lbfd-cred') };
+    // Lo que falta queda guardado: si actualizas la app o se cierra, se retoma solo al abrirla
+    var saveQ = function (k) { var rest = urls.slice(k); MV.save('pubQ_libreria', rest.length ? { urls: rest, opt: FDC } : null); };
+    saveQ(0);
+    if (urls.length <= 1 && !rs) { FDN = ''; return folderGo1(urls[0] || '', true).then(function () { saveQ(1); }); }
     var k = 0, res = [];
-    (function next() { var u = urls[k++]; if (!u) { MV.toast('Librería: ' + res.join(' · '), 8000); return; } FDN = 'Enlace ' + k + ' de ' + urls.length + ' · '; folderGo1(u, k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); next(); }); })();
+    (function next() { var u = urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Librería: ' + res.join(' · '), 8000); return; } FDN = 'Enlace ' + k + ' de ' + urls.length + ' · '; folderGo1(u, k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
   }
+  function resumeQ() {
+    var q = MV.load('pubQ_libreria', null); if (!q || !q.urls || !q.urls.length) return;
+    var tries = 0;
+    (function wait() {
+      if (++tries > 60) return;
+      if (!(isAdmin() && MV.acct && MV.acct.partReady && MV.acct.partReady('libros'))) return setTimeout(wait, 2000);
+      MV.toast('Retomando la publicación de la Librería (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
+      fdBg = true; folderGo(q);
+    })();
+  }
+  setTimeout(resumeQ, 5000);
   var FDN = '';
   function folderGo1(url, last) {
     if (fdBusy) return Promise.resolve('ocupado');
@@ -158,7 +176,7 @@
     if (!/^https?:\/\//.test(url)) { msg('Pega el enlace de la carpeta (empieza por https://). Puedes poner varios, uno por línea.'); return Promise.resolve('sin enlace'); }
     if (!MV.cloudBooks) { msg('Actualiza la app para usar esta opción.'); return Promise.resolve('actualiza la app'); }
     var msg0 = msg; msg = function (t) { msg0(FDN + t); };
-    fdBusy = true; fdBg = false; var go = document.getElementById('lbfd-go'); if (go) go.disabled = true;
+    fdBusy = true; fdBg = FDR; var go = document.getElementById('lbfd-go'); if (go) go.disabled = true;
     fdTask = MV.bg ? MV.bg.start('Librería') : null; var bgb = document.getElementById('lbfd-bg'); if (bgb) bgb.hidden = false;
     msg('Leyendo la carpeta…');
     var base = raw(), saveP = Promise.resolve();
@@ -189,7 +207,8 @@
       if (!files.length) throw new Error('Todos los libros de esa carpeta ya están en la Librería');
       var out = [], i = 0, done = 0, stamp = Date.now();
       var fm = MV.bookShelf && MV.bookShelf.fetchMeta;
-      function one() {
+      function one() { return (fdTask && fdTask.gate ? fdTask.gate() : Promise.resolve()).then(one0); }
+      function one0() {
         var f = files[i++]; if (!f) return Promise.resolve();
         var title = String(f.title || 'Libro').replace(/\.(pdf|epub|cbz|cbr|cb7|mobi|azw3?)$/i, '').replace(/_+/g, ' ').trim();
         var m0 = title.split(/\s+[-–—]\s+/), name = m0[0], auth = m0.length > 1 ? m0.slice(1).join(' ') : '';

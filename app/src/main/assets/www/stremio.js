@@ -11,6 +11,9 @@
   function base(url) { return String(url || '').trim().replace(/^stremio:\/\//i, 'https://').replace(/\/manifest\.json(\?.*)?$/i, '').replace(/\/+$/, ''); }
   MV.stremioBase = base;
   function manifestUrl(url) { return base(url) + '/manifest.json'; }
+  // Addons principales (★ en Ajustes › Listas): se esperan aunque tarden, sus enlaces van primero
+  MV.stPrioList = function () { return (MV.load('stPrio', []) || []).slice(); };
+  MV.stIsPrio = function (id) { return MV.stPrioList().indexOf(id) >= 0; };
   function lists() { return (S.lists || []).filter(function (l) { return l.type === 'stremio' && (MV.listOn ? MV.listOn(l) : l.enabled !== false); }); }
   function res(man, name) {
     return (man.resources || []).some(function (r) { return r === name || (r && r.name === name); });
@@ -284,6 +287,7 @@
     var ok = ls.filter(function (l) { var m = l.man || {}; return !m.resources || (res(m, 'stream') && tyFor(m) && prefixOk(m, 'stream', id)); });
     // Para explicar el resultado: qué addon respondió qué
     ls.forEach(function (l) { var m = l.man || {}; if (m.resources && res(m, 'stream') && ok.indexOf(l) < 0 && D[l.name] === undefined) D[l.name] = 'no tiene este tipo de contenido'; });
+    ok.forEach(function (l) { if (D[l.name] === undefined || typeof D[l.name] === 'string') D[l.name] = undefined; });
     var failed = 0;   // addons que no respondieron (caídos o lentos): un "sin enlaces" así no es definitivo
     var jobs = ok.map(function (l) {
       return withTimeout(MV.getSmallJSON(base(l.url) + '/stream/' + tyFor(l.man || {}) + '/' + encodeURIComponent(id) + '.json'), 16000).then(function (j) {
@@ -306,12 +310,15 @@
       var got = jobs.map(function () { return null; }), left = jobs.length, sent = false;
       function out() {
         if (sent) return; sent = true; clearTimeout(soft);
-        var r = got.filter(Boolean).reduce(function (a, b) { return a.concat(b); }, []).sort(function (a, b) { return score(a) - score(b); });
+        var r = got.filter(Boolean).reduce(function (a, b) { return a.concat(b); }, []).sort(function (a, b) { return (MV.stIsPrio(a.lid) ? 0 : 1) - (MV.stIsPrio(b.lid) ? 0 : 1) || score(a) - score(b); });
         r.failed = failed + got.filter(function (g) { return g === null; }).length; resolve(r);
       }
-      var soft = setTimeout(function () { if (got.some(function (g) { return g && g.length; })) out(); }, 5000), early = 0;
+      // A los 5 s se sigue con lo que haya, pero nunca sin tu addon principal (se le espera hasta 16 s)
+      var prioI = ok.map(function (l, i) { return MV.stIsPrio(l.id) ? i : -1; }).filter(function (i) { return i >= 0; });
+      var prioDone = function () { return prioI.every(function (i) { return got[i] !== null; }); };
+      var soft = setTimeout(function chk() { if (got.some(function (g) { return g && g.length; }) && prioDone()) out(); else if (!sent) soft = setTimeout(chk, 500); }, 5000), early = 0;
       if (!left) out();
-      jobs.forEach(function (j, i) { j.then(function (r) { got[i] = r || []; if (emit && r && r.length) emit(r.slice().sort(function (a, b) { return score(a) - score(b); })); if (--left === 0) out(); else if (r && r.length && !early) early = setTimeout(out, 1200); }); });
+      jobs.forEach(function (j, i) { j.then(function (r) { got[i] = r || []; if (emit && r && r.length) emit(r.slice().sort(function (a, b) { return score(a) - score(b); })); if (--left === 0) out(); else if (r && r.length && !early) early = setTimeout(function e2() { if (prioDone()) out(); else early = setTimeout(e2, 500); }, 1200); }); });
     });
   };
 
@@ -365,7 +372,7 @@
     var rank = { lat: 0, es: 1, sub: 2, '': 3, cast: 4 }, okL = MV.load('stWorkedLid', {}) || {};
     return st.map(function (x, i) {
       var l = rank[MV.stLang(x)], other = titleMatch(x, opts) ? 0 : 1;
-      return { x: x, k: other * 1000 + l * 100 + qRank(x) * 10 + extRank(x) * 2 - (okL[x.lid] ? 1 : 0), i: i };
+      return { x: x, k: (MV.stIsPrio(x.lid) ? 0 : 10000) + other * 1000 + l * 100 + qRank(x) * 10 + extRank(x) * 2 - (okL[x.lid] ? 1 : 0), i: i };
     }).sort(function (a, b) { return a.k - b.k || a.i - b.i; }).map(function (o) { return o.x; });
   };
   MV.stremioPick = function (type, id, title, showAll, skipPref, opts) {

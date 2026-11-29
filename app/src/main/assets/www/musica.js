@@ -106,7 +106,7 @@
         var f = files[i++]; if (!f) return Promise.resolve();
         var file = f.file || f.title || '', n = parseName(file), artist = art0 || n.a, sub = String(f.path || '').split(' / ').pop();
         return lookup(artist, n.t).then(function (m) {
-          out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || (sub && sub !== '/' ? sub : '') || m.al || '', c: m.c || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
+          out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || (sub && sub !== '/' ? sub : '') || m.al || '', c: m.c || (f.ia ? 'https://archive.org/services/img/' + f.ia : ''), g: m.g || '', u: f.url, f: file, at: Date.now() });
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
         }).then(function () { return MV.sleep(250); }).then(one);
       }

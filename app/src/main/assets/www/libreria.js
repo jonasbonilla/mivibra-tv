@@ -187,6 +187,9 @@
           var grp = String(f.path || '').split(' / ').pop();
           out.push(merge({ id: 'l-' + (stamp + out.length).toString(36), tipo: fdKind, nombre: name, autor: auth, url: f.url, entry: f.entry || undefined, portada: '', descripcion: '',
             categoria: cat || grp || (m.g && m.g[0]) || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() }, m));
+          var last = out[out.length - 1];
+          if (!last.portada && f.ia && files.filter(function (y) { return y.ia === f.ia; }).length <= 2) last.portada = 'https://archive.org/services/img/' + f.ia;
+          if (!last.descripcion && f.iaTitle && f.ia && files.filter(function (y) { return y.ia === f.ia; }).length <= 2 && !auth) last.nombre = last.nombre || f.iaTitle;
           done++; msg('Buscando información: ' + done + ' de ' + files.length + '…');
         }).then(one);
       }
@@ -220,8 +223,14 @@
       var out = { id: b.id || ('l-' + slug + '-' + Date.now().toString(36)), tipo: b.tipo || 'libro' };
       FIELDS.forEach(function (f) { out[f[0]] = b[f[0]] || ''; });
       out.fecha = b.fecha || new Date().toISOString().slice(0, 10); out.at = Date.now();
-      var list = raw().filter(function (x) { return x.id !== out.id; }); list.unshift(out);
-      MV.closeModal(true); publish(list, (b.id ? 'Cambios publicados: ' : 'Publicado en la Librería: ') + out.nombre);
+      var fm = MV.bookShelf && MV.bookShelf.fetchMeta, need = !out.portada || !out.descripcion;
+      var btn = document.querySelector('[data-act="lbSaveForm"]'); if (btn && need) { btn.disabled = true; btn.textContent = 'Buscando portada e información…'; }
+      (need && fm ? fm({ key: 'libpub:' + out.url, name: out.nombre + (out.autor ? ' - ' + out.autor : '') }).catch(function () { return {}; }) : Promise.resolve({})).then(function (m) {
+        var o = merge(out, m || {});
+        if (!o.portada) { var ia = /archive\.org\/(?:details|download)\/([^\/?#&]+)/i.exec(o.url); if (ia) o.portada = 'https://archive.org/services/img/' + ia[1]; }
+        var list = raw().filter(function (x) { return x.id !== o.id; }); list.unshift(o);
+        MV.closeModal(true); publish(list, (b.id ? 'Cambios publicados: ' : 'Publicado en la Librería: ') + o.nombre + (o.portada ? '' : ' (no encontré la portada: puedes ponerla editando el libro)'));
+      });
     }
   });
   if (MV.on) MV.on('acct', function () { if (MV.viewName && (MV.viewName() === 'libreria' || MV.viewName() === 'books') && !MV.modalOpen()) MV.rerender(); });

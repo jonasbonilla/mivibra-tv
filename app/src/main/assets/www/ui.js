@@ -2633,7 +2633,7 @@
   }
   // Selección de varias listas para borrarlas juntas (null = modo normal)
   var LSEL = null;
-  function listKind(l) { return l.type === 'books' ? 'Enlaces de libros' + (MV.acct.canEditList(l) && l.url ? ' · ' + l.url : '') : l.type === 'mvplugin' ? 'Plugin de MiVibra' : l.type === 'stremio' ? 'Addon de Stremio' : l.type === 'fb' ? 'Firebase' + (MV.acct.canEditList(l) ? ' · ' + ((l.fb || {}).projectId || '') : '') : l.type === 'web' ? 'Página web' + (MV.acct.canEditList(l) ? ' · ' + (l.url || '') : '') : l.type === 'jellyfin' ? 'Jellyfin' : l.type === 'plex' ? 'Plex' : l.type === 'xtream' ? 'Xtream Codes' : l.type === 'stalker' ? 'Portal MAC · ' + (l.mac || '') : l.type === 'file' ? 'Archivo' : 'Lista M3U'; }
+  function listKind(l) { if (MV.SRC && MV.SRC[l.type]) return MV.SRC[l.type].label + (l.server ? ' · ' + l.server : ''); return l.type === 'books' ? 'Enlaces de libros' + (MV.acct.canEditList(l) && l.url ? ' · ' + l.url : '') : l.type === 'mvplugin' ? 'Plugin de MiVibra' : l.type === 'stremio' ? 'Addon de Stremio' : l.type === 'fb' ? 'Firebase' + (MV.acct.canEditList(l) ? ' · ' + ((l.fb || {}).projectId || '') : '') : l.type === 'web' ? 'Página web' + (MV.acct.canEditList(l) ? ' · ' + (l.url || '') : '') : l.type === 'jellyfin' ? 'Jellyfin' : l.type === 'plex' ? 'Plex' : l.type === 'xtream' ? 'Xtream Codes' : l.type === 'stalker' ? 'Portal MAC · ' + (l.mac || '') : l.type === 'file' ? 'Archivo' : 'Lista M3U'; }
   // Listas agrupadas por tipo y con su estado (para que no sea una lista interminable)
   var LGROUPS = [['m3u', 'M3U'], ['xtream', 'Xtream Codes'], ['stalker', 'Portal MAC'], ['stremio', 'Addons'], ['other', 'Otras']];
   function listGroup(l) { return l.type === 'xtream' ? 'xtream' : l.type === 'stalker' ? 'stalker' : l.type === 'stremio' || l.type === 'mvplugin' ? 'stremio' : (!l.type || l.type === 'm3u' || l.type === 'file') ? 'm3u' : 'other'; }
@@ -2821,7 +2821,7 @@
           var on = !!LSEL[l.id];
           return '<button class="line selrow f' + (on ? ' on' : '') + '" data-act="lselToggle" data-arg="' + l.id + '" data-fid="ls-' + l.id + '" aria-pressed="' + on + '"><i class="chk"></i><div class="t"><b>' + esc(l.name) + '</b><span>' + stateTag(l) + esc(listKind(l)) + ' · ' + (l.count || 0) + ' elementos' + (l.enabled === false ? ' · desactivada' : '') + (l.error ? ' · ' + esc(l.error) : '') + '</span></div></button>';
         }
-        return '<div class="line"><div class="t"><b>' + esc(l.name) + '</b><span>' + stateTag(l) + (l.type === 'xtream' ? 'Xtream Codes · ' + esc(l.host) : l.type === 'fb' ? 'Firebase' + (MV.acct.canEditList(l) ? ' · ' + esc((l.fb || {}).projectId || '') + (l.coll ? ' / ' + esc(l.coll) : '') : '') : l.type === 'web' ? 'Página web' + (MV.acct.canEditList(l) ? ' · ' + esc(l.url) : '') : l.type === 'mvplugin' ? 'Plugin de MiVibra · ' + esc(l.ref || '') : l.type === 'stremio' ? 'Addon de Stremio' : l.type === 'jellyfin' ? 'Jellyfin · ' + esc(l.server) : l.type === 'plex' ? 'Plex · ' + esc(l.server) : l.type === 'stalker' ? 'Portal MAC · ' + esc(l.mac) + ((l.macs || []).length > 1 ? ' (+' + (l.macs.length - 1) + ' de respaldo)' : '') : l.type === 'file' ? 'Archivo' : esc(l.url)) + ' · ' + (l.type === 'stremio' && !l.count ? 'solo da enlaces (sin catálogo)' : (l.count || 0) + ' elementos' + (l.counts ? ' (' + [['live', 'canales'], ['movie', 'películas'], ['series', 'series']].filter(function (t) { return l.counts[t[0]]; }).map(function (t) { return l.counts[t[0]].toLocaleString('es-CO') + ' ' + t[1]; }).join(', ') + ')' : '')) + ((S.hiddenDupes || {})[l.id] ? ' · ' + S.hiddenDupes[l.id] + ' repetidos ocultos' : '') + (l.epg ? ' · con guía' : '') + (l.error ? ' · ' + esc(l.error) : '') + '</span></div>' +
+        return '<div class="line"><div class="t"><b>' + esc(l.name) + '</b><span>' + stateTag(l) + (MV.SRC && MV.SRC[l.type] ? esc(listKind(l)) : l.type === 'xtream' ? 'Xtream Codes · ' + esc(l.host) : l.type === 'fb' ? 'Firebase' + (MV.acct.canEditList(l) ? ' · ' + esc((l.fb || {}).projectId || '') + (l.coll ? ' / ' + esc(l.coll) : '') : '') : l.type === 'web' ? 'Página web' + (MV.acct.canEditList(l) ? ' · ' + esc(l.url) : '') : l.type === 'mvplugin' ? 'Plugin de MiVibra · ' + esc(l.ref || '') : l.type === 'stremio' ? 'Addon de Stremio' : l.type === 'jellyfin' ? 'Jellyfin · ' + esc(l.server) : l.type === 'plex' ? 'Plex · ' + esc(l.server) : l.type === 'stalker' ? 'Portal MAC · ' + esc(l.mac) + ((l.macs || []).length > 1 ? ' (+' + (l.macs.length - 1) + ' de respaldo)' : '') : l.type === 'file' ? 'Archivo' : esc(l.url)) + ' · ' + (l.type === 'stremio' && !l.count ? 'solo da enlaces (sin catálogo)' : (l.count || 0) + ' elementos' + (l.counts ? ' (' + [['live', 'canales'], ['movie', 'películas'], ['series', 'series']].filter(function (t) { return l.counts[t[0]]; }).map(function (t) { return l.counts[t[0]].toLocaleString('es-CO') + ' ' + t[1]; }).join(', ') + ')' : '')) + ((S.hiddenDupes || {})[l.id] ? ' · ' + S.hiddenDupes[l.id] + ' repetidos ocultos' : '') + (l.epg ? ' · con guía' : '') + (l.error ? ' · ' + esc(l.error) : '') + '</span></div>' +
           '<button class="toggle f' + ((MV.testOn() ? MV.listOn(l) : l.enabled !== false) ? ' on' : '') + '" data-act="listToggle" data-arg="' + l.id + '" aria-label="Activar lista"></button>' +
           '<button class="iconbtn f" data-act="listEpg" data-arg="' + l.id + '" aria-label="Guía EPG">' + IC.guide + '</button>' +
           '<button class="iconbtn f" data-act="listDelete" data-arg="' + l.id + '" aria-label="Eliminar">' + IC.trash + '</button></div>';
@@ -3100,6 +3100,12 @@
       // Recientes para la lista de canales del reproductor
       var recent = (MV.pdata().history || []).filter(function (h) { return h.type === 'live'; }).slice(0, 30).map(function (h) { return h.key; });
       launch({ queue: slice.map(function (c) { return q(c); }), index: slice.indexOf(it) < 0 ? 0 : slice.indexOf(it), live: true, recent: recent }, { item: it, list: slice });
+      return;
+    }
+    // Enlaces que se resuelven al abrir (Internet Archive, MediaFire…): se averigua el archivo y se abre
+    if (it.url && MV.srcNeedsResolve && MV.srcNeedsResolve(it.url) && !MV.dlLocal(it.key)) {
+      MV.toast('Abriendo…', 1500);
+      MV.srcResolve(it.url).then(function (u) { it.url = u; MV.playItem(it, resume); }, function (e) { MV.toast((e && e.message) || 'No se pudo abrir', 5000); });
       return;
     }
     var prog = resume ? MV.progressOf(it.key) : null;
@@ -3796,8 +3802,9 @@
   }
   function addListDialog(tab) {
     tab = tab || 'url';
-    var tabs = [['url', 'Enlace M3U / W3U'], ['multi', 'Varias (.txt)'], ['file', 'Archivo'], ['xtream', 'Xtream Codes'], ['stalker', 'Portal y MAC'], ['jellyfin', 'Jellyfin / Emby'], ['plex', 'Plex'], ['web', 'Página web'], ['fb', 'Mi Firebase'], ['plugins', 'Plugins']];
+    var tabs = [['url', 'Enlace M3U / W3U'], ['multi', 'Varias (.txt)'], ['file', 'Archivo'], ['xtream', 'Xtream Codes'], ['stalker', 'Portal y MAC'], ['jellyfin', 'Jellyfin / Emby'], ['plex', 'Plex'], ['more', 'Más fuentes'], ['web', 'Página web'], ['fb', 'Mi Firebase'], ['plugins', 'Plugins']];
     if (tab === 'plugins' && MV.pluginsDialog) { setTimeout(MV.pluginsDialog, 0); return; }
+    if (tab === 'more' && MV.sourcesDialog) { setTimeout(MV.sourcesDialog, 0); return; }
     var body = tab === 'multi'
       ? '<p>Pega tus direcciones (una por línea) o elige tu archivo .txt. Puedes poner un nombre antes de cada una: <code>Mi lista, https://…</code>. Los enlaces de Xtream (get.php?username=…) se agregan como cuenta Xtream con películas y series. También acepta cuentas de <b>Portal y MAC</b> (la URL del portal y debajo sus MAC).</p>' +
         '<label class="field">Direcciones<textarea class="in f" id="lMulti" rows="6" placeholder="https://…/lista1.m3u&#10;Deportes, https://…/lista2.m3u" data-autofocus></textarea></label><p class="muted" id="lMultiCount" style="font-size:13px;margin:-4px 0 8px"></p>' +
@@ -6465,12 +6472,13 @@
     }).join('') + '</div>';
   }
   VIEWS.music = function () {
-    var tabs = [['ytm', 'YouTube Music'], ['mivibra', 'De MiVibra'], ['mine', 'Mi música'], ['free', 'Música libre'], ['lists', 'Mis listas']];
+    var tabs = [['ytm', 'YouTube Music'], ['mivibra', 'De MiVibra']].concat(MV.musicSrvHas && MV.musicSrvHas() ? [['srv', 'Mis servidores']] : []).concat([['mine', 'Mi música'], ['free', 'Música libre'], ['lists', 'Mis listas']]);
     var html = top('Música') + '<div class="chips">' + tabs.map(function (t) { return '<button class="chip f' + (MUSIC.tab === t[0] ? ' on' : '') + '" data-act="musicTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (MUSIC.tab === 'apps') MUSIC.tab = 'mine';
     if (MUSIC.tab === 'ytm') return html + ytMusic();
     if (MUSIC.tab === 'lists') return html + playlistsView();
     if (MUSIC.tab === 'mivibra' && MV.musicaView) return html + MV.musicaView();
+    if (MUSIC.tab === 'srv' && MV.musicSrvView) return html + MV.musicSrvView();
     html += '<div class="btns" style="margin:-4px 0 12px"><button class="btn ghost sm f" data-act="eqOpen">' + IC.eq + 'Ecualizador' + (P.eq && P.eq.on ? ' · encendido' : '') + '</button></div>';
     if (MUSIC.tab === 'free') {
       loadAudius();

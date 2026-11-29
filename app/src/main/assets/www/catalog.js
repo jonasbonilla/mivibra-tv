@@ -698,6 +698,7 @@
     var sep = path.indexOf('?') >= 0 ? '&' : '?';
     return MV.getText(list.server + path + sep + 'api_key=' + encodeURIComponent(list.token), { 'X-Emby-Authorization': jfAuth(list.token), Accept: 'application/json' }).then(function (t) { return JSON.parse(t); });
   }
+  MV.postJson = function (u, o, h) { return postJson(u, o, h); };
   function postJson(url, obj, headers) {
     if (MV.native) return MV.call('httpPost2', [url, JSON.stringify(obj), 'application/json', JSON.stringify(headers || {})]).then(function (d) {
       if (d.status === 401 || d.status === 403) throw new Error('Usuario o contraseña incorrectos');
@@ -1524,6 +1525,8 @@
       else if (list.type === 'books') job = buildFromBookLinks(list);
       else if (list.type === 'fb') job = buildFromFirebase(list);
       else if (list.type === 'mvplugin') job = MV.buildFromMvPlugin(list).then(function (arr) { return arr.map(retag); });
+      // Fuentes de fuentes.js (TDT, Enigma2, nube, Internet Archive, servidores de música…)
+      else if (MV.SRC && MV.SRC[list.type]) job = MV.SRC[list.type].build(list).then(function (arr) { return (arr || []).map(retag); });
       else if (list.type === 'stremio') job = MV.buildFromStremio(list, deep).then(function (arr) {
         // Si algún catálogo del addon no respondió esta vez, se conserva lo que traía antes (así no desaparece y vuelve a aparecer)
         var failed = list._stFailed || [];

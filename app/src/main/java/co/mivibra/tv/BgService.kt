@@ -21,20 +21,34 @@ class BgService : Service() {
         @Volatile var text = "Empezando…"
         @Volatile var running = false
 
-        fun start(c: Context, t: String) {
-            title = t; text = "Empezando…"
+        // Varias tareas a la vez (publicar una carpeta, bajar juegos o libros): la notificación sigue mientras quede alguna
+        private val tasks = java.util.concurrent.ConcurrentHashMap<String, Array<String>>()
+        private fun refresh() {
+            val v = tasks.values.toList()
+            if (v.size == 1) { title = v[0][0]; text = v[0][1] } else if (v.size > 1) { title = v.size.toString() + " tareas en curso"; text = v.joinToString(" · ") { it[0] } }
+        }
+        fun start(c: Context, t: String) = start(c, "pub", t)
+        fun start(c: Context, key: String, t: String) {
+            tasks[key] = arrayOf(t, "Empezando…"); refresh()
+            if (running) { update(c); return }
             val i = Intent(c, BgService::class.java)
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
         }
-        fun update(c: Context, t: String) {
-            text = t
+        fun update(c: Context, t: String) = update(c, "pub", t)
+        fun update(c: Context, key: String, t: String) { tasks[key]?.let { it[1] = t }; refresh(); update(c) }
+        private fun update(c: Context) {
             if (running) try { (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, note(c)) } catch (_: Exception) {}
         }
-        fun stop(c: Context) { running = false; try { c.stopService(Intent(c, BgService::class.java)) } catch (_: Exception) {} }
+        fun stop(c: Context) = stop(c, "pub")
+        fun stop(c: Context, key: String) {
+            tasks.remove(key); refresh()
+            if (tasks.isEmpty()) { running = false; try { c.stopService(Intent(c, BgService::class.java)) } catch (_: Exception) {} } else update(c)
+        }
+        fun busy() = tasks.isNotEmpty()
 
         fun note(c: Context): Notification {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "Publicaciones", NotificationManager.IMPORTANCE_LOW))
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "Tareas en segundo plano", NotificationManager.IMPORTANCE_LOW))
             val open = PendingIntent.getActivity(c, ID, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             @Suppress("DEPRECATION")

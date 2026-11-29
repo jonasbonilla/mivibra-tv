@@ -783,7 +783,11 @@ class Bridge(private val a: MainActivity) {
     // ---------- Tareas en segundo plano (publicar carpetas): siguen aunque salgas de la app ----------
     @JavascriptInterface fun bgStart(title: String) { a.runOnUiThread { try { BgService.start(a, title) } catch (_: Exception) {}; a.keepAlive(true) } }
     @JavascriptInterface fun bgUpdate(text: String) { BgService.update(a, text) }
-    @JavascriptInterface fun bgStop() { a.runOnUiThread { BgService.stop(a); a.keepAlive(false) } }
+    @JavascriptInterface fun bgStop() { a.runOnUiThread { BgService.stop(a); if (!BgService.busy()) a.keepAlive(false) } }
+    /** Tareas con nombre (descargas de la Tienda y la Librería, carga de listas): siguen aunque salgas de la app. */
+    @JavascriptInterface fun bgHold(key: String, title: String) { a.runOnUiThread { try { BgService.start(a, "j:$key", title) } catch (_: Exception) {}; a.keepAlive(true) } }
+    @JavascriptInterface fun bgHoldText(key: String, text: String) { BgService.update(a, "j:$key", text) }
+    @JavascriptInterface fun bgRelease(key: String) { a.runOnUiThread { BgService.stop(a, "j:$key"); if (!BgService.busy()) a.keepAlive(false) } }
     /** Espera hecha por la app: con la app en segundo plano las esperas de la página se vuelven de 1 minuto */
     @JavascriptInterface fun wait(id: String, ms: Int) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ reply(id, true, true) }, ms.toLong().coerceIn(0, 60000)) }
 

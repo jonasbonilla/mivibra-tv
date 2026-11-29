@@ -83,7 +83,8 @@
   }
 
   // ---------- Descargar / actualizar / desinstalar ----------
-  function install(g) {
+  function install(g) { return busy[g.id] ? Promise.resolve() : MV.hold('td-' + g.id, 'Descargando · ' + g.nombre, install0(g)); }
+  function install0(g) {
     if (busy[g.id]) return Promise.resolve();
     if (g.ext) return installExt(g);
     var todo = (g.archivos || []).filter(function (f) { return !NATIVE || ST.files[f.p] !== f.h; });

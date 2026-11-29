@@ -1540,7 +1540,8 @@
   // ---------- Carga y combinación de todas las listas ----------
   function retag(o) { if (o.type === 'book') return o; try { return tags(o); } catch (e) { return o; } }
   var ST_V = 6, ST_SESSION = {}; // sube cuando cambia la forma de leer los addons (fuerza recargarlos)
-  function loadList(list, force, bg, stale) {
+  function loadList(list, force, bg, stale) { return MV.hold('list-' + list.id, 'Cargando lista · ' + String(list.name || '').slice(0, 50), loadList0(list, force, bg, stale)); }
+  function loadList0(list, force, bg, stale) {
     // En segundo plano los addons se leen completos (todas las páginas de cada catálogo); al abrir, rápido
     var deep = !!bg && list.type === 'stremio' && P.stDeep !== false;
     var ck = 'list:' + list.id;

@@ -108,6 +108,22 @@
     });
   }
   MV.call = call;
+  /** Mantiene viva la app mientras termina un trabajo (descargas, carga de listas), aunque salgas de ella:
+      Android muestra una notificación. Solo si tarda más de 1,5 s (o si la app ya está en segundo plano). */
+  var HOLDN = 0;
+  MV.hold = function (key, title, p) {
+    var H = window.Android; if (!H || !H.bgHold || !p || !p.then) return p;
+    var k = String(key) + ':' + (++HOLDN), on = false;
+    var go = function () { if (on || !t) return; on = true; try { H.bgHold(k, title); } catch (e) {} };
+    var t = setTimeout(go, document.hidden ? 0 : 1500);
+    var off = function () { clearTimeout(t); t = 0; if (on) try { H.bgRelease(k); } catch (e) {} };
+    document.addEventListener('visibilitychange', function vc() { if (!t) return document.removeEventListener('visibilitychange', vc); if (document.hidden) go(); });
+    p.then(off, off);
+    return p;
+  };
+  // Descargas de libros y canciones: siguen aunque salgas de la app
+  var HOLD_CALLS = { openBook: 'Descargando libro', bookPack: 'Descargando colección', audioFetch: 'Descargando canción', storeGet: 'Descargando juego' };
+  MV.call = function (method, args, onProgress) { var p = call(method, args, onProgress); return HOLD_CALLS[method] ? MV.hold(method, HOLD_CALLS[method], p) : p; };
 
   // Navegador de escritorio (para probar la interfaz): fetch directo
   function webFetch(url, headers) {

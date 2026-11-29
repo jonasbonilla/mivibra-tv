@@ -668,7 +668,7 @@ class GameActivity : ComponentActivity() {
         m.header("Tamaño")
         listOf("Pequeño" to 0.8f, "Normal" to 1f, "Grande" to 1.2f, "Muy grande" to 1.4f).forEach { (n, f) -> m.option(n, kotlin.math.abs(sc - f) < 0.01f) { p.setScale(f); touchSettings() } }
         m.header("Transparencia")
-        listOf("Más visibles" to 1.6f, "Normal" to 1f, "Más transparentes" to 0.5f).forEach { (n, f) -> m.option(n, kotlin.math.abs(al - f) < 0.01f) { p.setAlpha(f); touchSettings() } }
+        listOf("Más visibles" to 1.6f, "Normal" to 1f, "Más transparentes" to 0.5f).forEach { (n, f) -> m.option(n, kotlin.math.abs(al - f) < 0.01f) { p.setOpacity(f); touchSettings() } }
         m.header("Posición")
         m.option("✋  Mover botones") { setPadVisible(true); p.onEditDone = { Toast.makeText(this, "Posición guardada", Toast.LENGTH_SHORT).show() }; p.startEdit() }
         m.option("↺  Restablecer todo") { p.reset(); Toast.makeText(this, "Controles como al principio", Toast.LENGTH_SHORT).show() }

@@ -40,7 +40,7 @@ class TouchPadView(
 
     fun setDpad(on: Boolean) { releaseAll(); dpadMode = on; sp.edit().putBoolean("tp_dpad", on).apply(); invalidate() }
     fun setScale(f: Float) { scale = f; sp.edit().putFloat("tp_scale", f).apply(); relayout() }
-    fun setAlpha(f: Float) { alphaF = f; sp.edit().putFloat("tp_alpha", f).apply(); invalidate() }
+    fun setOpacity(f: Float) { alphaF = f; sp.edit().putFloat("tp_alpha", f).apply(); invalidate() }
     fun startEdit() { releaseAll(); editing = true; relayout() }
     fun reset() {
         val e = sp.edit(); groups.forEach { g -> off[g] = floatArrayOf(0f, 0f); e.remove("tp_ox_$g").remove("tp_oy_$g") }

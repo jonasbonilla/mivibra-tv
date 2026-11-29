@@ -121,8 +121,8 @@
       var bar = document.getElementById('lbFillBar'), t = document.getElementById('lbFillMsg');
       if (bar) bar.style.width = Math.round(i / todo.length * 100) + '%'; if (t) t.textContent = i + ' de ' + todo.length + ' · encontradas ' + got + ' · ' + b.nombre;
       if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
-      var cached = metaFor(b);
-      (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') })).catch(function () { return {}; }).then(function (m) {
+      var cached = metaFor(b); if (cached && !cached.c && !b.portada) cached = null;   // sin portada: se vuelve a buscar
+      (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') }, true)).catch(function () { return {}; }).then(function (m) {
         var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; }
         MV.sleep(cached ? 0 : 700).then(next);
       });

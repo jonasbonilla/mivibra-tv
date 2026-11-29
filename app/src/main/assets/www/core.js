@@ -283,7 +283,7 @@
     opts = opts || {};
     var m = document.getElementById('modal');
     modalStack.push({ html: html, opts: opts, focus: document.activeElement });
-    m.innerHTML = '<div class="dialog glass" role="dialog" aria-modal="true">' + html + '</div>';
+    m.innerHTML = '<div class="dialog glass" role="dialog" aria-modal="true">' + (MV.imgHtml ? MV.imgHtml(html) : html) + '</div>';
     m.classList.add('on');
     if (opts.onOpen) opts.onOpen(m.firstChild);
     MV.focusFirst(m);

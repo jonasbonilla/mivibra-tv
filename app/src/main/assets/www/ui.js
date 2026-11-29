@@ -1,6 +1,8 @@
 /* MiVibra TV — pantallas, acciones y arranque. */
 (function () {
   'use strict';
+  // LG y Samsung: las imágenes esperan a estar cerca de la pantalla y se guardan reducidas (imgweb.js)
+  function IMGH(h) { return MV.imgHtml ? MV.imgHtml(h) : h; }
   var MV = window.MV, D = window.MVD, S = MV.S, P = S.prefs, IC = D.ICON, esc = MV.esc, A = MV.A;
 
   var view = { name: 'boot', arg: null };
@@ -199,7 +201,7 @@
     var full = view.name === 'profiles' || view.name === 'profileEdit' || view.name === 'boot' || view.name === 'login';
     var body = (VIEWS[view.name] || VIEWS.home)(view.arg);
     if (full) {
-      app.innerHTML = '<div class="who-screen view-in">' + body + '</div>';
+      app.innerHTML = IMGH('<div class="who-screen view-in">' + body + '</div>');
     } else {
       var p = MV.profile();
       var side = '<nav class="side glass" aria-label="Menú">' +
@@ -213,7 +215,7 @@
       // Arriba quedan solo Avisos, Descubrir y Buscar; Utilidades, Favoritos, Mi lista, Descargas e Historial pasan al menú del perfil
       var quick = '<div class="qbar">' + MV.updBell() + (MV.isKids() ? '' : q('discover', IC.compass, 'Descubrir')) + q('search', IC.search, 'Buscar') +
         (p ? '<button class="qprof f' + (view.name === 'settings' ? ' on' : '') + '" data-act="' + (MV.isKids() ? 'go' : 'profMenu') + '" data-arg="profiles" data-fid="q-prof" aria-label="Perfil y ajustes"><img class="avatar" src="' + esc(MV.avatarOf(p.avatar)) + '" alt=""><span>' + esc(p.name) + '</span></button>' : '') + '</div>';
-      app.innerHTML = '<div class="shell">' + side + '<main class="main">' + quick + '<div class="view-in' + (still ? ' still' : '') + '">' + body + '</div></main></div>';
+      app.innerHTML = IMGH('<div class="shell">' + side + '<main class="main">' + quick + '<div class="view-in' + (still ? ' still' : '') + '">' + body + '</div></main></div>');
     }
     if (VIEWS[view.name] && VIEWS[view.name].after) VIEWS[view.name].after(view.arg);
     if (MV.headMode) MV.headMode();
@@ -2312,7 +2314,7 @@
       (vis.length ? '<div class="strip">' + vis.map(function (it, i) { return card(it, 'poster', i); }).join('') + '</div>' : '<p class="muted">No tienes títulos de ' + esc(p.name) + ' en tus listas.</p>') + '</section>' +
       (r.missing.length ? '<section class="row"><h3>Más de ' + esc(p.name) + ' <small>no están en tus listas</small></h3><div class="strip">' + tmdbCards(r.missing) + '</div></section>' : '') +
       (r.others.length ? '<div class="chips" style="margin:-4px 0 10px"><span class="flabel">¿BUSCABAS?</span>' + r.others.map(function (o) { return '<button class="chip f" data-act="searchFor" data-arg="' + esc(o.name) + '">' + esc(o.name) + '</button>'; }).join('') + '</div>' : '');
-    el.innerHTML = html;
+    el.innerHTML = IMGH(html);
     // Si no había resultados por título, se quita el "Sin resultados"
     var empty = document.querySelector('#results .empty'); if (empty && vis.length) empty.remove();
   }

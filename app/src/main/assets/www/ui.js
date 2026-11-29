@@ -3090,6 +3090,8 @@
   }
   MV.playItem = function (it, resume) {
     if (!it) return;
+    // Al ver otra cosa (TV en vivo, película, serie…) YouTube se cierra: así el Inicio muestra lo último que viste
+    if (it.type !== 'series' && it.type !== 'rom' && MV.ytPlayer && MV.ytPlayer.isOpen()) MV.ytPlayer.close();
     if (it.type === 'series') { MV.go('detail', it.key); return; }
     if (it.type === 'rom') { playRom(it.rom); return; }
     if (it.type === 'live') {
@@ -6090,6 +6092,7 @@
   MV.streamClose = function () { clearTimeout(barT); if (streamBox) { streamBox.remove(); streamBox = null; } pipSet(); if (view.name === 'home') MV.rerender(); MV.focusFirst(); };
   function streamPlay(tab, ch) {
     if (!ch) return;
+    if (MV.ytPlayer && MV.ytPlayer.isOpen()) MV.ytPlayer.close();   // Twitch o Kick reemplaza a YouTube en el recuadro del Inicio
     MV.save('streamLast', { tab: tab, ch: String(ch).trim().toLowerCase().replace(/^@/, ''), ts: Date.now() });
     stopHeroPreview();
     if (AU.current()) AU.stop();

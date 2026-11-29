@@ -73,6 +73,11 @@
   function isFav(s) { return favs().indexOf(s.id) >= 0; }
   function setFav(s, on) { var f = favs().filter(function (x) { return x !== s.id; }); if (on) f.unshift(s.id); MV.save('muFavs', f); }
   MV.musicaFav = function (t) { var s = t && raw().filter(function (x) { return x.u === t.url || x.id === t.mv; })[0]; return s ? { on: isFav(s), toggle: function () { setFav(s, !isFav(s)); return isFav(s); } } : null; };
+  /** Misma canción = mismo título y artista (sin tildes, «feat.», «(Official Video)», «Remastered»…) */
+  function songKey(t, a) {
+    var c = function (x) { return MV.norm(String(x || '').replace(/\((?:official|video|audio|lyric|letra|remaster|remastered|hd|hq)[^)]*\)|\[[^\]]*\]|\b(feat|ft)\.?\s.*$/gi, ' ')).replace(/\s+/g, ' ').trim(); };
+    return c(t) + '|' + c(a).split(/\s*(,|&| y | x )\s*/)[0];
+  }
   function songBy(id) { return raw().filter(function (x) { return x.id === id; })[0]; }
   function albums(list) {
     var by = {}; list.forEach(function (s) { var k = s.al || 'Sencillos'; (by[k] = by[k] || []).push(s); });
@@ -83,7 +88,7 @@
   MV.musicaFind = function (w) { return raw().filter(function (s) { var t = MV.norm([s.t, s.a, s.al, s.g].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); }).map(track); };
   MV.musicaView = function () {
     var list = raw(), al = albums(list), cur = sel.album && al.filter(function (x) { return x.name === sel.album; })[0];
-    var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn ghost f sm" data-act="muFixCovers">Completar carátulas</button><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
+    var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn ghost f sm" data-act="muFixCovers">Completar carátulas</button><button class="btn ghost f sm" data-act="muTidy">Separar playlists y quitar repetidas</button><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
     if (!list.length) return adm + '<div class="empty glass"><h2>Música de MiVibra</h2><p class="muted">' + (isAdmin() ? 'Publica tus canciones desde una carpeta de Google Drive, MEGA, MediaFire o Dropbox: todos tus usuarios las escuchan aquí.' : 'Pronto habrá música aquí.') + '</p></div>';
     if (cur) {
       return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muPlayAll" data-arg="' + esc(cur.name) + '">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="' + esc(cur.name) + '">Aleatorio</button>' +
@@ -100,6 +105,13 @@
     }
     var kl = list.filter(isKept);
     var fl = favs().map(songBy).filter(Boolean);
+    if (sel.album === '\u266B') {
+      var all = list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muAllPlay">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio</button></div>' +
+        '<h2>Todas las canciones · ' + all.length + '</h2><p class="muted">Arma tus propias listas con ⋯ › Añadir a una lista.</p><div class="tracks">' + all.slice(0, ALLN).map(function (s2) {
+          return '<div class="mu-row"><button class="track f" data-act="muAllPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>' + (isFav(s2) ? '♥ ' : '') + (isKept(s2) ? '⬇ ' : '') + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
+        }).join('') + '</div>' + (all.length > ALLN ? '<button class="btn ghost more f" data-act="muAllMore">Ver más</button>' : '');
+    }
     if (sel.album === '\u2665') {
       return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button>' + (fl.length ? '<button class="btn sm f" data-act="muFavPlay">Escuchar todo</button>' : '') + '</div>' +
         '<h2>♥ Favoritas · ' + fl.length + '</h2>' + (fl.length ? '<div class="tracks">' + fl.map(function (s2) {
@@ -112,7 +124,7 @@
           return '<div class="mu-row"><button class="track f" data-act="muKeptPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>⬇ ' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
         }).join('') + '</div>' : '<p class="muted">Aún no has descargado canciones. Abre una canción con ⋯ › Descargar, o un álbum › Descargar álbum.</p>');
     }
-    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2665">♥ Favoritas (' + fl.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' +
+    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u266B">🎵 Todas las canciones (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2665">♥ Favoritas (' + fl.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' +
       '<div class="mu-grid">' + al.map(function (x) {
         return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + ' · ' + x.songs.length + '</small></button>';
       }).join('') + '</div>';
@@ -137,7 +149,7 @@
     if (!MV.acct || !MV.acct.push) return MV.toast('Inicia sesión con la cuenta de superadministrador');
     MV.acct.push({ musicaExtra: list }).then(function () { if (MV.acct.pushError) return; if (MV.acct.config) MV.acct.config.musicaExtra = list; MV.save('musicaExtra', list); MV.toast(msg, 4000); MV.rerender(); });
   }
-  var busy = false, bgMode = false, FIXM = false;
+  var busy = false, bgMode = false, FIXM = false, ALLN = 200;
   function folderForm() {
     MV.modal('<h2>Publicar carpeta de música</h2><p class="muted">Pega el enlace de una carpeta compartida como pública (Google Drive, MEGA, MediaFire, Dropbox o un ítem o colección de Internet Archive). MiVibra trae las canciones (MP3, M4A, FLAC, OGG, WAV), también de las subcarpetas, y busca sola la carátula y el álbum. Si los archivos se llaman «Artista - Canción», mejor.</p>' +
       '<label class="muted lab">Enlaces de las carpetas (uno por línea, se publican uno tras otro)</label><textarea class="in f" id="muf-url" rows="3" style="height:auto;min-height:84px;resize:vertical" placeholder="Drive, MEGA, MediaFire o archive.org/details/…  (varios: uno por línea)"></textarea>' +
@@ -174,14 +186,20 @@
       var have = {}; raw().forEach(function (s) { have[s.u] = 1; });
       files = files.filter(function (f) { return !have[f.url]; });
       if (!files.length) throw new Error('Todas las canciones de esa carpeta ya están publicadas');
-      var out = [], i = 0, done = 0, stamp = Date.now();
+      var out = [], i = 0, done = 0, stamp = Date.now(), dup = 0, SEENK = {};
+      base.forEach(function (x) { SEENK[songKey(x.t, x.a)] = 1; });
       function one() {
         var f = files[i++]; if (!f) return Promise.resolve();
         var file = f.file || f.title || '', n = parseName(file), sub = String(f.path || '').split(' / ').pop();
         if (f.tagT) n.t = f.tagT;   // Internet Archive trae el nombre de cada canción
         var artist = art0 || f.tagA || n.a; if (!al0 && f.ia) sub = (sub && sub !== '/' ? sub : '') || f.iaTitle || f.tagAl || sub;   // una playlist de Internet Archive queda como un solo álbum
         return lookup(artist, n.t).then(function (m) {
-          out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || (sub && sub !== '/' ? sub : '') || m.al || '', c: m.c || f.iaCover || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
+          // Cada canción queda suelta con su álbum real (el de iTunes o el que trae el archivo); el nombre de la carpeta o playlist solo si tú lo escribiste
+          var sk = songKey(n.t, artist || m.a);
+          if (SEENK[sk]) { dup++; } else {
+            SEENK[sk] = 1;
+            out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || m.al || f.tagAl || '', c: m.c || f.iaCover || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
+          }
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
           if (out.length % 200 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
         }).then(function () { return MV.sleep(250); }).then(one);
@@ -189,7 +207,7 @@
       return Promise.all([one(), one(), one()]).then(function () { return out; });
     }).then(function (out) {
       return saveP.then(function () {
-        var list = out.concat(base), m = out.length + (out.length === 1 ? ' canción publicada' : ' canciones publicadas');
+        var list = out.concat(base), m = out.length + (out.length === 1 ? ' canción publicada' : ' canciones publicadas') + (dup ? ' · ' + dup + ' repetidas no se agregaron' : '');
         busy = false; if (go) go.disabled = false; if (!bgMode && last) MV.closeModal(true); if (task) task.done();
         if (!pre) publish(list, m + ' en Música › De MiVibra'); else return pushQuiet(list).then(function () { return m; });
         return m;
@@ -210,7 +228,25 @@
       '<p id="mu1-msg" class="muted" style="min-height:22px"></p><div class="btns"><button class="btn f" data-act="muOneGo">Publicar</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
   }
   Object.assign(MV.ACT, {
-    muAlbum: function (n) { sel.album = n || ''; MV.rerender(); },
+    muAlbum: function (n) { sel.album = n || ''; ALLN = 200; MV.rerender(); },
+    muAllMore: function () { ALLN += 300; MV.rerender(); },
+    muAllPlay: function (id) { var l = raw().slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); }), i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
+    // Superadministrador: las playlists publicadas como «álbum» pasan a canciones sueltas con su álbum real, y se quitan las repetidas
+    muTidy: function () {
+      if (FIXM) return MV.toast('Ya hay una tarea de Música en curso');
+      var list = raw(), seen = {}, keep = [], dups = 0;
+      list.forEach(function (x) { var k = songKey(x.t, x.a); if (seen[k] != null) { dups++; var o = keep[seen[k]]; if (!o.c && x.c) o.c = x.c; return; } seen[k] = keep.length; keep.push(Object.assign({}, x)); });
+      // Un «álbum» con canciones de varios artistas distintos es una playlist: a cada canción se le busca su álbum real
+      var byAl = {}; keep.forEach(function (x) { if (x.al) (byAl[x.al] = byAl[x.al] || {})[MV.norm(x.a || '')] = 1; });
+      var todo = keep.filter(function (x) { return x.al && (Object.keys(byAl[x.al]).length > 2 || /\b(list|playlist|mix|lista|top|éxitos|exitos|hits|v\d|vol)\b/i.test(x.al)); });
+      FIXM = true; var task = MV.bg ? MV.bg.start('Música: ordenar canciones') : null, i = 0;
+      (function next() {
+        var x = todo[i++];
+        if (!x) { FIXM = false; if (task) task.done(); publish(keep, todo.length + ' canciones separadas de sus playlists · ' + dups + ' repetidas quitadas'); return; }
+        if (task) task.set(i + ' de ' + todo.length + ' · ' + x.t);
+        lookup(x.a, x.t).catch(function () { return {}; }).then(function (m) { x.al = m.al || ''; if (!x.c && m.c) x.c = m.c; MV.sleep(250).then(next); });
+      })();
+    },
     // Superadministrador: carátula real (iTunes) para las canciones sin portada o con la imagen de Internet Archive
     muFixCovers: function () {
       if (FIXM) return MV.toast('Ya estoy completando carátulas');
@@ -278,6 +314,7 @@
       m('Buscando la carátula…');
       (c && al ? Promise.resolve({}) : lookup(a, t)).then(function (x) {
         var s = { id: 'm-' + Date.now().toString(36), t: t, a: a || x.a || '', al: al || x.al || '', c: c || x.c || '', g: x.g || '', u: u, f: u.split('/').pop().split('?')[0], at: Date.now() };
+        if (raw().some(function (y) { return songKey(y.t, y.a) === songKey(s.t, s.a); })) return m('Esa canción ya está publicada (' + s.t + ' · ' + s.a + ')');
         MV.closeModal(true); publish([s].concat(raw()), 'Canción publicada: ' + s.t);
       });
     },

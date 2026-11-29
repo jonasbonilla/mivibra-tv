@@ -66,8 +66,8 @@
     if (cats.indexOf(cat) < 0) cat = 'Todas';
     var w = Q ? MV.norm(Q).split(' ').filter(Boolean) : [];
     var list = all.filter(function (b) { if (w.length) { var t = MV.norm([b.nombre, b.autor, b.categoria, b.descripcion].join(' ')); if (!w.every(function (x) { return t.indexOf(x) >= 0; })) return false; } return cat === 'Todas' || b.categoria === cat; }).map(function (b) { var f = filled(b); if (!f.portada || !f.descripcion) want(b); return f; });
-    var missing = all.filter(function (b) { return !b.portada || !b.descripcion; }).length;
-    return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 12px 0 0">Publicar libro</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
+    var missing = all.filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion; }).length;
+    return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 8px 0 0">Publicar libro</button><button class="btn ghost f sm" data-act="lbFill" style="margin:0 12px 0 0">Buscar carátulas' + (missing ? ' (' + missing + ')' : '') + '</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
       (all.length ? '<div class="booksearch" style="margin-bottom:14px"><input class="in f" id="lbQ" placeholder="Buscar en la Librería: título, autor o tema…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>' : '') +
       (Q ? '<p class="muted" style="margin:0 0 12px">' + (list.length ? list.length + (list.length === 1 ? ' libro' : ' libros') + ' para “' + esc(Q) + '”' : '') + '</p>' : '') +
       (cats.length > 2 ? '<div class="chips" style="margin-bottom:16px">' + cats.map(function (c) { return '<button class="chip f' + (cat === c ? ' on' : '') + '" data-act="lbCat" data-arg="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
@@ -108,6 +108,7 @@
   function fillAll() {
     if (filling) return; filling = true;
     var todo = raw().filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion; }).map(function (b) { return /archive\.org\/services\/img/.test(b.portada || '') ? Object.assign({}, b, { portada: '' }) : b; }), i = 0, got = 0, upd = {};
+    if (!todo.length) { filling = false; return MV.toast('Todos los libros ya tienen portada e información', 3500); }
     var task = MV.bg ? MV.bg.start('Librería: completar fichas') : null;
     MV.modal('<h2>Completar fichas</h2><p class="muted">Busco portada, autor y sinopsis de ' + todo.length + ' libros. Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
     var stop = false; MV.ACT.lbFillStop = function () { stop = true; };
@@ -124,7 +125,7 @@
       if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
       var cached = metaFor(b); if (cached && !cached.c && !b.portada) cached = null;   // sin portada: se vuelve a buscar
       (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') }, true)).catch(function () { return {}; }).then(function (m) {
-        var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; }
+        var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; if (got % 100 === 0) pushQuiet(raw().map(function (y) { return upd[y.id] || y; })); }
         MV.sleep(cached ? 0 : 700).then(next);
       });
     })();

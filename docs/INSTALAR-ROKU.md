@@ -2,7 +2,7 @@
 
 MiVibra TV para Roku es una versión hecha especialmente para Roku: TV en vivo con guía de programación, películas y series de tus listas, addons de Stremio, Plex y Jellyfin, YouTube, música libre y radio, con tu misma cuenta MiVibra.
 
-<p align="center"><img src="capturas/roku-envivo.jpg" width="720" alt="MiVibra TV en Roku"></p>
+<p align="center"><img src="capturas/tv-envivo.jpg" width="720" alt="MiVibra TV en el televisor"></p>
 
 ## Lo que necesitas
 - Un Roku (TV Roku, Roku Express, Streaming Stick…) y un computador conectados al mismo Wi-Fi.

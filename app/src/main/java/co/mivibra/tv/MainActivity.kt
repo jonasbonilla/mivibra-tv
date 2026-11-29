@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     /** Cierres que no son de Java (librerías nativas como Telegram, o Android cerrando la app): Android 11+ guarda el motivo.
      *  Se deja en crash.txt para mostrarlo con el reporte de siempre, junto con el último paso de Telegram. */
+    private fun memFree(): String = try { val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager; val mi = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi); (mi.availMem / 1048576).toString() + " de " + (mi.totalMem / 1048576) + " MB" } catch (_: Exception) { "?" }
     private fun nativeExit() {
         if (android.os.Build.VERSION.SDK_INT < 30) return
         val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -55,11 +56,20 @@ class MainActivity : ComponentActivity() {
         val sp = getSharedPreferences("mv", MODE_PRIVATE)
         if (e.timestamp <= sp.getLong("exitSeen", 0L)) return
         sp.edit().putLong("exitSeen", e.timestamp).apply()
-        if (e.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE && e.reason != android.app.ApplicationExitInfo.REASON_ANR) return
+        // También cuando Android la cierra por memoria o por usar demasiados recursos (para saber por qué se cerró sola)
+        val why = when (e.reason) {
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Cierre en código nativo"
+            android.app.ApplicationExitInfo.REASON_ANR -> "La app dejó de responder"
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Android la cerró por falta de memoria"
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Android la cerró por usar demasiados recursos"
+            android.app.ApplicationExitInfo.REASON_SIGNALED -> if (e.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) "Android la cerró (señal ${e.status})" else return
+            android.app.ApplicationExitInfo.REASON_CRASH -> if (File(filesDir, "crash.txt").exists()) return else "Error en la app"
+            else -> return
+        }
         if (System.currentTimeMillis() - e.timestamp > 3600_000L || File(filesDir, "crash.txt").exists()) return
         val step = try { File(filesDir, "tdlib/step.txt").takeIf { it.exists() }?.readText() } catch (_: Exception) { null }
         File(filesDir, "crash.txt").writeText("Versión " + BuildConfig.VERSION_NAME + " · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE +
-            "\n" + (if (e.reason == android.app.ApplicationExitInfo.REASON_ANR) "La app dejó de responder" else "Cierre en código nativo") + ": " + (e.description ?: "") +
+            "\n" + why + ": " + (e.description ?: "") + " · memoria libre " + memFree() + " · usaba " + (e.pss / 1024) + " MB" +
             (if (step != null) "\nTelegram: $step" else "") + "\nprocesos ABI: " + android.os.Build.SUPPORTED_ABIS.joinToString(",") + " · 64 bits: " + android.os.Process.is64Bit())
     }
 

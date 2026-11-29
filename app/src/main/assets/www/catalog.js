@@ -1291,6 +1291,9 @@
     var m = /archive\.org\/(?:details|download|embed|metadata)\/([^\/?#&]+)(?:\/([^?#]*))?/i.exec(String(u));
     if (!m) return Promise.reject(new Error('No reconozco ese enlace de Internet Archive'));
     var id = decodeURIComponent(m[1]), sub = m[2] ? decodeURIComponent(m[2]).replace(/\/+$/, '') : '', out = [];
+    var zipIn = /^(.*?\.(?:zip|7z|rar))(?:\/(.*))?$/i.exec(sub);
+    // Contenido de un .zip/.7z/.rar del ítem (archive.org/download/ID/Juegos.zip/): cada archivo de adentro se puede bajar suelto
+    if (zipIn && (zipIn[2] || /\/$/.test(m[2] || ''))) return iaZip(id, zipIn[1], '', zipIn[2] || '').then(function () { return out; });
     if (sub && WANT.test(sub)) { var nm0 = sub.split('/').pop(); out.push({ url: 'https://archive.org/download/' + encodeURIComponent(id) + '/' + sub.split('/').map(encodeURIComponent).join('/'), file: nm0, title: fileTitle(nm0), fmt: fmtOf(nm0), pack: PACKX.test(nm0), path: '' }); return Promise.resolve(out); }
     function item(iid, group, only) {
       return MV.getJSON('https://archive.org/metadata/' + encodeURIComponent(iid)).then(function (j) {
@@ -1299,6 +1302,9 @@
         if (j.is_dark || (j.metadata && /^(true|1)$/i.test(String(j.metadata['access-restricted-item'] || '')))) { if (!group) throw new Error('Ese ítem de Internet Archive es de préstamo o restringido: solo se pueden usar los de descarga libre'); return null; }
         var files = j.files.filter(function (f) { SEEN.push(f.name || ''); return WANT.test(f.name || '') && (!only || String(f.name).indexOf(only + '/') === 0) && !/_(thumb|itemimage)\b|__ia_thumb/i.test(f.name); });
         var orig = files.filter(function (f) { return f.source === 'original'; }); if (orig.length) files = orig;
+        // Un ítem que es un solo .zip enorme con toda la colección adentro (típico de ROMs): se publica lo de adentro
+        var big = files.filter(function (f) { return /\.(zip|7z|rar)$/i.test(f.name) && +f.size > 250e6; });
+        if (WANT !== BOOKISH && files.length <= 3 && big.length) return big.reduce(function (pr, f) { return pr.then(function () { return iaZip(iid, f.name, group, ''); }); }, Promise.resolve()).then(function () { return out; });
         var base = (j.server && j.dir ? 'https://archive.org/download/' : 'https://archive.org/download/') + encodeURIComponent(iid) + '/';
         files.forEach(function (f) {
           var nm = String(f.name).split('/').pop(), dir = String(f.name).split('/').slice(0, -1).filter(function (x) { return x !== only; }).join(' / ');
@@ -1306,6 +1312,20 @@
             path: [group, dir].filter(Boolean).join(' / '), ia: iid, iaTitle: j.metadata && (Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title) || '' });
         });
         return out;
+      });
+    }
+    function iaZip(iid, zip, group, inner) {
+      var zu = 'https://archive.org/download/' + encodeURIComponent(iid) + '/' + zip.split('/').map(encodeURIComponent).join('/') + '/';
+      return MV.getText(zu).then(function (html) {
+        var names = [], seen = {}, mm, re1 = /[?&](?:amp;)?file=([^"'&<>]+)/g, re2 = /<a[^>]+href="[^"]*"[^>]*>([^<]+)<\/a>/g;
+        while ((mm = re1.exec(html))) { var n = decodeURIComponent(mm[1].replace(/\+/g, ' ')); if (!seen[n]) { seen[n] = 1; names.push(n); } }
+        if (!names.length) while ((mm = re2.exec(html))) { var n2 = mm[1].trim().replace(/&amp;/g, '&'); if (WANT.test(n2) && !seen[n2]) { seen[n2] = 1; names.push(n2); } }
+        names.forEach(function (n) {
+          SEEN.push(n);
+          if (!WANT.test(n) || (inner && n.indexOf(inner.replace(/\/$/, '') + '/') !== 0)) return;
+          var nm = n.split('/').pop(), dir = n.split('/').slice(0, -1).join(' / ');
+          out.push({ url: zu + n.split('/').map(encodeURIComponent).join('/'), file: nm, title: fileTitle(nm), fmt: fmtOf(nm), pack: PACKX.test(nm), path: [group, dir].filter(Boolean).join(' / '), ia: iid });
+        });
       });
     }
     return item(id, '', sub).then(function (r) {

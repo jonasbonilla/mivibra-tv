@@ -339,7 +339,7 @@
         var seen = MV.cloudSeen ? MV.cloudSeen() : [];
         if (seen.private) throw new Error('Google Drive pide iniciar sesión: comparte la carpeta como «Cualquier persona con el enlace» y vuelve a intentar.');
         if (seen.length) throw new Error('La carpeta tiene ' + seen.length + ' elementos pero ninguno es un juego de ' + x.name + ' (' + exts.join(', ') + '). Por ejemplo: ' + seen.slice(0, 4).join(', '));
-        throw new Error('No pude leer nada en esa carpeta. Revisa que el enlace sea de la carpeta (drive.google.com/drive/folders/…) y que esté compartida como «Cualquier persona con el enlace».');
+        throw new Error(/archive\.org/i.test(url) ? 'No pude leer ese ítem de Internet Archive. Usa el enlace del ítem (archive.org/details/…) o el de su lista de archivos (archive.org/download/…).' : 'No pude leer nada en esa carpeta. Revisa que el enlace sea de la carpeta (drive.google.com/drive/folders/…) y que esté compartida como «Cualquier persona con el enlace».');
       }
       var have = {}; extraRaw().forEach(function (g) { have[g.url] = 1; });
       files = files.filter(function (f) { return !have[f.url]; });

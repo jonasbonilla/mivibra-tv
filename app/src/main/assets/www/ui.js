@@ -6104,19 +6104,21 @@
   };
 
   VIEWS.utils = function () {
-    return top('Utilidades') + '<div class="utilgrid">' + UTILS.map(function (u, i) {
-      return '<button class="utile glass f" data-act="nav" data-arg="' + u[0] + '" data-fid="u-' + u[0] + '" style="animation-delay:' + i * 0.05 + 's"><span class="uic">' + IC[u[2]] + '</span><b>' + u[1] + '</b><span>' + u[3] + '</span></button>';
-    }).join('') +
-      '<button class="utile glass f" data-act="nav" data-arg="webvids" data-fid="u-webvids"><span class="uic">' + IC.globe + '</span><b>Mis páginas</b><span>Videos de tus páginas web</span></button>' +
-      '<button class="utile glass f" data-act="nav" data-arg="streams" data-fid="u-streams"><span class="uic">' + IC.play + '</span><b>Twitch y Kick</b><span>Transmisiones en vivo aquí mismo</span></button>' +
-      '<button class="utile glass f" data-act="openDiag" data-fid="u-diag"><span class="uic">' + IC.settings + '</span><b>' + (MV.device.desktop ? 'Soporte MiVibra PC' : MV.device.tv ? 'Soporte MiVibra · TV box' : 'Diagnóstico MiVibra') + '</b><span>' + (MV.device.desktop ? 'Diagnóstico, limpieza y optimización de Windows' : 'Revisa y optimiza este equipo') + '</span></button>' +
-      '<button class="utile glass f" data-act="nav" data-arg="sports" data-fid="u-sports"><span class="uic">' + (IC.sports || IC.trophy) + '</span><b>Deportes</b><span>Partidos de hoy y mañana, tus equipos y avisos</span></button>' +
-      '<button class="utile glass f" data-act="nav" data-arg="photos" data-fid="u-photos"><span class="uic">' + IC.image + '</span><b>Fotos</b><span>Galería, USB, Drive, MEGA o desde el celular</span></button>' +
-      '' +
-      '<button class="utile glass f" data-act="nav" data-arg="achievements" data-fid="u-ach"><span class="uic">' + IC.trophy + '</span><b>Logros</b><span>' + (MV.ach ? 'Nivel ' + MV.ach.level().n + ' · ' + MV.ach.level().title : 'Tu nivel y medallas') + '</span></button>' +
-      '<button class="utile glass f" data-act="adultOpen" data-fid="u-adult"><span class="uic">' + IC.lock + '</span><b>+18</b><span>' + (MV.adultOk() ? 'Desbloqueado' : 'Protegido con PIN') + '</span></button>' +
-      (A && A.remoteFind && !(MV.device && MV.device.tv) ? '<button class="utile glass f" data-act="nav" data-arg="phoneRemote" data-fid="u-phremote"><span class="uic">' + IC.phone + '</span><b>Control de la TV</b><span>Usa este celular como control de tu TV</span></button>' : '') +
-      '<button class="utile glass f" data-act="go" data-arg="settings" data-fid="u-remote" onclick="MV.remoteTab&&MV.remoteTab()"><span class="uic">' + IC.phone + '</span><b>Celular como control</b><span>Control remoto y mando de juegos</span></button></div>';
+    // Organizadas por secciones, con tarjetas compactas (ícono + nombre + una línea)
+    var U = {}; UTILS.forEach(function (u) { U[u[0]] = u; });
+    var n = 0;
+    function t(act, arg, ic, name, sub, fid, extra) { return '<button class="utile glass f" data-act="' + act + '"' + (arg ? ' data-arg="' + arg + '"' : '') + ' data-fid="u-' + fid + '"' + (extra || '') + ' style="animation-delay:' + (n++) * 0.03 + 's"><span class="uic">' + ic + '</span><span class="ut"><b>' + name + '</b><span>' + sub + '</span></span></button>'; }
+    function u(id) { var x = U[id]; return x ? t('nav', x[0], IC[x[2]], x[1], x[3], x[0]) : ''; }
+    function sec(title, tiles) { tiles = tiles.filter(Boolean); return tiles.length ? '<h3 class="usec">' + title + '</h3><div class="utilgrid">' + tiles.join('') + '</div>' : ''; }
+    var diag = t('openDiag', '', IC.settings, MV.device.desktop ? 'Soporte MiVibra PC' : MV.device.tv ? 'Soporte MiVibra · TV box' : 'Diagnóstico MiVibra', MV.device.desktop ? 'Diagnóstico, limpieza y optimización' : 'Revisa y mejora tu equipo', 'diag');
+    return top('Utilidades') +
+      sec('Música y audio', [u('music'), u('podcast'), u('radio')]) +
+      sec('Videos y en vivo', [u('youtube'), t('nav', 'streams', IC.play, 'Twitch y Kick', 'Transmisiones en vivo aquí mismo', 'streams'), t('nav', 'sports', IC.sports || IC.trophy, 'Deportes', 'Partidos de hoy y mañana, tus equipos', 'sports'), u('telegram'), t('nav', 'webvids', IC.globe, 'Mis páginas', 'Videos de tus páginas web', 'webvids')]) +
+      sec('Juegos, lectura y cursos', [u('games'), u('books'), u('cursos'), t('nav', 'achievements', IC.trophy, 'Logros', MV.ach ? 'Nivel ' + MV.ach.level().n + ' · ' + MV.ach.level().title : 'Tu nivel y medallas', 'ach')]) +
+      sec('Herramientas', [t('nav', 'photos', IC.image, 'Fotos', 'Galería, USB, Drive, MEGA o el celular', 'photos'), u('browser'),
+        A && A.remoteFind && !(MV.device && MV.device.tv) ? t('nav', 'phoneRemote', IC.phone, 'Control de la TV', 'Usa este celular como control', 'phremote') : '',
+        t('go', 'settings', IC.phone, 'Celular como control', 'Control remoto y mando de juegos', 'remote', ' onclick="MV.remoteTab&&MV.remoteTab()"'),
+        diag, t('adultOpen', '', IC.lock, '+18', MV.adultOk() ? 'Desbloqueado' : 'Protegido con PIN', 'adult')]);
   };
 
   // ---------- Twitch y Kick dentro de MiVibra (reproductores oficiales incrustados) ----------

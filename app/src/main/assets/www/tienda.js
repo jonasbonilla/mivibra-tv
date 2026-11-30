@@ -691,6 +691,7 @@
     tdDel: function (id) { var g = byId(id); if (!g) return; MV.confirm('¿Desinstalar ' + g.nombre + '?', 'Se borra de este equipo para liberar espacio. Lo puedes volver a descargar gratis cuando quieras.', 'Desinstalar').then(function (ok) { if (ok) { MV.closeModal(true); uninstall(g); } }); }
   });
 
+  if (MV.on) MV.on('bigLoaded', function (k) { if (k === 'tiendaExtra' && MV.viewName && MV.viewName() === 'tienda' && !MV.modalOpen()) MV.rerender(); });
   if (MV.on) MV.on('acct', function () { if (MV.viewName && (MV.viewName() === 'tienda' || MV.viewName() === 'movimiento') && !MV.modalOpen()) MV.rerender(); });
   // Al abrir la app se revisa la tienda en segundo plano (para avisar de novedades y mostrar los juegos en Movimiento)
   load().then(function () { if (MV.viewName && MV.viewName() === 'movimiento' && !MV.modalOpen()) MV.rerender(); });

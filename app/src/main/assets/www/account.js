@@ -102,7 +102,11 @@
           chunkUnsub[n][i] = partDoc(n + '-' + i).onSnapshot(function (cs) { parts[i] = cs.exists && Array.isArray((cs.data() || {}).items) ? cs.data().items : []; done(); }, function () { parts[i] = []; done(); });
         })(i);
         done();
-      }, function (e) { partUnsub[n] = null; partState[n] = /permission/i.test(e.code || e.message) ? 'denied' : 'none'; mergeParts(); });
+      }, function (e) {
+        // Si la conexión falla NO se da por vacía (antes quedaba como «no hay nada» y se podía guardar encima); se reintenta
+        partUnsub[n] = null; partState[n] = /permission/i.test(e.code || e.message) ? 'denied' : 'error'; mergeParts();
+        if (partState[n] === 'error') setTimeout(function () { if (!partUnsub[n]) listenParts(); }, 15000);
+      });
     });
   }
   /** Guarda una lista grande en pedazos de ~700 KB */
@@ -142,6 +146,14 @@
       var rest = {}; Object.keys(extra).forEach(function (f) { if (!PARTS[f]) rest[f] = extra[f]; });
       return Promise.all(partFields.map(function (f) {
         var n = PARTS[f];
+        // Candado: nunca se guarda una tienda sin haberla leído antes de la nube, ni se reemplaza por una con
+        // muchos menos elementos (eso solo pasa si algo salió mal; borrar de a uno sigue funcionando)
+        if (partState[n] !== 'ok' && partState[n] !== 'none' && partState[n] !== 'denied') return Promise.reject(new Error('aún no se ha leído la ' + n + ' de la nube; inténtalo en un momento'));
+        var had = partState[n] === 'ok' && partData[n] ? partData[n].length : 0, now = (extra[f] || []).length;
+        if (had > 30 && now < had * 0.6 && !acct.allowShrink) {
+          try { MV.idbSet('bk:' + n + ':' + Date.now(), partData[n]); } catch (e) {}
+          return Promise.reject(new Error('se iba a reemplazar la ' + n + ' (' + had + ') por solo ' + now + ' elementos; no se guardó para no perder nada'));
+        }
         return writeChunked(n, extra[f], MV.sync.user.email).then(function () {
           partState[n] = 'ok'; partData[n] = extra[f];
           // Ya está en su documento: se saca del de las listas

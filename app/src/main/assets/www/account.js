@@ -413,7 +413,13 @@
     return MV.sync.load().then(function () {
       return new Promise(function (res) {
         var done = false;
-        var off = firebase.auth().onAuthStateChanged(function (u) { if (done) return; done = true; off(); if (!u) acct.status = 'out'; res(u); });
+        var off = firebase.auth().onAuthStateChanged(function (u) {
+          if (done) return; done = true; off();
+          if (u) return res(u);
+          // TV (Samsung/LG): si el equipo no guardó la sesión de Firebase (o la app se reinició justo al entrar),
+          // se recupera con el permiso de Google que dejó el inicio con código, sin pedir un código nuevo
+          restoreTv().then(function (u2) { if (!u2) acct.status = 'out'; res(u2 || null); });
+        });
       });
     }).catch(function (e) { acct.status = 'out'; acct.error = e.message; return null; });
   };
@@ -426,6 +432,23 @@
     });
   };
 
+  // ---------- Sesión del TV guardada en el propio equipo (inicio con código) ----------
+  var RK = 'mv:gRefresh';
+  function tvTrace(m) { try { localStorage.setItem('mv:loginTrace', JSON.stringify({ m: String(m).slice(0, 300), t: Date.now() })); } catch (e) {} }
+  acct.loginTrace = function () { try { var x = JSON.parse(localStorage.getItem('mv:loginTrace') || 'null'); return x && Date.now() - x.t < 3 * 3600e3 ? x.m : ''; } catch (e) { return ''; } };
+  function keepRefresh(t) { if (t && t.refresh_token) try { localStorage.setItem(RK, t.refresh_token); } catch (e) {} }
+  function restoreTv() {
+    var rt = ''; try { rt = localStorage.getItem(RK) || ''; } catch (e) {}
+    if (!rt || !C.tvClientId) return Promise.resolve(null);
+    return post('https://oauth2.googleapis.com/token', { client_id: C.tvClientId, client_secret: C.tvClientSecret, refresh_token: rt, grant_type: 'refresh_token' }).then(function (t) {
+      if (!t.id_token) {
+        if (t.error === 'invalid_grant') try { localStorage.removeItem(RK); } catch (e) {}
+        tvTrace('No se pudo recuperar la sesión guardada: ' + (t.error_description || t.error || 'sin respuesta'));
+        return null;
+      }
+      return withToken(t.id_token, t.access_token).then(function (r) { tvTrace('Sesión recuperada en este equipo'); return (r && r.user) || firebase.auth().currentUser; });
+    }).catch(function (e) { tvTrace('Sesión guardada: ' + ((e && (e.message || e.code)) || 'error')); return null; });
+  }
   function withToken(idToken, accessToken) {
     var cred = firebase.auth.GoogleAuthProvider.credential(idToken || null, accessToken || null);
     return firebase.auth().signInWithCredential(cred);
@@ -465,7 +488,10 @@
             }).then(function (t) {
               if (gen !== pollGen) return;
               netFail = 0;
-              if (t.id_token) { polling = null; return withToken(t.id_token, t.access_token).then(res, rej); }
+              if (t.id_token) {
+                polling = null; keepRefresh(t); tvTrace('Google aprobó el código; entrando…');
+                return withToken(t.id_token, t.access_token).then(function (r) { tvTrace('Entró con el código'); res(r); }, function (e) { tvTrace('Firebase no aceptó la entrada: ' + (e.code || e.message)); rej(e); });
+              }
               if (t.error === 'authorization_pending') return tick();
               if (t.error === 'slow_down') { wait += 5000; return tick(); }
               polling = null;
@@ -474,6 +500,7 @@
               if (t.error === 'invalid_grant' || /already exchanged/i.test(t.error_description || '')) {
                 var u = window.firebase && firebase.auth && firebase.auth().currentUser;
                 if (u) return res(u);
+                tvTrace('La respuesta de Google se perdió al aprobar (código ya usado)');
                 var ex = new Error('Se cortó la conexión justo cuando aprobaste. Aprueba este código nuevo.'); ex.code = 'exchanged'; return rej(ex);
               }
               rej(new Error(t.error === 'access_denied' ? 'Se canceló el inicio de sesión' : t.error === 'expired_token' ? 'El código venció, pide uno nuevo' : (t.error_description || t.error || 'No se pudo iniciar sesión')));
@@ -489,6 +516,7 @@
   acct.signOut = function () {
     acct.stopCode();
     // Al salir, el equipo queda limpio para la siguiente cuenta (lo tuyo sigue guardado en la nube)
+    try { localStorage.removeItem(RK); } catch (e) {}
     return MV.sync.push().catch(function () {}).then(function () { return MV.sync.signOut(); }).then(function () {
       MV.resetUserData(); MV.save('lastUid', null);
     });

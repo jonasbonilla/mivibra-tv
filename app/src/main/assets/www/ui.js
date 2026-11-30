@@ -385,8 +385,10 @@
   }
   function lastErrHtml() {
     var x = null; try { x = JSON.parse(localStorage.getItem('mv:lastErr') || 'null'); } catch (e) {}
-    if (!x || Date.now() - x.t > 3600e3) return '';
-    return '<p class="muted" style="font-size:12px;margin-top:10px;max-width:640px;text-align:center;opacity:.7">Último error: ' + esc(x.m) + '</p>';
+    var tr = MV.acct && MV.acct.loginTrace ? MV.acct.loginTrace() : '';
+    var h = tr ? '<p class="muted" style="font-size:12px;margin-top:10px;max-width:640px;text-align:center;opacity:.7">Último intento de entrada: ' + esc(tr) + '</p>' : '';
+    if (!x || Date.now() - x.t > 3600e3) return h;
+    return h + '<p class="muted" style="font-size:12px;margin-top:6px;max-width:640px;text-align:center;opacity:.7">Último error: ' + esc(x.m) + '</p>';
   }
   VIEWS.login = function () {
     var A = MV.acct, st = A.status;

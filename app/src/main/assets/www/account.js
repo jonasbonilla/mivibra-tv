@@ -350,33 +350,45 @@
   }
 
   /** Inicio con código (para TV): se aprueba desde el celular en google.com/device. */
-  var polling = null;
+  var polling = null, pollGen = 0;
   acct.startCode = function (onCode) {
     acct.stopCode();
+    var gen = pollGen, netFail = 0;
     return post('https://oauth2.googleapis.com/device/code', { client_id: C.tvClientId, scope: 'openid email profile' }).then(function (d) {
       if (!d.device_code) throw new Error(d.error_description || d.error || 'Google no entregó el código');
       onCode({ code: d.user_code, url: d.verification_url || 'https://www.google.com/device', expires: Date.now() + (d.expires_in || 1800) * 1000 });
       var wait = Math.max(5, d.interval || 5) * 1000;
       return new Promise(function (res, rej) {
-        function tick() {
+        function tick(ms) {
+          if (gen !== pollGen) return;   // se canceló o se pidió otro código: este se detiene del todo
           polling = setTimeout(function () {
+            if (gen !== pollGen) return;
             post('https://oauth2.googleapis.com/token', {
               client_id: C.tvClientId, client_secret: C.tvClientSecret, device_code: d.device_code,
               grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
             }).then(function (t) {
+              if (gen !== pollGen) return;
+              netFail = 0;
               if (t.id_token) { polling = null; return withToken(t.id_token, t.access_token).then(res, rej); }
               if (t.error === 'authorization_pending') return tick();
               if (t.error === 'slow_down') { wait += 5000; return tick(); }
               polling = null;
+              // Google ya entregó la entrada pero la respuesta se perdió en el camino (pasa en algunos TV):
+              // si la sesión quedó abierta, listo; si no, se pide un código nuevo
+              if (t.error === 'invalid_grant' || /already exchanged/i.test(t.error_description || '')) {
+                var u = window.firebase && firebase.auth && firebase.auth().currentUser;
+                if (u) return res(u);
+                var ex = new Error('Se cortó la conexión justo cuando aprobaste. Aprueba este código nuevo.'); ex.code = 'exchanged'; return rej(ex);
+              }
               rej(new Error(t.error === 'access_denied' ? 'Se canceló el inicio de sesión' : t.error === 'expired_token' ? 'El código venció, pide uno nuevo' : (t.error_description || t.error || 'No se pudo iniciar sesión')));
-            }).catch(function () { tick(); });
-          }, wait);
+            }).catch(function () { if (gen !== pollGen) return; netFail++; tick(Math.min(wait, 2000 * netFail)); });
+          }, ms || wait);
         }
         tick();
       });
     });
   };
-  acct.stopCode = function () { if (polling) { clearTimeout(polling); polling = null; } };
+  acct.stopCode = function () { pollGen++; if (polling) { clearTimeout(polling); polling = null; } };
 
   acct.signOut = function () {
     acct.stopCode();

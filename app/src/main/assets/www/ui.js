@@ -4355,7 +4355,11 @@
     loginCode: function () {
       if (loginAsk || loginCode) return;   // OK presionado dos veces: no se pide otro código
       MV.acct.error = ''; loginAsk = true; MV.rerender();
-      MV.acct.startCode(function (c) { loginAsk = false; loginCode = c; loginShownAt = Date.now(); MV.rerender(); }).then(afterLogin).catch(function (e) { loginAsk = false; loginCode = null; loginFail(e); });
+      MV.acct.startCode(function (c) { loginAsk = false; loginCode = c; loginShownAt = Date.now(); MV.rerender(); }).then(afterLogin).catch(function (e) {
+        loginAsk = false; loginCode = null; loginFail(e);
+        // La respuesta de Google se perdió: se muestra un código nuevo solo
+        if (e && e.code === 'exchanged') setTimeout(function () { var m = MV.acct.error; MV.ACT.loginCode(); MV.acct.error = m; }, 400);
+      });
     },
     loginCancel: function () {
       // En algunos TV el mismo OK que pidió el código llega otra vez y caía en "Cancelar"

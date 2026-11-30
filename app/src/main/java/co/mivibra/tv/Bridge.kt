@@ -862,6 +862,12 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** Imagen que trae el propio juego (PSP, Nintendo DS) */
+    @JavascriptInterface
+    fun gameArt(id: String, json: String) {
+        dl.execute { try { reply(id, true, GameArt.read(JSONObject(json))) } catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo leer el juego") } }
+    }
+
     /** Portada y sinopsis que trae el propio EPUB (sin bajarlo entero cuando el servidor lo permite). */
     @JavascriptInterface
     fun bookMeta(id: String, json: String) {

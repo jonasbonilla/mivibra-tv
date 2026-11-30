@@ -21,6 +21,7 @@
       if (pane) { if (+pane.getAttribute('data-n') !== tasks.length) { if (MV.rerenderQuiet) MV.rerenderQuiet(); else MV.rerender(); } else tasks.forEach(function (t, i) { var e = document.getElementById('bgt-' + i); if (e) e.textContent = (t.paused ? 'En pausa · ' : '') + (t.text || 'Trabajando…'); var b = document.getElementById('bgb-' + i); if (b) b.textContent = t.paused ? '▶ Seguir' : '⏸ Pausar'; }); }
       box.innerHTML = tasks.map(function (t, i) { return '<div style="padding:9px 14px;border-radius:14px;background:rgba(30,32,36,.9);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.3);display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b style="display:block">' + MV.esc(t.label) + (t.paused ? ' · en pausa' : '') + '</b><span style="opacity:.85">' + MV.esc(t.text || 'Trabajando…') + '</span></div>' +
         (t.canPause ? '<button class="f" data-act="bgPause" data-arg="' + i + '" style="pointer-events:auto;flex:none;border:1px solid rgba(255,255,255,.3);background:' + (t.paused ? '#3ecf8e' : 'rgba(255,255,255,.12)') + ';color:' + (t.paused ? '#06210f' : '#fff') + ';border-radius:999px;padding:7px 12px;font:700 12px Inter,system-ui,sans-serif">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button>' : '') +
+          (t.canPause && !t.stopped ? '<button class="f" data-act="bgStop" data-arg="' + i + '" aria-label="Detener" title="Detener (lo ya hecho queda guardado)" style="pointer-events:auto;flex:none;border:1px solid rgba(255,255,255,.3);background:rgba(229,51,63,.85);color:#fff;border-radius:999px;padding:7px 12px;font:700 12px Inter,system-ui,sans-serif">■ Detener</button>' : '') +
           (i === 0 ? '<button class="f" data-act="bgHide" aria-label="Ocultar la barra de cargas" title="Ocultar (las ves en Ajustes › Mis cargas)" style="pointer-events:auto;flex:none;width:30px;height:30px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;border-radius:50%;font:700 13px Inter,system-ui,sans-serif">✕</button>' : '') + '</div>'; }).join('');
     }
     return {
@@ -29,6 +30,14 @@
         // Notificación del sistema: así sigue aunque salgas de la app
         if (A && A.bgStart) try { A.bgStart(/^Descargando/.test(label) ? label : 'Publicando · ' + label); } catch (e) {}
         var waiters = []; t.canPause = true;   // el botón Pausar sale desde el principio
+        t.stop = function () {
+          t.stopped = true; t.paused = false; t.text = 'Deteniendo… guardando lo que ya se hizo'; paint();
+          var w = waiters.splice(0); w.forEach(function (r) { r(); });
+          // ya no se retoma sola al abrir la app
+          var q = /^Librería/.test(label) ? 'pubQ_libreria' : /^Música/.test(label) ? 'pubQ_musica' : /^Tienda/.test(label) ? 'pubQ_tienda' : '';
+          if (q) MV.save(q, null);
+          MV.bgStopAt = MV.bgStopAt || {}; MV.bgStopAt[label.split(':')[0]] = Date.now();
+        };
         t.toggle = function () { t.paused = !t.paused; paint(); if (A && A.bgUpdate) try { A.bgUpdate(t.paused ? 'En pausa · ' + (t.text || '') : t.text || 'Siguiendo…'); } catch (e) {} if (!t.paused) { var w = waiters; waiters = []; w.forEach(function (f) { f(); }); } };
         return {
           /** Antes de cada elemento: si está en pausa, espera a que toques «Seguir» */
@@ -36,7 +45,9 @@
             t.canPause = true;
             // LG/Samsung: mientras ves un video la publicación espera (comparten el mismo hilo y el video se trababa)
             if (MV.playing && MV.device && MV.device.webtv) return new Promise(function (r) { (function w() { if (MV.playing) setTimeout(w, 2000); else r(); })(); }).then(g);
-            if (!t.paused) return Promise.resolve(); paint(); return new Promise(function (r) { waiters.push(r); }); },
+            if (t.stopped || !t.paused) return Promise.resolve(); paint(); return new Promise(function (r) { waiters.push(r); }); },
+          /** Se tocó «Detener»: la carga termina de guardar lo que ya hizo y no sigue */
+          stopped: function () { return !!t.stopped; },
           pause: function () { if (!t.paused) t.toggle(); },
           _paused: function () { return !!t.paused; },
           set: function (x) { t.text = x; paint(); var n = Date.now(); if (A && A.bgUpdate && n - last > 1000) { last = n; try { A.bgUpdate(x); } catch (e) {} } },
@@ -46,7 +57,8 @@
       busy: function () { return tasks.length; },
       list: function () { return tasks.slice(); },
       repaint: function () { paint(); },
-      toggle: function (i) { var t = tasks[+i]; if (t && t.toggle) t.toggle(); }
+      toggle: function (i) { var t = tasks[+i]; if (t && t.toggle) t.toggle(); },
+      stop: function (i) { var t = tasks[+i]; if (t && t.stop) t.stop(); }
     };
   })();
   /** MEGA error 509 (límite de descarga gratis): la carga espera 30 min y sigue sola donde iba */
@@ -56,10 +68,19 @@
     var t = 'MEGA llegó a su límite de descarga gratis. Sigo solo a las ' + at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (task && task.set) task.set(t);
     if (!MV._qToast || Date.now() - MV._qToast > 600000) { MV._qToast = Date.now(); MV.toast(t + ' (no se pierde nada de lo avanzado)', 7000); }
-    return MV.sleep(30 * 60000).then(function () { return task && task.gate ? task.gate() : null; });
+    var end = Date.now() + 30 * 60000;
+    // se espera de a poco para que «Detener» funcione al instante
+    function w() { if (task && task.stopped && task.stopped()) return Promise.resolve(); if (Date.now() >= end) return task && task.gate ? task.gate() : null; return MV.sleep(5000).then(w); }
+    return w();
   };
   if (window.MV && window.MV.ACT) {
     window.MV.ACT.bgPause = function (i) { window.MV.bg.toggle(i); };
+    window.MV.ACT.bgStop = function (i) {
+      var MV = window.MV, t = MV.bg.list()[+i]; if (!t) return;
+      // Doble confirmación tocando otra vez (en TV no hay ventanas de confirmar cómodas)
+      if (t._askStop && Date.now() - t._askStop < 5000) { MV.bg.stop(i); MV.toast('Carga detenida. Lo que ya se publicó queda guardado.', 4500); return; }
+      t._askStop = Date.now(); MV.toast('Toca «Detener» otra vez para confirmar', 3000);
+    };
     window.MV.ACT.bgHide = function () { MV._bgHid = true; MV.save('bgHide', true); MV.bg.repaint(); if (document.getElementById('bgPane')) MV.rerender(); MV.toast('Las cargas siguen trabajando: míralas en Ajustes › Mis cargas', 4500); };
     window.MV.ACT.bgShow = function () { var h = !(MV._bgHid != null ? MV._bgHid : MV.load('bgHide', false)); MV._bgHid = h; MV.save('bgHide', h); MV.bg.repaint(); if (MV.rerenderQuiet) MV.rerenderQuiet(); else MV.rerender(); };
   }
@@ -70,7 +91,7 @@
     return '<div class="panel glass" id="bgPane" data-n="' + ts.length + '"><h2>Mis cargas</h2><p>Publicaciones y descargas que están trabajando en segundo plano. Siguen aunque salgas de la app.</p>' +
       (ts.length ? ts.map(function (t, i) {
         return '<div class="line"><div class="t"><b>' + esc(t.label) + '</b><span id="bgt-' + i + '">' + esc((t.paused ? 'En pausa · ' : '') + (t.text || 'Trabajando…')) + '</span></div>' +
-          (t.canPause ? '<button class="btn ghost sm f" id="bgb-' + i + '" data-act="bgPause" data-arg="' + i + '">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button>' : '') + '</div>';
+          (t.canPause && !t.stopped ? '<button class="btn ghost sm f" id="bgb-' + i + '" data-act="bgPause" data-arg="' + i + '">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button><button class="btn ghost sm f" data-act="bgStop" data-arg="' + i + '">■ Detener</button>' : '') + '</div>';
       }).join('') : '<p class="muted">Ahora no hay ninguna carga en curso.</p>') +
       (Q.length ? '<p class="muted" style="margin-top:10px">Pendiente: ' + esc(Q.join(' · ')) + '</p>' : '') +
       '<div class="line"><div class="t"><b>Barra de cargas en pantalla</b><span>' + (hid ? 'Oculta: las cargas solo se ven aquí' : 'Visible abajo a la izquierda mientras hay cargas') + '</span></div><button class="btn ghost sm f" data-act="bgShow">' + (hid ? 'Mostrar' : 'Ocultar') + '</button></div></div>';
@@ -121,8 +142,10 @@
   function needsUpdate(g) { var i = ST.inst[g.id]; return !!(i && !i.remote && g.huella && i.huella !== g.huella); }
   function updates() { return allCat().filter(needsUpdate); }
   function mb(b) { return b ? (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)) + ' MB' : ''; }
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   function media(p) {
-    p = p || ''; var m = p.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{10,})/);
+    p = p || '';
+    if (/^mvdoc:/.test(p)) return (MV.ptSrc && MV.ptSrc(p)) || BLANK;   // imagen sacada del propio juego (guardada en la nube) var m = p.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{10,})/);
     if (m) return /\.(mp4|webm)|video/i.test(p) ? 'https://drive.usercontent.google.com/download?id=' + m[1] + '&export=download&confirm=t' : 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1280';
     if (/dropbox\.com\//.test(p)) return p.replace(/[?&](dl|raw)=\d/, '') + (p.indexOf('?') < 0 ? '?' : '&') + 'raw=1';
     return /^https?:/.test(p) ? p : BASE + p;
@@ -349,11 +372,25 @@
           if (!g.jugadores && m.modes) g.jugadores = m.modes;
         }
       }
-      // Sin carátula de consola: la imagen de la ficha de Wikipedia o la del ítem de Internet Archive
-      if (!g.portada && m.img && !saga) g.portada = m.img;
       if (!g.corto) g.corto = x.name;
-      return g;
+      if (g.portada) return g;
+      // Sin carátula en la base pública: la imagen que trae el propio juego (PSP, Nintendo DS)
+      return gameArt(g).then(function (ok) {
+        // Si tampoco: la imagen de la ficha de Wikipedia o la del ítem de Internet Archive
+        if (!ok && !g.portada && m.img && !saga) g.portada = m.img;
+        return g;
+      });
     });
+  }
+  function gameArt(g) {
+    var A = window.Android;
+    if (!(A && A.gameArt && MV.acct && MV.acct.putImg && MV.acct.isAdmin && MV.acct.isAdmin()) || !g.url) return Promise.resolve(false);
+    if (!/\.(iso|pbp|nds|dsi)$/i.test(g.archivo || g.url || '')) return Promise.resolve(false);
+    return MV.call('gameArt', [JSON.stringify({ url: g.url, file: g.archivo || '' })]).then(function (d) {
+      if (!d || !d.c) return false;
+      var pn = 'pg-' + String(g.id || Date.now().toString(36)).replace(/[^\w-]/g, '_');
+      return MV.acct.putImg(pn, d.c).then(function () { g.portada = 'mvdoc:' + pn; return true; });
+    }).catch(function () { return false; });
   }
   function cap1(t) { t = String(t || '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
   function readForm() { FIELDS.forEach(function (f) { var el = document.getElementById('tdf-' + f[0]); if (el) F[f[0]] = el.value.trim(); }); var d = document.getElementById('tdf-dest'); if (d) F.destacado = d.checked; }
@@ -485,7 +522,7 @@
         files = files.filter(function (f) { return !have[f.url]; });
         if (!files.length) return;
         var i = 0, done = 0;
-        function one() { return (task && task.gate ? task.gate() : Promise.resolve()).then(one0); }
+        function one() { return (task && task.gate ? task.gate() : Promise.resolve()).then(function () { if (task && task.stopped && task.stopped()) return; return one0(); }); }
       function one0() {
           var f = files[i++]; if (!f) return Promise.resolve();
           var file = f.file || f.title, name = (MV.cleanRomName ? MV.cleanRomName(file) : file.replace(/\.[^.]+$/, '')) || file;
@@ -503,7 +540,8 @@
     // Lo que falta queda guardado: si actualizas la app o se cierra, se retoma solo al abrirla
     var saveQ = function (k) { var rest = urls.slice(k); MV.save('pubQ_tienda', rest.length ? { urls: rest, sys: RD.sys, cred: cred } : null); };
     saveQ(0);
-    urls.reduce(function (p, u, k) { return p.then(function () { return oneLink(u, k + 1); }).then(function () { return flush(); }).then(function () { saveQ(k + 1); }); }, Promise.resolve()).then(flush).then(function () {
+    var t0 = Date.now();
+    urls.reduce(function (p, u, k) { return p.then(function () { if (MV.bgStopAt && MV.bgStopAt.Tienda > t0) return; return oneLink(u, k + 1); }).then(function () { return flush(); }).then(function () { saveQ(k + 1); }); }, Promise.resolve()).then(flush).then(function () {
       RD.busy = false; if (go) go.disabled = false;
       var m = total ? total + (total === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda' : 'No había juegos nuevos para publicar';
       if (errs.length) m += ' · ' + errs.join(' · ');
@@ -539,6 +577,7 @@
       FIX.busy = true; var task = MV.bg.start('Tienda: carátulas'), i = 0, got = 0, upd = {}, n = 0, saving = Promise.resolve();
       var save = function () { var u = upd; upd = {}; if (!Object.keys(u).length) return Promise.resolve(); return pushQuiet(extraRaw().map(function (g) { return u[g.id] || g; })); };
       (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
+        if (task && task.stopped && task.stopped()) i = 1e9;
         var g = todo[i++];
         if (!g) { saving.then(save).then(function () { FIX.busy = false; task.done(got + ' de ' + todo.length + ' carátulas encontradas'); MV.rerender(); }); return; }
         task.set(i + ' de ' + todo.length + ' · encontradas ' + got);

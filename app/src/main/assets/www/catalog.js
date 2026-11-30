@@ -1665,10 +1665,39 @@
     if (!had) { S.loading = true; S.loadMsg = 'Cargando tus listas…'; MV.emit('catalog'); }
     var lists = S.lists.filter(function (l) { return MV.listOn(l); });
     var failed = [];
-    return pool(lists, (MV.lowMem || (MV.device && MV.device.tv)) ? 1 : 2, function (l) {
-      var f = typeof force === 'function' ? force(l) : force;
-      return loadList(l, f, false, !f).catch(function (e) { failed.push(l.name + ': ' + e.message); if (!l.count) l.zeroLoads = (l.zeroLoads || 0) + 1; return []; });
-    }).then(function (all) {
+    // Primera vez en el equipo: antes no se mostraba NADA hasta terminar la última lista (con muchas listas o una lenta,
+    // los usuarios esperaban más de media hora). Ahora: las listas rápidas primero, se muestra lo que va llegando
+    // y una lista que tarda demasiado no frena a las demás (se reintenta después, en segundo plano).
+    var RANK = { m3u: 0, web: 0, fb: 0, xtream: 1, mvplugin: 2, stremio: 3, mac: 4, stalker: 4 };
+    var order = lists.map(function (l, i) { return i; }).sort(function (a, b) { return (RANK[lists[a].type] == null ? 2 : RANK[lists[a].type]) - (RANK[lists[b].type] == null ? 2 : RANK[lists[b].type]) || a - b; });
+    var part = new Array(lists.length), doneN = 0, lastShow = 0, showing = false, TV = MV.lowMem || (MV.device && MV.device.tv);
+    function showPartial() {
+      if (had || showing) return;
+      var gap = S.items && S.items.length ? (TV ? 25000 : 10000) : 0;
+      if (Date.now() - lastShow < gap) return;
+      showing = true; lastShow = Date.now();
+      combine(lists.map(function (l, j) { return part[j] || []; }), true).then(function (ok) {
+        showing = false;
+        if (ok !== false && S.items && S.items.length && S.loading) { S.loading = false; MV.emit('catalog'); }
+        else if (ok !== false) MV.emit('catalog');
+      }, function () { showing = false; });
+    }
+    var LIMIT = TV ? 150000 : 120000;
+    return pool(order, TV ? 1 : 3, function (i) {
+      var l = lists[i], f = typeof force === 'function' ? force(l) : force;
+      var p = loadList(l, f, false, !f);
+      // Si una lista tarda demasiado la primera vez, se sigue con las demás (queda para actualizarse en segundo plano)
+      var slow = had ? p : Promise.race([p, new Promise(function (r) { setTimeout(function () { r('__slow'); }, LIMIT); })]);
+      return slow.then(function (items) {
+        if (items === '__slow') { l._stale = true; return []; }
+        return items;
+      }).catch(function (e) { failed.push(l.name + ': ' + e.message); if (!l.count) l.zeroLoads = (l.zeroLoads || 0) + 1; return []; }).then(function (items) {
+        part[i] = items; doneN++;
+        if (!had) { S.loadMsg = 'Cargando tus listas (' + doneN + ' de ' + lists.length + ')…'; if (S.loading) MV.emit('catalog'); }
+        if (items && items.length) showPartial();
+        return items;
+      });
+    }).then(function () { return part; }).then(function (all) {
       // Listas con 0 elementos: se eliminan solas (si nunca trajeron nada, de una; si antes funcionaban, tras 2 cargas vacías seguidas)
       if (P.pruneEmpty !== false && MV.acct && MV.acct.canEditList) {
         // Solo las recién agregadas en este equipo: si una lista falla aquí pero funciona en otro equipo, no se borra de todos

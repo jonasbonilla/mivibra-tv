@@ -71,7 +71,7 @@
       return MV.acct.putImg(pn, m.c).then(function () { o.portada = 'mvdoc:' + pn; return o; }, function () { return o; });
     }, function (e) {
       // MEGA sin cuota: se espera y se vuelve a intentar este mismo libro (no queda marcado como leído)
-      if (MV.isQuota && MV.isQuota(e)) { if (!task) { MV.toast(e.message, 6000); return Object.assign({}, b); } return MV.quotaWait(task).then(function () { return epubFill(b, task); }); }
+      if (MV.isQuota && MV.isQuota(e)) { if (!task) { MV.toast(e.message, 6000); return Object.assign({}, b); } return MV.quotaWait(task).then(function () { return task.stopped && task.stopped() ? Object.assign({}, b) : epubFill(b, task); }); }
       return Object.assign({}, b, { ep: 1 });
     });
   }
@@ -182,6 +182,7 @@
       publish(raw().map(function (b) { return upd[b.id] || b; }), 'Fichas completadas: ' + got);
     }
     (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
+      if (task && task.stopped && task.stopped()) i = 1e9;
       var b = todo[i++];
       if (!b || stop) return save();
       var bar = document.getElementById('lbFillBar'), t = document.getElementById('lbFillMsg');
@@ -224,7 +225,8 @@
     saveQ(0);
     if (urls.length <= 1 && !rs) { FDN = ''; return folderGo1(urls[0] || '', true).then(function () { saveQ(1); }); }
     var k = 0, res = [];
-    (function next() { var u = urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Librería: ' + res.join(' · '), 8000); return; } FDN = 'Enlace ' + k + ' de ' + urls.length + ' · '; folderGo1(u, k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
+    var t0 = Date.now();
+    (function next() { var u = MV.bgStopAt && MV.bgStopAt['Librería'] > t0 ? null : urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Librería: ' + res.join(' · '), 8000); return; } FDN = 'Enlace ' + k + ' de ' + urls.length + ' · '; folderGo1(u, k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
   }
   // ---------- Diario de lo publicado que aún no llegó a la nube ----------
   var JT = null, JL = null;
@@ -291,6 +293,7 @@
       // Los comprimidos (.zip, .rar, .7z) se abren para ver qué libros traen; cada libro se publica por separado
       var packs = files.filter(function (f) { return f.pack; }), loose = files.filter(function (f) { return !f.pack; }), pi = 0;
       function nextPack() {
+        if (fdTask && fdTask.stopped && fdTask.stopped()) return Promise.resolve();
         if (fdTask && fdTask.gate && fdTask._paused && fdTask._paused()) return fdTask.gate().then(nextPack);
         var pk = packs[pi++]; if (!pk) return Promise.resolve();
         if (!(window.Android && window.Android.bookPack)) throw new Error('Para abrir los comprimidos publica la carpeta desde la app instalada (TV, celular o PC)');
@@ -311,7 +314,7 @@
       if (!files.length) throw new Error('Todos los libros de esa carpeta ya están en la Librería');
       var out = [], i = 0, done = 0, stamp = Date.now(), seq = 0;
       var fm = MV.bookShelf && MV.bookShelf.fetchMeta;
-      function one() { return (fdTask && fdTask.gate ? fdTask.gate() : Promise.resolve()).then(one0); }
+      function one() { return (fdTask && fdTask.gate ? fdTask.gate() : Promise.resolve()).then(function () { if (fdTask && fdTask.stopped && fdTask.stopped()) return; return one0(); }); }
       function one0() {
         var f = files[i++]; if (!f) return Promise.resolve();
         var title = String(f.title || 'Libro').replace(/\.(pdf|epub|cbz|cbr|cb7|mobi|azw3?)$/i, '').replace(/_+/g, ' ').trim();

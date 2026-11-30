@@ -107,6 +107,27 @@ object EpubMeta {
         } finally { c.disconnect() }
     }
 
+    /** Lector por pedazos de cualquier archivo (http con Range o MEGA). null si el servidor no lo permite. */
+    fun rangeSource(src: String, headers: Map<String, String>): GameArtSrc? {
+        return try {
+            if (src.startsWith("mega:") || Mega.parse(src) != null) {
+                val i = Mega.info(src); if (i.size <= 0) return null
+                GameArtSrc({ off, len ->
+                    val a = off - off % 16
+                    val (raw, _) = rangeGet(i.url, emptyMap(), a, len + (off - a).toInt())
+                    val plain = Mega.cipherAt(i.key, a / 16).update(raw) ?: ByteArray(0)
+                    plain.copyOfRange(minOf(plain.size, (off - a).toInt()), minOf(plain.size, (off - a).toInt() + len))
+                }, i.size)
+            } else {
+                val u = Fetch.direct(src)
+                val (_, cr) = rangeGet(u, headers, 0, 2)
+                val size = cr?.substringAfter('/')?.trim()?.toLongOrNull() ?: return null
+                GameArtSrc({ off, len -> rangeGet(u, headers, off, len).first }, size)
+            }
+        } catch (e: Quota) { throw e } catch (_: Exception) { null }
+    }
+    class GameArtSrc(val read: (Long, Int) -> ByteArray, val size: Long)
+
     /** Intenta leer por pedazos; null si el servidor no lo permite. */
     fun remote(src: String, headers: Map<String, String>): Z? {
         return try {

@@ -189,7 +189,8 @@
     saveQ(0);
     if (urls.length <= 1 && !rs) return folderGo1(urls[0] || '', opt, '', true).then(function () { saveQ(1); });
     var k = 0, res = [];
-    (function next() { var u = urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Música: ' + res.join(' · '), 8000); return; } folderGo1(u, opt, 'Enlace ' + k + ' de ' + urls.length + ' · ', k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
+    var t0 = Date.now();
+    (function next() { var u = MV.bgStopAt && MV.bgStopAt['Música'] > t0 ? null : urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Música: ' + res.join(' · '), 8000); return; } folderGo1(u, opt, 'Enlace ' + k + ' de ' + urls.length + ' · ', k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
   }
   function resumeQ() {
     var q = MV.load('pubQ_musica', null); if (!q || !q.urls || !q.urls.length) return;
@@ -217,6 +218,7 @@
       var packs = files.filter(function (f) { return f.pack || PACKS.test(f.file || f.title || ''); }), loose = files.filter(function (f) { return packs.indexOf(f) < 0; }), pi = 0;
       if (packs.length && !(A && A.audioPack)) throw new Error('La carpeta trae la música en comprimidos (.zip): publícala desde la app instalada en tu celular');
       function nextPack() {
+        if (task && task.stopped && task.stopped()) return Promise.resolve(loose);
         if (task && task._paused && task._paused()) return task.gate().then(nextPack);
         var pk = packs[pi++]; if (!pk) return Promise.resolve(loose);
         var nm = pk.file || pk.title || 'álbum';
@@ -241,7 +243,7 @@
       if (!files.length) throw new Error('Todas las canciones de esa carpeta ya están publicadas');
       var out = [], i = 0, done = 0, stamp = Date.now(), dup = 0, SEENK = {};
       base.forEach(function (x) { SEENK[songKey(x.t, x.a)] = 1; });
-      function one() { return (task && task.gate ? task.gate() : Promise.resolve()).then(one0); }
+      function one() { return (task && task.gate ? task.gate() : Promise.resolve()).then(function () { if (task && task.stopped && task.stopped()) return; return one0(); }); }
       function one0() {
         var f = files[i++]; if (!f) return Promise.resolve();
         var file = f.file || f.title || '', n = parseName(file), sub = String(f.path || '').split(' / ').pop();
@@ -295,6 +297,7 @@
       var todo = keep.filter(function (x) { return x.al && (Object.keys(byAl[x.al]).length > 2 || /\b(list|playlist|mix|lista|top|éxitos|exitos|hits|v\d|vol)\b/i.test(x.al)); });
       FIXM = true; var task = MV.bg ? MV.bg.start('Música: ordenar canciones') : null, i = 0;
       (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
+        if (task && task.stopped && task.stopped()) i = 1e9;
         var x = todo[i++];
         if (!x) { FIXM = false; if (task) task.done(); publish(keep, todo.length + ' canciones separadas de sus playlists · ' + dups + ' repetidas quitadas'); return; }
         if (task) task.set(i + ' de ' + todo.length + ' · ' + x.t);
@@ -308,6 +311,7 @@
       if (!todo.length) return MV.toast('Todas las canciones ya tienen carátula', 3500);
       FIXM = true; var task = MV.bg ? MV.bg.start('Música: carátulas') : null, i = 0, got = 0, upd = {};
       (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
+        if (task && task.stopped && task.stopped()) i = 1e9;
         var x = todo[i++];
         if (!x) { FIXM = false; var list = raw().map(function (y) { return upd[y.id] || y; }); if (task) task.done(got + ' de ' + todo.length + ' carátulas encontradas'); if (got) publish(list, got + ' carátulas nuevas en Música'); return; }
         if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
@@ -348,6 +352,7 @@
       if (al.songs.every(isKept)) { MV.confirm('¿Quitar las descargas de ' + al.name + '?', 'Liberas espacio; las sigues escuchando con internet.', 'Quitar').then(function (ok) { if (ok) al.songs.forEach(forget); }); return; }
       var todo = al.songs.filter(function (x) { return !isKept(x); }), i = 0, ok = 0, task = MV.bg ? MV.bg.start('Descargando ' + al.name) : null;
       (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
+        if (task && task.stopped && task.stopped()) i = 1e9;
         var x = todo[i++]; if (!x) { if (task) task.done(ok + ' de ' + todo.length + ' canciones descargadas de ' + al.name); return; }
         if (task) task.set(i + ' de ' + todo.length + ' · ' + x.t);
         keep(x, true).then(function (r) { if (r) ok++; next(); });

@@ -52,6 +52,14 @@
     return partDoc(name).set({ c: url, at: Date.now() });
   };
   acct.imgNow = function (name) { return IMGM[name] || ''; };
+  /** Para mostrar una portada «mvdoc:…»: devuelve la imagen si ya está; si no, la pide y redibuja al llegar */
+  var PTQ = {}, PTT = null;
+  MV.ptSrc = function (p) {
+    var n = String(p || '').replace(/^mvdoc:/, ''); if (!n) return '';
+    if (IMGM[n]) return IMGM[n];
+    if (!PTQ[n]) { PTQ[n] = 1; acct.img(n).then(function (u) { if (u) { clearTimeout(PTT); PTT = setTimeout(function () { if (MV.rerenderQuiet) MV.rerenderQuiet(); }, 900); } }); }
+    return '';
+  };
   acct.img = function (name) {
     if (IMGM[name]) return Promise.resolve(IMGM[name]);
     if (IMGW[name]) return IMGW[name];

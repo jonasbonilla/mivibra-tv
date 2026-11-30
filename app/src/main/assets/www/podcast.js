@@ -3,6 +3,7 @@
    Para invitar a alguien comparte su código: el invitado entra al mismo estudio desde su equipo, se escuchan en vivo y el
    anfitrión graba la sesión. Al terminar, el audio se sube a Firebase Storage (podcasts/{uid}/…) y el capítulo queda en
    Firestore para todos:
+     (el audio va como nota de voz en el grupo público de Telegram que configura el superadministrador)
      podcasts/{uid}        → { uid, name, desc, owner, at, n }        (un pódcast por usuario)
      podcastEps/{id}       → { uid, showName, title, desc, url, path, dur, guests, at }  (capítulos, se publican de una vez) */
 (function () {
@@ -55,7 +56,7 @@
     var ini = String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
     return '<span class="pc-cov' + (big ? ' big' : '') + '" style="--h:' + MV.hue(name || '?') + '"><i>' + (window.MVD && MVD.ICON && MVD.ICON.mic ? MVD.ICON.mic : '🎙') + '</i><b>' + esc(ini) + '</b></span>';
   }
-  function track(e) { return { kind: 'music', title: e.title, artist: e.showName || '', sub: [e.showName, fmtDur(e.dur)].filter(Boolean).join(' · '), art: '', url: e.url }; }
+  function track(e) { return { kind: 'music', title: e.title, artist: e.showName || '', sub: [e.showName, fmtDur(e.dur)].filter(Boolean).join(' · '), art: '', url: e.url, src: function () { return epSrc(e.url); } }; }
 
   // ---------- Pantalla ----------
   MV.VIEWS.podcast = function () {
@@ -68,7 +69,7 @@
     var mine = myShow(), open = ST.open;
     var h = top + tabs + '<div class="pc-actions">' +
       (mine ? '<button class="btn f" data-act="pcRecord">🎙 Grabar un capítulo</button>' : '<button class="btn f" data-act="pcCreate">＋ Crear mi pódcast</button>') +
-      '<button class="btn ghost f" data-act="pcJoin">Unirme con código</button></div>' +
+      '<button class="btn ghost f" data-act="pcJoin">Unirme con código</button>' + (MV.acct && MV.acct.isAdmin && MV.acct.isAdmin() ? '<button class="btn ghost f" data-act="pcTgCfg">⚙ Grupo de Telegram' + (tgGroup() ? ': @' + esc(tgGroup()) : '') + '</button>' : '') + '</div>' +
       (ST.err ? '<p class="muted" style="color:#ff8a80">' + esc(ST.err) + '</p>' : '');
     if (!ST.eps) return h + '<p class="muted">Cargando…</p>';
     if (open) {
@@ -207,38 +208,70 @@
       MV.toast('Tienes un capítulo grabado sin publicar: entra a MiVibra Podcast', 6000); }).catch(function () {});
   }, 8000);
 
+  // ---------- Los capítulos se guardan como notas de voz en un grupo público de Telegram ----------
+  // Quien publica inicia sesión con su Telegram; quien escucha no necesita Telegram (se reproduce desde t.me).
+  function tgGroup() { var c = MV.acct && MV.acct.config; return (c && c.podcastTg) || ''; }
+  function blobB64(blob) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1] || ''); }; r.onerror = rej; r.readAsDataURL(blob); }); }
+  function writeChunks(name, blob, onP) {
+    var A = window.Android, CH = 768 * 1024, n = Math.ceil(blob.size / CH), i = 0;
+    function next() {
+      if (i >= n) return Promise.resolve();
+      return blobB64(blob.slice(i * CH, (i + 1) * CH)).then(function (b) { if (!A.podChunk(name, b, i === 0)) throw new Error('No se pudo guardar la grabación'); i++; if (onP) onP(Math.round(i * 100 / n)); return next(); });
+    }
+    return next();
+  }
   function upload(title, desc) {
     var u = me(); if (!u || !PEND) return;
+    var A = window.Android, grp = tgGroup();
+    if (!(A && A.podPublishTg)) return MV.toast('Para publicar usa la app instalada en el celular (Android)', 5000);
+    if (!grp) return MV.toast('Falta el grupo de Telegram de MiVibra Podcast: el superadministrador lo configura en MiVibra Podcast › ⚙', 6000);
     var p = PEND, id = 'ep' + Date.now().toString(36), ext = /mp4/.test(p.mime) ? 'm4a' : /ogg/.test(p.mime) ? 'ogg' : 'webm';
-    var path = 'podcasts/' + u.uid + '/' + id + '.' + ext, show = myShow() || { name: p.show || 'Mi pódcast' };
-    var task = MV.bg ? MV.bg.start('Podcast: ' + title) : null;
-    if (task) task.set('Subiendo capítulo…');
+    var show = myShow() || { name: p.show || 'Mi pódcast' };
     MV.closeModal(true);
-    return storage().then(function (st) {
-      var ref = st.ref(path);
-      return new Promise(function (res, rej) {
-        var up = ref.put(p.blob, { contentType: p.mime.split(';')[0] });
-        up.on('state_changed', function (s) { if (task) task.set('Subiendo capítulo: ' + Math.round(s.bytesTransferred * 100 / Math.max(1, s.totalBytes)) + '%'); }, rej, function () { ref.getDownloadURL().then(res, rej); });
+    (MV.tgReady ? MV.tgReady() : Promise.resolve(false)).then(function (ok) {
+      if (!ok) { MV.toast('Para publicar inicia sesión con tu Telegram (la grabación quedó guardada; vuelve a MiVibra Podcast para publicarla)', 7000); return; }
+      var task = MV.bg ? MV.bg.start('Podcast: ' + title) : null;
+      if (task) task.set('Preparando el capítulo…');
+      return writeChunks(id + '.' + ext, p.blob, function (pc) { if (task) task.set('Preparando el capítulo: ' + pc + '%'); }).then(function () {
+        if (task) task.set('Subiendo a Telegram…');
+        var cap = show.name + ' · ' + title + (p.guests.length ? ' (con ' + p.guests.join(', ') + ')' : '') + (desc ? '\n\n' + desc : '');
+        return MV.call('podPublishTg', [JSON.stringify({ name: id + '.' + ext, group: grp, dur: p.dur, caption: cap })], function (pc) { if (task && pc >= 0) task.set('Subiendo a Telegram: ' + pc + '%'); });
+      }).then(function (r) {
+        var url = r.link || ('https://t.me/' + r.username + '/' + Math.round(r.id / 1048576));
+        return fs().then(function (d) {
+          var b = d.batch();
+          b.set(d.collection('podcastEps').doc(id), { uid: u.uid, showName: show.name, title: title.slice(0, 90), desc: desc.slice(0, 600), url: url, path: '', dur: p.dur, guests: p.guests.slice(0, 4), at: Date.now() });
+          b.set(d.collection('podcasts').doc(u.uid), { uid: u.uid, name: show.name, desc: show.desc || '', owner: show.owner || myName(), at: Date.now(), n: (show.n || 0) + 1 }, { merge: true });
+          return b.commit();
+        });
+      }).then(function () {
+        PEND = null; MV.idbSet('podPend', null);
+        if (task) task.done('Capítulo publicado: ' + title); else MV.toast('Capítulo publicado', 4000);
+        load(true);
+      }).catch(function (e) {
+        if (task) task.done();
+        MV.toast('No se pudo publicar: ' + ((e && e.message) || '') + ' (la grabación quedó guardada en este equipo)', 8000);
       });
-    }).then(function (url) {
-      return fs().then(function (d) {
-        var b = d.batch();
-        b.set(d.collection('podcastEps').doc(id), { uid: u.uid, showName: show.name, title: title.slice(0, 90), desc: desc.slice(0, 600), url: url, path: path, dur: p.dur, guests: p.guests.slice(0, 4), at: Date.now() });
-        b.set(d.collection('podcasts').doc(u.uid), { uid: u.uid, name: show.name, desc: show.desc || '', owner: show.owner || myName(), at: Date.now(), n: (show.n || 0) + 1 }, { merge: true });
-        return b.commit();
-      });
-    }).then(function () {
-      PEND = null; MV.idbSet('podPend', null);
-      if (task) task.done('Capítulo publicado: ' + title); else MV.toast('Capítulo publicado', 4000);
-      load(true);
-    }).catch(function (e) {
-      if (task) task.done();
-      var m = String(e && (e.code || e.message) || '');
-      MV.toast(/unauthorized|permission/i.test(m) ? 'Falta activar Firebase Storage y publicar storage.rules (la grabación quedó guardada en este equipo)' : /bucket|no default/i.test(m) ? 'Activa Firebase Storage en tu proyecto (la grabación quedó guardada en este equipo)' : 'No se pudo publicar: ' + m, 8000);
+    });
+  }
+  /** Audio de un capítulo: si está en Telegram, se saca el enlace del audio de la página pública (sin sesión) */
+  function epSrc(url) {
+    if (!/^https?:\/\/t\.me\//.test(url || '')) return Promise.resolve(url);
+    return MV.getText(url.split('?')[0] + '?embed=1&mode=tme').then(function (h) {
+      var m = String(h).match(/<audio[^>]+src="([^"]+)"/) || String(h).match(/data-src="(https:\/\/[^"]+\.(?:ogg|oga|mp3|m4a)[^"]*)"/);
+      if (!m) throw new Error('No se pudo abrir el capítulo en Telegram');
+      return m[1].replace(/&amp;/g, '&');
     });
   }
 
   Object.assign(MV.ACT, {
+    pcTgCfg: function () {
+      MV.prompt('Grupo de Telegram de MiVibra Podcast', 'Nombre público del grupo (por ejemplo: mivibrapodcast). Debe ser un grupo público donde cualquiera pueda escribir.', tgGroup()).then(function (v) {
+        if (v == null) return; v = String(v).trim().replace(/^@/, '').replace(/^(https?:\/\/)?t\.me\//, '').split('/')[0];
+        if (v && !/^[A-Za-z0-9_]{5,32}$/.test(v)) return MV.toast('Ese nombre no es válido (letras, números y _ ; mínimo 5)');
+        MV.acct.push({ podcastTg: v }).then(function () { if (MV.acct.config) MV.acct.config.podcastTg = v; MV.toast(v ? 'Listo: los capítulos se publican en @' + v : 'Grupo quitado', 4000); MV.rerender(); });
+      });
+    },
     pcTab: function (t) { TAB = t; RS.feed = null; MV.rerender(); },
     rsBack: function () { RS.feed = null; MV.rerender(); },
     lvRetry: function () { LV.es = null; LV.err = ''; MV.rerender(); },
@@ -313,7 +346,7 @@
       MV.confirm('¿Borrar «' + e.title + '»?', 'Deja de estar disponible para todos.', 'Borrar').then(function (ok) {
         if (!ok) return;
         fs().then(function (d) { return d.collection('podcastEps').doc(id).delete(); })
-          .then(function () { return e.path ? storage().then(function (st) { return st.ref(e.path).delete(); }).catch(function () {}) : null; })
+          .then(function () { return e.path ? storage().then(function (st) { return st.ref(e.path).delete(); }).catch(function () {}) : null; })   // (los de Telegram se borran del grupo a mano)
           .then(function () { MV.toast('Capítulo borrado'); load(true); }, function (er) { MV.toast('No se pudo borrar: ' + (er.message || ''), 5000); });
       });
     }

@@ -75,8 +75,33 @@ object Tg {
     private val handler = Client.ResultHandler { o ->
         when (o) {
             is TdApi.UpdateAuthorizationState -> onAuth(o.authorizationState)
-            is TdApi.UpdateFile -> Stream.onFile(o.file)
+            is TdApi.UpdateFile -> { Stream.onFile(o.file); upWatch[o.file.id]?.invoke(o.file) }
+            is TdApi.UpdateMessageSendSucceeded -> sent.remove(o.oldMessageId)?.let { it.second.add(o.message.id); it.first.countDown() }
+            is TdApi.UpdateMessageSendFailed -> sent.remove(o.oldMessageId)?.let { it.second.add(-1L); sendErr[o.oldMessageId] = o.error.message; it.first.countDown() }
         }
+    }
+    private val sent = java.util.concurrent.ConcurrentHashMap<Long, Pair<CountDownLatch, java.util.concurrent.CopyOnWriteArrayList<Long>>>()
+    private val sendErr = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    private val upWatch = java.util.concurrent.ConcurrentHashMap<Int, (TdApi.File) -> Unit>()
+
+    /** MiVibra Podcast: publica el capítulo como nota de voz en el grupo público (cualquiera lo escucha sin sesión desde t.me). */
+    fun sendVoice(username: String, path: String, dur: Int, caption: String, tick: (Int) -> Unit): JSONObject {
+        val u = username.trim().removePrefix("@").replace(Regex("^(https?://)?(t|telegram)\\.(me|dog)/"), "").substringBefore('/')
+        val ch = call(TdApi.SearchPublicChat(u)) as TdApi.Chat
+        try { call(TdApi.JoinChat(ch.id)) } catch (_: Exception) {}   // si ya es miembro, sigue
+        val content = TdApi.InputMessageVoiceNote(TdApi.InputFileLocal(path), dur, null, TdApi.FormattedText(caption.take(1000), arrayOf()), null)
+        val tmp = call(TdApi.SendMessage(ch.id, null, null, null, null, content), 120) as TdApi.Message
+        val latch = CountDownLatch(1); val box = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        sent[tmp.id] = latch to box
+        (tmp.content as? TdApi.MessageVoiceNote)?.voiceNote?.voice?.let { f ->
+            upWatch[f.id] = { nf -> val tot = nf.expectedSize.takeIf { it > 0 } ?: nf.size; if (tot > 0) tick((nf.remote.uploadedSize * 100 / tot).toInt().coerceIn(0, 100)) }
+        }
+        if (!latch.await(60, TimeUnit.MINUTES)) throw IllegalStateException("Telegram tardó demasiado en subir el capítulo")
+        val id = box.firstOrNull() ?: -1L
+        if (id <= 0) throw IllegalStateException("Telegram no aceptó el capítulo: " + (sendErr.remove(tmp.id) ?: "error"))
+        // número público del mensaje (el que va en t.me/grupo/NÚMERO)
+        val link = try { (call(TdApi.GetMessageLink(ch.id, id, 0, false, false)) as TdApi.MessageLink).link } catch (_: Exception) { "" }
+        return JSONObject().put("username", u).put("id", id).put("link", link)
     }
 
     private fun onAuth(a: TdApi.AuthorizationState) {

@@ -57,6 +57,7 @@ class TgService : Service() {
         "thumb" -> Tg.thumb(a.getInt(0))
         "fetch" -> Tg.fetchFile(a.getInt(0), tick)
         "streamUrl" -> Tg.Stream.url(a.getInt(0), a.getString(1))
+        "sendVoice" -> Tg.sendVoice(a.getString(0), a.getString(1), a.getInt(2), a.getString(3), tick)
         else -> throw IllegalArgumentException("método desconocido: $m")
     }
 

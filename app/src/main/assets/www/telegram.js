@@ -35,6 +35,7 @@
       return login(r);
     }).catch(function (e) { if (first) MV.closeModal(true); MV.toast(e.message || 'No se pudo abrir Telegram', 6000); return false; });
   }
+  MV.tgReady = function () { return ready(); };
   function login(r) {
     return new Promise(function (done) { waiters.push(done); step(r); });
   }

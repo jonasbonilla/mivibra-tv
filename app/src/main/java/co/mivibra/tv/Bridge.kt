@@ -214,6 +214,36 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun tgMessage(id: String, chatId: String, msgId: String) = tgc(id, "message", chatId, msgId)
     @JavascriptInterface fun tgThumb(id: String, fileId: Int) = tgc(id, "thumb", fileId)
     @JavascriptInterface fun tgFetch(id: String, fileId: Int) = tgc(id, "fetch", fileId, tick = true)
+    /** MiVibra Podcast: la grabación llega en pedazos (base64) y se guarda en el equipo */
+    @JavascriptInterface fun podChunk(name: String, b64: String, first: Boolean): Boolean = try {
+        val f = File(File(a.cacheDir, "podcast").apply { mkdirs() }, name.replace(Regex("[^\\w.-]"), "_"))
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        if (first) f.writeBytes(bytes) else f.appendBytes(bytes); true
+    } catch (_: Throwable) { false }
+    /** Publica la grabación en el grupo público de Telegram (convertida a OGG Opus, el formato de las notas de voz) */
+    @JavascriptInterface fun podPublishTg(id: String, json: String) = tgRun(id) {
+        val o = JSONObject(json)
+        val src = File(File(a.cacheDir, "podcast"), o.getString("name").replace(Regex("[^\\w.-]"), "_"))
+        if (!src.isFile) throw IllegalStateException("No encontré la grabación")
+        val ogg = if (android.os.Build.VERSION.SDK_INT >= 29) try { remuxOgg(src) } catch (_: Throwable) { src } else src
+        val r = TgClient.call(a, "sendVoice", JSONArray().put(o.getString("group")).put(ogg.absolutePath).put(o.optInt("dur")).put(o.optString("caption")), timeoutS = 3600) { p: Int -> progress(id, p) }
+        r
+    }
+    /** webm/m4a con Opus → OGG (sin volver a codificar) para que Telegram lo trate como nota de voz */
+    @android.annotation.TargetApi(29)
+    private fun remuxOgg(src: File): File {
+        val out = File(src.parentFile, src.nameWithoutExtension + ".ogg")
+        val ex = android.media.MediaExtractor(); ex.setDataSource(src.absolutePath)
+        var ti = -1; for (i in 0 until ex.trackCount) { if ((ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME) ?: "") == "audio/opus") { ti = i; break } }
+        if (ti < 0) { ex.release(); return src }
+        ex.selectTrack(ti)
+        val mx = android.media.MediaMuxer(out.absolutePath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG)
+        val t = mx.addTrack(ex.getTrackFormat(ti)); mx.start()
+        val buf = java.nio.ByteBuffer.allocate(1 shl 16); val info = android.media.MediaCodec.BufferInfo()
+        while (true) { val n = ex.readSampleData(buf, 0); if (n < 0) break; info.set(0, n, ex.sampleTime, 0); mx.writeSampleData(t, buf, info); ex.advance() }
+        mx.stop(); mx.release(); ex.release()
+        return if (out.length() > 1000) out else src
+    }
     @JavascriptInterface fun tgStreamUrl(fileId: Int, name: String): String = try { TgClient.call(a, "streamUrl", JSONArray().put(fileId).put(name), timeoutS = 10) as? String ?: "" } catch (_: Throwable) { "" }
 
     /** Espacio libre en la memoria de la app (MB). */

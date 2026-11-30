@@ -131,7 +131,7 @@
       { key: 'idi', label: 'Idioma', of: function (b) { return b.idioma; } }
     ], [['rec', 'Recientes', null], ['az', 'Título A–Z', function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); }], ['aut', 'Autor A–Z', function (a, b) { return String(a.autor || 'zz').localeCompare(String(b.autor || 'zz'), 'es'); }]]) : list;
     var missing = all.filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion || (canEpub() && !b.ep && epubKind(b)); }).length;
-    return MV.topHtml('MiVibra eBook Store', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 8px 0 0">Publicar libro</button><button class="btn ghost f sm" data-act="lbFill" style="margin:0 12px 0 0">Completar portadas' + (missing ? ' (' + missing + ')' : '') + '</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
+    return MV.topHtml('MiVibra eBook Store', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 8px 0 0">Publicar libro</button><button class="btn ghost f sm" data-act="lbRelink" style="margin:0 8px 0 0">Cambiar enlace</button><button class="btn ghost f sm" data-act="lbFill" style="margin:0 12px 0 0">Completar portadas' + (missing ? ' (' + missing + ')' : '') + '</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
       (all.length ? '<div class="booksearch" style="margin-bottom:14px"><input class="in f" id="lbQ" placeholder="Buscar en la Librería: título, autor o tema…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>' : '') +
       // Cuántos libros hay: solo lo ve el superadministrador
       (isAdmin() && all.length ? '<p class="muted" style="margin:0 0 12px"><b>' + all.length.toLocaleString('es') + (all.length === 1 ? ' libro' : ' libros') + '</b> en MiVibra eBook Store · solo tú ves este número</p>' : '') +
@@ -359,6 +359,7 @@
     return MV.acct.push({ librosExtra: list }).then(function () { if (MV.acct.pushError) return; if (MV.acct.config) MV.acct.config.librosExtra = list; MV.save('librosExtra', list); });
   }
 
+  MV.ACT.lbRelink = function () { MV.relink({ raw: raw, urlOf: function (b) { return b.url; }, entryOf: function (b) { return b.entry; }, setUrl: function (b, u) { return Object.assign({}, b, { url: u }); }, push: pushQuiet, list: function (u) { return MV.cloudBooks(u); } }); };
   Object.assign(MV.ACT, {
     lbFolder: function () { fdKind = 'libro'; folderForm(); },
     lbFdKind: function (k, el) { fdKind = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },

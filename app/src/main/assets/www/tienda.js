@@ -61,6 +61,63 @@
       stop: function (i) { var t = tasks[+i]; if (t && t.stop) t.stop(); }
     };
   })();
+  /** Cambiar el enlace de una carpeta ya publicada (p. ej. pasar a tu MEGA Pro) sin perder portadas ni datos:
+   *  se leen las dos carpetas y cada archivo pasa al enlace nuevo del archivo con el mismo nombre. */
+  window.MV.relink = function (o) {
+    var MV = window.MV, esc = MV.esc;
+    MV.modal('<h2>Cambiar el enlace de una carpeta</h2><p class="muted">Pega el enlace con el que publicaste la carpeta y el enlace nuevo (por ejemplo, la misma carpeta copiada a tu MEGA Pro). Se conservan las portadas, la información y el orden.</p>' +
+      '<label class="lbl">Enlace anterior</label><input class="in f" id="rlOld" placeholder="https://mega.nz/folder/…" autocomplete="off">' +
+      '<label class="lbl">Enlace nuevo</label><input class="in f" id="rlNew" placeholder="https://mega.nz/folder/…" autocomplete="off">' +
+      '<p class="muted" id="rlMsg"></p><div class="btns"><button class="btn f" id="rlGo">Cambiar enlace</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
+    var go = document.getElementById('rlGo');
+    go.onclick = function () {
+      var a = document.getElementById('rlOld').value.trim(), b = document.getElementById('rlNew').value.trim(), m = document.getElementById('rlMsg');
+      if (!/^https?:\/\//.test(a) || !/^https?:\/\//.test(b)) { m.textContent = 'Pega los dos enlaces completos'; return; }
+      go.disabled = true; m.textContent = 'Leyendo las dos carpetas…';
+      var nm = function (f) { return String(f.file || f.title || '').toLowerCase() + '|' + String(f.entry || '').toLowerCase(); };
+      Promise.all([o.list(a), o.list(b)]).then(function (r) {
+        var oldBy = {}, newBy = {};
+        (r[0] || []).forEach(function (f) { if (f.url) oldBy[f.url + '|' + (f.entry || '')] = nm(f); });
+        (r[1] || []).forEach(function (f) { if (f.url) newBy[nm(f)] = f.url; });
+        // también por nombre del comprimido (los libros/canciones dentro de un .zip comparten el enlace del .zip)
+        var oldPack = {}, newPack = {};
+        (r[0] || []).forEach(function (f) { if (f.url) oldPack[f.url] = String(f.file || f.title || '').toLowerCase(); });
+        (r[1] || []).forEach(function (f) { if (f.url) newPack[String(f.file || f.title || '').toLowerCase()] = f.url; });
+        var ch = 0, miss = 0;
+        var list = o.raw().map(function (x) {
+          var u = o.urlOf(x), e = o.entryOf ? o.entryOf(x) || '' : '';
+          if (u === a) { ch++; return o.setUrl(x, b); }
+          var k = oldBy[u + '|' + e], nu = k && newBy[k];
+          if (!nu && e && oldPack[u]) nu = newPack[oldPack[u]];
+          if (!nu && oldBy[u + '|'] !== undefined) nu = newBy[oldBy[u + '|']];
+          if (nu) { ch++; return o.setUrl(x, nu); }
+          if (k !== undefined || oldPack[u] !== undefined) miss++;
+          return x;
+        });
+        if (!ch) { go.disabled = false; m.textContent = 'No encontré elementos publicados con ese enlace anterior' + (miss ? ' (' + miss + ' sin su archivo en la carpeta nueva)' : '') + '.'; return; }
+        m.textContent = 'Guardando…';
+        return o.push(list).then(function () { MV.closeModal(true); MV.toast(ch + ' enlaces cambiados' + (miss ? ' · ' + miss + ' no estaban en la carpeta nueva (siguen con el enlace anterior)' : ''), 7000); MV.rerender(); });
+      }).catch(function (e) { go.disabled = false; m.textContent = 'No se pudo: ' + ((e && e.message) || ''); });
+    };
+  };
+  /** Diario de publicaciones: cada elemento listo queda anotado en el equipo (IndexedDB) hasta que llega a la nube.
+   *  Si el celular se apaga o se reinicia, al abrir se sube primero lo anotado. */
+  var JT = {};
+  window.MV.pubJournal = function (key, items) {
+    var MV = window.MV; clearTimeout(JT[key]);
+    if (!items) { MV.idbSet('pubPend_' + key, null); return; }
+    JT[key] = setTimeout(function () { MV.idbSet('pubPend_' + key, items.length ? items.slice() : null); }, 500);
+  };
+  window.MV.pubFlush = function (key, rawFn, keyFn, pushFn) {
+    var MV = window.MV;
+    return MV.idbGet('pubPend_' + key).catch(function () { return null; }).then(function (pend) {
+      if (!pend || !pend.length) return 0;
+      var cur = rawFn(), have = {}; cur.forEach(function (x) { have[keyFn(x)] = 1; });
+      var add = pend.filter(function (x) { return x && !have[keyFn(x)]; });
+      if (!add.length) { MV.idbSet('pubPend_' + key, null); return 0; }
+      return pushFn(add.concat(cur)).then(function () { if (MV.acct && MV.acct.pushError) return 0; MV.idbSet('pubPend_' + key, null); return add.length; });
+    });
+  };
   /** MEGA error 509 (límite de descarga gratis): la carga espera 30 min y sigue sola donde iba */
   window.MV.isQuota = function (e) { return /error 509|l[ií]mite de descarga/i.test(String((e && e.message) || e || '')); };
   window.MV.quotaWait = function (task) {
@@ -118,7 +175,13 @@
   function isAdmin() { return !!(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()); }
   function hash(t) { var h = 5381; t = String(t); for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
   function zipUrl(u) { return /\.zip([?#]|$)/i.test(u || ''); }
-  function extraRaw() { var c = MV.acct && MV.acct.config; if (c && c.tiendaExtra) { MV.save('tiendaExtra', c.tiendaExtra); return c.tiendaExtra; } return MV.load('tiendaExtra', []) || []; }
+  var RAWT = null;
+  function extraRaw() {
+    // primero lo último que llegó de la nube (aunque el resto de la configuración aún no haya cargado)
+    var p = MV.acct && MV.acct.partItems && MV.acct.partItems('tienda'), c = MV.acct && MV.acct.config, l = p || (c && c.tiendaExtra);
+    if (l) { if (l !== RAWT) { RAWT = l; MV.save('tiendaExtra', l); } return l; }
+    return MV.load('tiendaExtra', []) || [];
+  }
   function avail(g) {
     var f = g.formato; if (!f) return true;
     if (DESK) return f === 'rom' || f === 'pc' || (f === 'web' && !zipUrl(g.url));
@@ -264,7 +327,7 @@
     var all = allCat(), games = all.filter(function (g) { return g.tipo !== 'dlc'; });
     var ups = updates(), mine = games.filter(installed);
     var tabs = [['tienda', 'Tienda'], ['mios', 'Mis juegos' + (mine.length ? ' · ' + mine.length : '')], ['upd', 'Actualizaciones' + (ups.length ? ' · ' + ups.length : '')]];
-    var head = MV.topHtml('MiVibra Games Store', (isAdmin() ? '<button class="btn f sm" data-act="tdNew" style="margin:0 8px 0 0">Cargar juego</button><button class="btn ghost f sm" data-act="tdRomDir" style="margin:0 8px 0 0">Carpeta de ROMs</button><button class="btn ghost f sm" data-act="tdFixCovers" style="margin:0 12px 0 0">Completar carátulas</button>' : '') + '<span class="muted">Todos gratis · los de MiVibra van a Movimiento y los de consola a su consola en Juegos</span>') +
+    var head = MV.topHtml('MiVibra Games Store', (isAdmin() ? '<button class="btn f sm" data-act="tdNew" style="margin:0 8px 0 0">Cargar juego</button><button class="btn ghost f sm" data-act="tdRomDir" style="margin:0 8px 0 0">Carpeta de ROMs</button><button class="btn ghost f sm" data-act="tdFixCovers" style="margin:0 8px 0 0">Completar carátulas</button><button class="btn ghost f sm" data-act="tdRelink" style="margin:0 12px 0 0">Cambiar enlace</button>' : '') + '<span class="muted">Todos gratis · los de MiVibra van a Movimiento y los de consola a su consola en Juegos</span>') +
       '<div class="chips" style="margin-bottom:16px">' + tabs.map(function (t) { return '<button class="chip f' + (tab === t[0] ? ' on' : '') + '" data-act="tdTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (!CAT && !games.length) return head + '<p class="muted">Cargando la tienda…</p>';
     if (tab === 'mios') return head + (mine.length ? '<div class="td-grid">' + mine.map(card).join('') + '</div>' + '<p class="muted" style="margin-top:14px">Para quitar un juego y liberar espacio, ábrelo y elige Desinstalar.</p>' : '<p class="muted">Aún no has descargado juegos de la tienda.</p>');
@@ -492,7 +555,7 @@
     var re = new RegExp('\\.(' + exts.join('|') + ')$', 'i');
     RD.busy = true; RD.bg = !!rs; var go = document.getElementById("tdrd-go"); if (go) go.disabled = true;
     task = MV.bg.start('Tienda: ' + (x ? x.name : 'ROMs')); var bgb = document.getElementById('tdrd-bg'); if (bgb) bgb.hidden = false;
-    var total = 0, errs = [], pend = [], saving = Promise.resolve(), stamp = Date.now(), seq = 0;
+    var total = 0, errs = [], pend = [], saving = Promise.resolve(), stamp = Date.now(), seq = 0, JRN = [];
     function flush() {
       saving = saving.then(function () {
         if (!pend.length) return;
@@ -529,7 +592,7 @@
           var g = { id: 'u-' + (stamp + (seq++) * 7).toString(36), formato: 'rom', sistema: f.sys.id, nombre: name, url: f.url, archivo: file, portada: '', fotos: [], corto: '', descripcion: '', categoria: '', jugadores: '', controles: ['rem', 'bt', 'cel'], version: '1.0', tamano: 0, novedades: '', creditos: cred, destacado: false, fecha: new Date().toISOString().slice(0, 10), at: Date.now() };
           return romInfo(g).catch(function () { return g; }).then(function (r) {
             r.descripcion = String(r.descripcion || '').slice(0, 300);
-            pend.push(r); done++; total++;
+            pend.push(r); done++; total++; JRN.push(r); MV.pubJournal('tienda', JRN);
             msg(pre + 'Buscando carátulas e información: ' + done + ' de ' + files.length + (skipped ? ' · ' + skipped + ' sin consola clara' : '') + '…');
             if (pend.length >= 25) return flush();
           }).then(one);
@@ -546,18 +609,23 @@
       var m = total ? total + (total === 1 ? ' juego publicado' : ' juegos publicados') + ' en la Tienda' : 'No había juegos nuevos para publicar';
       if (errs.length) m += ' · ' + errs.join(' · ');
       if (!RD.bg && total) MV.closeModal(true); else msg(m);
-      task.done(m); task = null; MV.rerender();
+      MV.pubJournal('tienda', null); task.done(m); task = null; MV.rerender();
     });
   }
   // Al abrir la app: retoma la publicación que quedó a medias (por una actualización o un cierre)
   function resumeQ() {
-    var q = MV.load('pubQ_tienda', null); if (!q || !q.urls || !q.urls.length) return;
+    var q = MV.load('pubQ_tienda', null);
     var tries = 0;
     (function wait() {
       if (++tries > 60) return;
       if (!(isAdmin() && MV.acct && MV.acct.partReady && MV.acct.partReady('tienda'))) return setTimeout(wait, 2000);
-      MV.toast('Retomando la publicación de la Tienda (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
-      RD.bg = true; romDirGo(q);
+      // primero se sube lo que quedó anotado y no alcanzó a llegar a la nube
+      MV.pubFlush('tienda', extraRaw, function (g) { return g.url; }, pushQuiet).then(function (n) {
+        if (n) MV.toast('Tienda: se guardaron ' + n + ' juegos que quedaron pendientes', 5000);
+        if (!q || !q.urls || !q.urls.length) return;
+        MV.toast('Retomando la publicación de la Tienda (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
+        RD.bg = true; romDirGo(q);
+      });
     })();
   }
   setTimeout(resumeQ, 4000);
@@ -586,6 +654,8 @@
       }); })();
     },
     tdNew: function () { form(null); },
+    tdRelink: function () { MV.relink({ raw: extraRaw, urlOf: function (g) { return g.url; }, setUrl: function (g, u) { return Object.assign({}, g, { url: u }); }, push: pushQuiet,
+      list: function (u) { var ex = [].concat.apply(['zip', '7z', 'rar'], sysList().map(function (y) { return y.exts || []; })); return MV.cloudFiles(u, new RegExp('\\.(' + ex.join('|') + ')$', 'i')); } }); },
     tdRomDir: function () { romDirForm(); },
     tdRdSys: function (k, el) { RD.sys = k; var p = el && el.parentNode; if (p) [].forEach.call(p.children, function (c) { c.classList.toggle('on', c === el); }); },
     tdRdGo: function () { romDirGo(); },

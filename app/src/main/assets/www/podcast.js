@@ -60,10 +60,13 @@
   // ---------- Pantalla ----------
   MV.VIEWS.podcast = function () {
     var top = MV.topHtml ? MV.topHtml('MiVibra Podcast', '') : '<h1>MiVibra Podcast</h1>';
-    if (!me()) return top + '<div class="empty glass"><h2>MiVibra Podcast</h2><p class="muted">Inicia sesión con tu cuenta de MiVibra para escuchar y crear pódcast.</p></div>';
+    var tabs = '<div class="chips">' + [['mv', 'Comunidad MiVibra'], ['rss', 'Pódcast'], ['lv', 'Audiolibros gratis']].map(function (t) { return '<button class="chip f' + (TAB === t[0] ? ' on' : '') + '" data-act="pcTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (TAB === 'rss') return top + tabs + rssView();
+    if (TAB === 'lv') return top + tabs + lvView();
+    if (!me()) return top + tabs + '<div class="empty glass"><h2>Comunidad MiVibra</h2><p class="muted">Inicia sesión con tu cuenta de MiVibra para escuchar y crear pódcast con tu avatar. Los pódcast y audiolibros gratis funcionan sin sesión.</p></div>';
     load();
     var mine = myShow(), open = ST.open;
-    var h = top + '<div class="pc-actions">' +
+    var h = top + tabs + '<div class="pc-actions">' +
       (mine ? '<button class="btn f" data-act="pcRecord">🎙 Grabar un capítulo</button>' : '<button class="btn f" data-act="pcCreate">＋ Crear mi pódcast</button>') +
       '<button class="btn ghost f" data-act="pcJoin">Unirme con código</button></div>' +
       (ST.err ? '<p class="muted" style="color:#ff8a80">' + esc(ST.err) + '</p>' : '');
@@ -85,6 +88,89 @@
       '<h3 class="mu-sec">Capítulos nuevos</h3>' +
       (ST.eps.length ? '<div class="tracks">' + ST.eps.slice(0, 40).map(epRow).join('') + '</div>' : '<div class="empty glass"><p class="muted">Aún no hay capítulos. Crea tu pódcast y graba el primero con tu avatar en el estudio.</p></div>');
   };
+  var TAB = 'mv';
+
+  // ---------- Pódcast públicos (RSS) y audiolibros de LibriVox ----------
+  var RS = { q: '', res: null, busy: false, feed: null, eps: null, err: '' };
+  function follows() { return MV.load('podFollow', []) || []; }
+  function txt(el, sel) { var x = el.getElementsByTagName(sel)[0]; return x ? (x.textContent || '').trim() : ''; }
+  function attr(el, sel, a) { var x = el.getElementsByTagName(sel)[0]; return x ? x.getAttribute(a) || '' : ''; }
+  function durS(d) { if (!d) return 0; if (/^\d+$/.test(d)) return +d; var p = d.split(':').map(Number); return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : 0; }
+  /** Lee un feed RSS (pódcast o audiolibro): capítulos con su audio */
+  function readFeed(url) {
+    return MV.getText(url).then(function (t) {
+      var x = new DOMParser().parseFromString(t, 'text/xml'), ch = x.getElementsByTagName('channel')[0];
+      if (!ch) throw new Error('No es un feed de pódcast');
+      var art = attr(ch, 'itunes:image', 'href') || txt(ch.getElementsByTagName('image')[0] || ch, 'url');
+      var items = [].slice.call(x.getElementsByTagName('item')).map(function (it) {
+        return { title: txt(it, 'title'), url: attr(it, 'enclosure', 'url'), dur: durS(txt(it, 'itunes:duration')), at: Date.parse(txt(it, 'pubDate')) || 0, desc: txt(it, 'description').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400), art: attr(it, 'itunes:image', 'href') || art };
+      }).filter(function (e) { return e.url; });
+      return { title: txt(ch, 'title'), author: txt(ch, 'itunes:author'), desc: txt(ch, 'description').replace(/<[^>]+>/g, ' ').slice(0, 500), art: art, eps: items };
+    });
+  }
+  function feedTrack(f, e) { return { kind: 'music', title: e.title, artist: f.title || '', sub: [f.title, e.dur ? fmtDur(e.dur) : ''].filter(Boolean).join(' · '), art: e.art || f.art || '', url: e.url }; }
+  function feedView(back) {
+    var f = RS.feed, fol = follows().some(function (x) { return x.feed === f.url; });
+    return '<button class="btn ghost sm f" data-act="' + back + '">← Volver</button>' +
+      '<div class="pc-head">' + (f.art ? '<img class="pc-img" src="' + esc(f.art) + '" alt="" onerror="this.remove()">' : cover(f.title, true)) + '<div><h2>' + esc(f.title || '') + '</h2><p class="muted">' + esc(f.author || '') + '</p>' +
+      (f.eps ? '<div class="btns" style="margin:6px 0 0">' + (f.eps.length ? '<button class="btn sm f" data-act="rsPlay" data-arg="' + (f.book ? '0' : 'new') + '">▶ ' + (f.book ? 'Escuchar desde el capítulo 1' : 'Escuchar el más nuevo') + '</button>' : '') +
+        (f.book ? '' : '<button class="btn ghost sm f" data-act="rsFollow">' + (fol ? '✓ Siguiendo' : '＋ Seguir') + '</button>') + '</div>' : '') + '</div></div>' +
+      (f.desc ? '<p class="muted clamp">' + esc(f.desc) + '</p>' : '') +
+      (!f.eps ? '<p class="muted">Cargando capítulos…</p>' : f.err ? '<p class="muted">' + esc(f.err) + '</p>' : '<div class="tracks">' + f.eps.slice(0, 300).map(function (e, i) {
+        return '<div class="mu-row"><button class="track f" data-act="rsPlay" data-arg="' + i + '"><div class="art" style="--h:' + MV.hue(f.title || '') + '">' + (e.art ? '<img loading="lazy" src="' + esc(e.art) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(e.title) + '</b><span>' + esc([e.dur ? fmtDur(e.dur) : '', e.at && !f.book ? ago(e.at) : ''].filter(Boolean).join(' · ')) + '</span></div></button></div>';
+      }).join('') + '</div>');
+  }
+  function openFeed(f) {
+    RS.feed = { url: f.feed, title: f.title, author: f.author, art: f.art, book: !!f.book, eps: null }; MV.rerender();
+    readFeed(f.feed).then(function (d) { if (!RS.feed || RS.feed.url !== f.feed) return; RS.feed.eps = f.book ? d.eps : d.eps.sort(function (a, b) { return b.at - a.at; }); RS.feed.desc = f.desc || d.desc; if (!RS.feed.art) RS.feed.art = d.art; if (!RS.feed.title) RS.feed.title = d.title; MV.rerender(); },
+      function (e) { if (RS.feed) { RS.feed.eps = []; RS.feed.err = 'No se pudo abrir: ' + (e.message || ''); MV.rerender(); } });
+  }
+  function rssView() {
+    if (RS.feed && !RS.feed.book) return feedView('rsBack');
+    var fl = follows();
+    return '<div class="booksearch" style="margin:0 0 14px"><input class="in f" id="rsQ" value="' + esc(RS.q) + '" placeholder="Busca un pódcast o pega su enlace RSS" autocomplete="off" enterkeyhint="search"></div>' +
+      (fl.length ? '<h3 class="mu-sec">Siguiendo</h3><div class="mu-grid">' + fl.map(function (f, i) { return card(f, 'rsOpenF', i); }).join('') + '</div>' : '<p class="muted">Busca tus pódcast favoritos (los mismos de Spotify y Apple Podcasts) y síguelos para tenerlos aquí.</p>') +
+      (RS.busy ? '<p class="muted">Buscando…</p>' : RS.res ? '<h3 class="mu-sec">Resultados</h3>' + (RS.res.length ? '<div class="mu-grid">' + RS.res.map(function (f, i) { return card(f, 'rsOpenR', i); }).join('') + '</div>' : '<p class="muted">No encontré pódcast con ese nombre.</p>') : '');
+  }
+  function card(f, act, i) { return '<button class="mu-card f" data-act="' + act + '" data-arg="' + i + '"><span class="mu-cov" style="--h:' + MV.hue(f.title || '') + '">' + (f.art ? '<img loading="lazy" src="' + esc(f.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(f.title || '') + '</b><small>' + esc(f.author || '') + '</small></button>'; }
+  function rsSearch(q) {
+    RS.q = q; if (!q) { RS.res = null; return MV.rerender(); }
+    if (/^https?:\/\//.test(q)) return openFeed({ feed: q });
+    RS.busy = true; MV.rerender();
+    MV.getSmallJSON('https://itunes.apple.com/search?media=podcast&limit=30&country=co&term=' + encodeURIComponent(q)).then(function (j) {
+      RS.res = (j.results || []).filter(function (r) { return r.feedUrl; }).map(function (r) { return { feed: r.feedUrl, title: r.collectionName, author: r.artistName, art: r.artworkUrl600 || r.artworkUrl100 || '' }; });
+    }, function () { RS.res = []; }).then(function () { RS.busy = false; MV.rerender(); });
+  }
+
+  // LibriVox: audiolibros de dominio público, leídos por voluntarios (muchos en español)
+  var LV = { q: '', res: null, busy: false, es: null };
+  function lvBooks(url) {
+    return MV.getSmallJSON(url).then(function (j) {
+      return (j.books || []).filter(function (b) { return b.url_rss; }).map(function (b) {
+        var ia = String(b.url_iarchive || '').split('/details/')[1] || '';
+        return { feed: b.url_rss.replace(/^http:/, 'https:'), title: b.title, author: (b.authors || []).map(function (a) { return [a.first_name, a.last_name].filter(Boolean).join(' '); }).join(', '), art: ia ? 'https://archive.org/services/img/' + ia : '', lang: b.language, desc: String(b.description || '').replace(/<[^>]+>/g, ' ').slice(0, 500), time: b.totaltime || '', book: true };
+      });
+    });
+  }
+  function lvView() {
+    if (RS.feed && RS.feed.book) return feedView('lvBack');
+    if (!LV.es) { LV.es = []; lvBooks('https://librivox.org/api/feed/audiobooks/?format=json&limit=60&language=Spanish').then(function (l) { LV.es = l.filter(function (b) { return /span|espa/i.test(b.lang || ''); }); if (!LV.es.length) LV.es = l; LV.err = ''; MV.rerender(); }, function () { LV.err = 'No se pudo conectar con LibriVox. Revisa internet e intenta otra vez.'; MV.rerender(); }); }
+    return '<div class="booksearch" style="margin:0 0 14px"><input class="in f" id="lvQ" value="' + esc(LV.q) + '" placeholder="Busca por título (por ejemplo: Don Quijote)" autocomplete="off" enterkeyhint="search"></div>' +
+      '<p class="muted" style="margin:-4px 0 12px">Audiolibros de dominio público de LibriVox, leídos por voluntarios.</p>' +
+      (LV.busy ? '<p class="muted">Buscando…</p>' : LV.res ? '<h3 class="mu-sec">Resultados</h3>' + (LV.res.length ? '<div class="mu-grid">' + LV.res.map(function (f, i) { return card(f, 'lvOpenR', i); }).join('') + '</div>' : '<p class="muted">No encontré audiolibros con ese título.</p>') : '') +
+      (LV.err && !(LV.es && LV.es.length) ? '<p class="muted">' + esc(LV.err) + ' <button class="btn ghost sm f" data-act="lvRetry">Reintentar</button></p>' : '') +
+      (LV.es && LV.es.length ? '<h3 class="mu-sec">En español</h3><div class="mu-grid">' + LV.es.map(function (f, i) { return card(f, 'lvOpenE', i); }).join('') + '</div>' : (LV.err ? '' : '<p class="muted">Cargando audiolibros…</p>'));
+  }
+  function lvSearch(q) {
+    LV.q = q; if (!q) { LV.res = null; return MV.rerender(); }
+    LV.busy = true; MV.rerender();
+    lvBooks('https://librivox.org/api/feed/audiobooks/?format=json&limit=40&title=' + encodeURIComponent('^' + q)).then(function (l) { LV.res = l; }, function () { LV.res = []; }).then(function () { LV.busy = false; MV.rerender(); });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return; var t = e.target; if (!t) return;
+    if (t.id === 'rsQ') { e.preventDefault(); rsSearch(t.value.trim()); } else if (t.id === 'lvQ') { e.preventDefault(); lvSearch(t.value.trim()); }
+  }, true);
+
   function epRow(e) {
     var u = me(), mineEp = u && (e.uid === u.uid || (MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()));
     return '<div class="mu-row"><button class="track f" data-act="pcPlay" data-arg="' + esc(e.id) + '">' + '<div class="art" style="--h:' + MV.hue(e.showName || '') + '"></div><div class="t"><b>' + esc(e.title) + '</b><span>' + esc([e.showName, fmtDur(e.dur), ago(e.at)].concat(e.guests && e.guests.length ? ['con ' + e.guests.join(', ')] : []).join(' · ')) + '</span></div></button>' +
@@ -153,6 +239,26 @@
   }
 
   Object.assign(MV.ACT, {
+    pcTab: function (t) { TAB = t; RS.feed = null; MV.rerender(); },
+    rsBack: function () { RS.feed = null; MV.rerender(); },
+    lvRetry: function () { LV.es = null; LV.err = ''; MV.rerender(); },
+    lvBack: function () { RS.feed = null; MV.rerender(); },
+    rsOpenF: function (i) { var f = follows()[+i]; if (f) openFeed(f); },
+    rsOpenR: function (i) { var f = RS.res && RS.res[+i]; if (f) openFeed(f); },
+    lvOpenR: function (i) { var f = LV.res && LV.res[+i]; if (f) openFeed(f); },
+    lvOpenE: function (i) { var f = LV.es && LV.es[+i]; if (f) openFeed(f); },
+    rsFollow: function () {
+      var f = RS.feed; if (!f) return; var l = follows(), on = l.some(function (x) { return x.feed === f.url; });
+      l = l.filter(function (x) { return x.feed !== f.url; }); if (!on) l.unshift({ feed: f.url, title: f.title, author: f.author, art: f.art });
+      MV.save('podFollow', l); MV.toast(on ? 'Dejaste de seguirlo' : 'Siguiendo: ' + f.title, 3000); MV.rerender();
+    },
+    rsPlay: function (arg) {
+      var f = RS.feed; if (!f || !f.eps || !f.eps.length || !MV.audio) return;
+      var list = f.book ? f.eps : f.eps, i = arg === 'new' ? 0 : Math.max(0, +arg || 0);
+      if (MV.audio.shuffle) MV.audio.shuffle(false);
+      // en audiolibros sigue en orden de capítulos; en pódcast, desde el que tocaste hacia los más viejos
+      MV.audio.play(list.map(function (e) { return feedTrack(f, e); }), i);
+    },
     pcOpen: function (uid) { ST.open = uid || null; MV.rerender(); },
     pcCreate: function () {
       MV.modal('<h2>Crear mi pódcast</h2><label class="lbl">Nombre</label><input class="in f" id="pcN" maxlength="60" placeholder="Charlas de la noche">' +
@@ -222,6 +328,6 @@
     '.pc-cov i{position:absolute;left:10px;top:10px;width:26px;height:26px;opacity:.85}.pc-cov i svg{width:26px;height:26px}.pc-cov b{font:900 42px var(--ui,sans-serif);color:#fff;letter-spacing:.04em}' +
     '.pc-cov.big{width:140px;flex:none}.pc-head{display:flex;gap:16px;align-items:center;margin:12px 0 16px}.pc-head h2{margin:0 0 4px}' +
     '.pc-mine{display:flex;align-items:center;gap:14px;width:100%;padding:10px;border-radius:16px;border:1px solid var(--line);color:inherit;font:inherit;text-align:left;margin:0 0 18px;cursor:pointer}.pc-mine .pc-cov{width:72px;flex:none}.pc-mine .pc-cov b{font-size:24px}.pc-mine b{display:block;font-size:17px}.pc-mine span{font-size:13px;opacity:.8}' +
-    '.lbl{display:block;font-size:13px;opacity:.8;margin:10px 0 4px}';
+    '.lbl{display:block;font-size:13px;opacity:.8;margin:10px 0 4px}.pc-img{width:140px;height:140px;border-radius:14px;object-fit:cover;flex:none}';
   document.head.appendChild(css);
 })();

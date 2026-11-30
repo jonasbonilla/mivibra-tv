@@ -11,7 +11,12 @@
   function isAdmin() { return !!(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()); }
   var IAIMG = /archive\.org\/services\/img/;
   function noIa(l) { return l.some(function (x) { return IAIMG.test(x.c || ''); }) ? l.map(function (x) { return IAIMG.test(x.c || '') ? Object.assign({}, x, { c: '' }) : x; }) : l; }   // la imagen genérica de Internet Archive no es carátula
-  function raw() { var c = MV.acct && MV.acct.config; if (c && c.musicaExtra) { MV.save('musicaExtra', c.musicaExtra); return noIa(c.musicaExtra); } return noIa(MV.load('musicaExtra', []) || []); }
+  var RAWM = null;
+  function raw() {
+    var p = MV.acct && MV.acct.partItems && MV.acct.partItems('musica'), c = MV.acct && MV.acct.config, l = p || (c && c.musicaExtra);
+    if (l) { if (l !== RAWM) { RAWM = l; MV.save('musicaExtra', l); } return noIa(l); }
+    return noIa(MV.load('musicaExtra', []) || []);
+  }
   // Canciones dentro de un comprimido (álbum en .zip): mismo enlace u, cada una con su archivo z
   function uOf(s) { return (s.u || '') + (s.z ? '#z=' + encodeURIComponent(s.z) : ''); }
   var PACKS = /\.(zip|rar|7z)$/i, AUDIO_PACK = /\.(mp3|m4a|aac|flac|ogg|opus|wav|zip|rar|7z)$/i;
@@ -299,13 +304,17 @@
     (function next() { var u = MV.bgStopAt && MV.bgStopAt['Música'] > t0 ? null : urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Música: ' + res.join(' · '), 8000); return; } folderGo1(u, opt, 'Enlace ' + k + ' de ' + urls.length + ' · ', k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
   }
   function resumeQ() {
-    var q = MV.load('pubQ_musica', null); if (!q || !q.urls || !q.urls.length) return;
+    var q = MV.load('pubQ_musica', null);
     var tries = 0;
     (function wait() {
       if (++tries > 60) return;
       if (!(isAdmin() && MV.acct && MV.acct.partReady && MV.acct.partReady('musica'))) return setTimeout(wait, 2000);
-      MV.toast('Retomando la publicación de Música (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
-      bgMode = true; folderGo(q);
+      MV.pubFlush('musica', raw, uOf, pushQuiet).then(function (n) {
+        if (n) MV.toast('Música: se guardaron ' + n + ' canciones que quedaron pendientes', 5000);
+        if (!q || !q.urls || !q.urls.length) return;
+        MV.toast('Retomando la publicación de Música (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
+        bgMode = true; folderGo(q);
+      });
     })();
   }
   setTimeout(resumeQ, 6000);
@@ -315,6 +324,7 @@
     if (!/^https?:\/\//.test(url)) { msg('Pega el enlace de la carpeta (empieza por https://). Puedes poner varios, uno por línea.'); return Promise.resolve('sin enlace'); }
     if (!MV.cloudFiles) { msg('Actualiza la app para usar esta opción.'); return Promise.resolve('actualiza la app'); }
     var base = raw(), saveP = Promise.resolve();
+    function mergeNew(items) { var cur = raw(), have = {}; cur.forEach(function (x) { have[uOf(x)] = 1; }); return items.filter(function (x) { return !have[uOf(x)]; }).concat(cur); }
     busy = true; bgMode = MUR; var go = document.getElementById('muf-go'); if (go) go.disabled = true;
     task = MV.bg ? MV.bg.start('Música') : null; var bgb = document.getElementById('muf-bg'); if (bgb) bgb.hidden = false;
     msg('Leyendo la carpeta…');
@@ -363,13 +373,16 @@
             out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || m.al || f.tagAl || f.packAlbum || '', c: m.c || f.iaCover || '', g: m.g || '', u: f.url, z: f.entry || undefined, f: file, at: Date.now() });
           }
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
-          if (out.length % 40 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
+          // cada canción queda anotada en el equipo; cada 20 se sube a la nube (unida con lo último de la nube)
+          MV.pubJournal('musica', out);
+          if (out.length % 20 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(mergeNew(snap)); }); }
         }).then(function () { return MV.sleep(250); }).then(one);
       }
       return Promise.all([one(), one(), one()]).then(function () { return out; });
     }).then(function (out) {
       return saveP.then(function () {
-        var list = out.concat(base), m = out.length + (out.length === 1 ? ' canción publicada' : ' canciones publicadas') + (dup ? ' · ' + dup + ' repetidas no se agregaron' : '');
+        var list = mergeNew(out), m = out.length + (out.length === 1 ? ' canción publicada' : ' canciones publicadas') + (dup ? ' · ' + dup + ' repetidas no se agregaron' : '');
+        MV.pubJournal('musica', null);
         busy = false; if (go) go.disabled = false; if (!bgMode && last) MV.closeModal(true); if (task) task.done();
         if (!pre) publish(list, m + ' en MiVibra Music Store'); else return pushQuiet(list).then(function () { return m; });
         return m;
@@ -391,6 +404,7 @@
   }
   Object.assign(MV.ACT, {
     muAlbum: function (n) { sel.album = n || ''; ALLN = 200; MV.rerender(); },
+    muRelink: function () { MV.relink({ raw: raw, urlOf: function (x) { return x.u; }, entryOf: function (x) { return x.z; }, setUrl: function (x, u) { return Object.assign({}, x, { u: u }); }, push: pushQuiet, list: function (u) { return MV.cloudFiles(u, AUDIO_PACK); } }); },
     muMixPlay: function (id) { var l = weekMix().songs, i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
     muMixSave: function () {
       var mx = weekMix(), l = mx.songs; if (!l.length) return;
@@ -405,6 +419,7 @@
         '<button class="line f" data-act="muFolder"><div class="t"><b>Publicar carpeta de música</b><span>Google Drive, MEGA (también .zip), MediaFire, Dropbox o Internet Archive</span></div></button>' +
         '<button class="line f" data-act="muOne"><div class="t"><b>Publicar una canción</b><span>Un enlace a un archivo de audio</span></div></button>' +
         '<button class="line f" data-act="muFixCovers"><div class="t"><b>Completar carátulas</b><span>Busca carátula, álbum y género de las que no tienen</span></div></button>' +
+        '<button class="line f" data-act="muRelink"><div class="t"><b>Cambiar enlace de una carpeta</b><span>Por ejemplo, pasar las canciones a tu MEGA Pro sin perder nada</span></div></button>' +
         '<button class="line f" data-act="muTidy"><div class="t"><b>Separar playlists y quitar repetidas</b><span>Deja cada canción con su álbum real</span></div></button>' +
         '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
     },

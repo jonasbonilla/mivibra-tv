@@ -13,13 +13,60 @@
   function raw() { var c = MV.acct && MV.acct.config; if (c && c.librosExtra) { MV.save('librosExtra', c.librosExtra); return c.librosExtra; } return MV.load('librosExtra', []) || []; }
   function byId(id) { return raw().filter(function (b) { return b.id === id; })[0]; }
   function saved() { return MV.load('libreriaSaved', {}) || {}; }
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  function ptName(p) { return /^mvdoc:/.test(p || '') ? String(p).slice(6) : ''; }
+  var PTW = {};
   function img(p) {
-    p = p || ''; var m = p.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{10,})/);
+    p = p || '';
+    var pn = ptName(p);
+    if (pn) {
+      var now = MV.acct && MV.acct.imgNow ? MV.acct.imgNow(pn) : '';
+      // Aún no está en este equipo: se pide y, al llegar, se redibuja (una sola vez por portada)
+      if (!now && MV.acct && MV.acct.img && !PTW[pn]) { PTW[pn] = 1; MV.acct.img(pn).then(function (u) { if (u) ptPaint(pn, u); }); }
+      return now;
+    } var m = p.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{10,})/);
     if (m) return 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w800';
     if (/dropbox\.com\//.test(p)) return p.replace(/[?&](dl|raw)=\d/, '') + (p.indexOf('?') < 0 ? '?' : '&') + 'raw=1';
     return p;
   }
   // ---------- Portada e información que faltan: se buscan solas (Google Books / Open Library) ----------
+  /** Pone la portada que llegó en las tarjetas que ya están en pantalla (o redibuja Lectura). */
+  var PTR = null;
+  function ptPaint(pn, u) {
+    var els = document.querySelectorAll('img[data-pt="' + pn + '"]');
+    for (var i = 0; i < els.length; i++) els[i].src = u;
+    if (!els.length) { clearTimeout(PTR); PTR = setTimeout(function () { if (MV.rerenderQuiet) MV.rerenderQuiet(); }, 1200); }
+  }
+  // ---------- Datos que trae el propio EPUB (portada, sinopsis, autor, idioma…) ----------
+  var LANGS = { es: 'Español', en: 'Inglés', pt: 'Portugués', fr: 'Francés', it: 'Italiano', de: 'Alemán', ca: 'Catalán', la: 'Latín' };
+  function canEpub() { return !!(MV.A && MV.A.bookMeta && MV.acct && MV.acct.putImg && isAdmin()); }
+  /** ¿Es (o puede ser) un EPUB? sure = se sabe por la extensión; si no se sabe, solo se mira si el servidor deja leer por partes */
+  function epubKind(b) {
+    var n = (b.entry || '') + ' ' + (b.archivo || '') + ' ' + (b.url || '');
+    if (/\.epub\b/i.test(n)) return 'sure';
+    if (/\.(pdf|cbz|cbr|cb7|mobi|azw3?|zip|rar|7z|djvu)\b/i.test(n) || (b.tipo && b.tipo !== 'libro' && b.tipo !== 'revista')) return '';
+    return 'maybe';
+  }
+  function junk(t) { return !t || /^(unknown|untitled|desconocido|sin t[ií]tulo|anonymous|an[oó]nimo)$/i.test(String(t).trim()); }
+  /** Lee el EPUB y completa el libro: la portada se sube a la nube (app/pt-…) para que todos la vean */
+  function epubFill(b) {
+    var k = epubKind(b);
+    if (!canEpub() || !k) return Promise.resolve(b);
+    var req = b.entry ? { url: b.url, entry: b.entry } : { url: b.url };
+    if (k === 'sure') req.sure = true;
+    return MV.call('bookMeta', [JSON.stringify(req)]).then(function (m) {
+      var o = Object.assign({}, b, { ep: 1 });
+      if (m.t && !junk(m.t)) o.nombre = m.t;
+      if (m.a && !junk(m.a)) o.autor = m.a;
+      if (m.d) o.descripcion = String(m.d).slice(0, 700);
+      if (m.lang && !o.idioma) o.idioma = LANGS[String(m.lang).slice(0, 2).toLowerCase()] || '';
+      if (m.g && m.g.length && !o.categoria) o.categoria = m.g[0];
+      if (!m.c) return o;
+      var pn = 'pt-' + String(b.id).replace(/[^\w-]/g, '_');
+      return MV.acct.putImg(pn, m.c).then(function () { o.portada = 'mvdoc:' + pn; return o; }, function () { return o; });
+    }, function () { return Object.assign({}, b, { ep: 1 }); });
+  }
+
   function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function mkey(b) { return 'libpub:' + b.url + (b.entry || ''); }
   function metaFor(b) { return (MV.bookShelf && MV.bookShelf.metaOf && MV.bookShelf.metaOf({ key: mkey(b) })) || null; }
@@ -55,7 +102,8 @@
 
   function cover(b) {
     if (/archive\.org\/services\/img/.test(b.portada || '')) b = Object.assign({}, b, { portada: '' });
-    return '<div class="lb-cover">' + (b.portada ? '<img src="' + esc(img(b.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '<b>' + esc(b.nombre) + '</b>' + (saved()[b.id] ? '<em class="td-tag ok">En tu Lectura</em>' : (b.fecha && Date.now() - Date.parse(b.fecha) < 21 * 864e5 ? '<em class="td-tag nw">Nuevo</em>' : '')) + '</div>';
+    var pn = ptName(b.portada), src = b.portada ? img(b.portada) : '';
+    return '<div class="lb-cover">' + (pn ? '<img data-pt="' + esc(pn) + '" src="' + esc(src || BLANK) + '" alt="" loading="lazy">' : b.portada ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '<b>' + esc(b.nombre) + '</b>' + (saved()[b.id] ? '<em class="td-tag ok">En tu Lectura</em>' : (b.fecha && Date.now() - Date.parse(b.fecha) < 21 * 864e5 ? '<em class="td-tag nw">Nuevo</em>' : '')) + '</div>';
   }
   MV.VIEWS.libreria = function () {
     MV.VIEWS.libreria.after = MV.VIEWS.libreria.after || function () {
@@ -73,8 +121,8 @@
       { key: 'tipo', label: 'Tipo', of: function (b) { return KIND[b.tipo] || 'Libro'; } },
       { key: 'idi', label: 'Idioma', of: function (b) { return b.idioma; } }
     ], [['rec', 'Recientes', null], ['az', 'Título A–Z', function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); }], ['aut', 'Autor A–Z', function (a, b) { return String(a.autor || 'zz').localeCompare(String(b.autor || 'zz'), 'es'); }]]) : list;
-    var missing = all.filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion; }).length;
-    return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 8px 0 0">Publicar libro</button><button class="btn ghost f sm" data-act="lbFill" style="margin:0 12px 0 0">Buscar carátulas' + (missing ? ' (' + missing + ')' : '') + '</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
+    var missing = all.filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion || (canEpub() && !b.ep && epubKind(b)); }).length;
+    return MV.topHtml('Librería', (isAdmin() ? '<button class="btn f sm" data-act="lbFolder" style="margin:0 8px 0 0">Publicar carpeta</button><button class="btn ghost f sm" data-act="lbNew" style="margin:0 8px 0 0">Publicar libro</button><button class="btn ghost f sm" data-act="lbFill" style="margin:0 12px 0 0">Completar portadas' + (missing ? ' (' + missing + ')' : '') + '</button>' : '') + '<span class="muted">Libros gratis para leer en MiVibra</span>') +
       (all.length ? '<div class="booksearch" style="margin-bottom:14px"><input class="in f" id="lbQ" placeholder="Buscar en la Librería: título, autor o tema…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>' : '') +
       (Q ? '<p class="muted" style="margin:0 0 12px">' + (list.length ? list.length + (list.length === 1 ? ' libro' : ' libros') + ' para “' + esc(Q) + '”' : '') + '</p>' : '') +
       (MV.flt ? MV.flt.bar('lib') : '') + (MV.flt && MV.flt.active('lib') ? '<p class="muted" style="margin:-6px 0 12px">' + list.length + (list.length === 1 ? ' libro' : ' libros') + '</p>' : '') +
@@ -114,14 +162,14 @@
   var filling = false;
   function fillAll() {
     if (filling) return; filling = true;
-    var todo = raw().filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion; }).map(function (b) { return /archive\.org\/services\/img/.test(b.portada || '') ? Object.assign({}, b, { portada: '' }) : b; }), i = 0, got = 0, upd = {};
+    var todo = raw().filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion || (canEpub() && !b.ep && epubKind(b)); }).map(function (b) { return /archive\.org\/services\/img/.test(b.portada || '') ? Object.assign({}, b, { portada: '' }) : b; }), i = 0, got = 0, upd = {};
     if (!todo.length) { filling = false; return MV.toast('Todos los libros ya tienen portada e información', 3500); }
     var task = MV.bg ? MV.bg.start('Librería: completar fichas') : null;
-    MV.modal('<h2>Completar fichas</h2><p class="muted">Busco portada, autor y sinopsis de ' + todo.length + ' libros. Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
+    MV.modal('<h2>Completar fichas</h2><p class="muted">Saco la portada y la sinopsis de cada EPUB y, si no las trae, las busco en internet (' + todo.length + ' libros). Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
     var stop = false; MV.ACT.lbFillStop = function () { stop = true; };
     function save() {
       filling = false; MV.closeModal(true); if (task) { task.done(); task = null; }
-      if (!got) return MV.toast('No encontré información nueva. Revisa que los archivos tengan el nombre del libro.', 5000);
+      if (!got && !Object.keys(upd).length) return MV.toast('No encontré información nueva. Revisa que los archivos tengan el nombre del libro.', 5000);
       publish(raw().map(function (b) { return upd[b.id] || b; }), 'Fichas completadas: ' + got);
     }
     (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
@@ -130,10 +178,15 @@
       var bar = document.getElementById('lbFillBar'), t = document.getElementById('lbFillMsg');
       if (bar) bar.style.width = Math.round(i / todo.length * 100) + '%'; if (t) t.textContent = i + ' de ' + todo.length + ' · encontradas ' + got + ' · ' + b.nombre;
       if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
-      var cached = metaFor(b); if (cached && !cached.c && !b.portada) cached = null;   // sin portada: se vuelve a buscar
-      (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') }, true)).catch(function () { return {}; }).then(function (m) {
-        var o = merge(b, m); if (o.portada !== b.portada || o.descripcion !== b.descripcion || o.nombre !== b.nombre) { upd[b.id] = o; got++; if (got % 100 === 0) pushQuiet(raw().map(function (y) { return upd[y.id] || y; })); }
-        MV.sleep(cached ? 0 : 700).then(next);
+      var b0 = b, cached = null;
+      epubFill(b).then(function (be) {
+        b = be;
+        if (b.portada && b.descripcion) return {};
+        cached = metaFor(b); if (cached && !cached.c && !b.portada) cached = null;   // sin portada: se vuelve a buscar
+        return (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') }, true)).catch(function () { return {}; });
+      }).then(function (m) {
+        var o = merge(b, m); if (o.portada !== b0.portada || o.descripcion !== b0.descripcion || o.nombre !== b0.nombre || o.ep !== b0.ep) { upd[b.id] = o; if (o.portada !== b0.portada || o.descripcion !== b0.descripcion) got++; if (got % 100 === 0) pushQuiet(raw().map(function (y) { return upd[y.id] || y; })); }
+        MV.sleep(cached || (b.portada && b.descripcion) ? 0 : 700).then(next);
       });
     }); })();
   }
@@ -213,22 +266,28 @@
       var have = {}; raw().forEach(function (b) { have[b.url + '|' + (b.entry || '')] = 1; });
       files = files.filter(function (f) { return !have[f.url + '|' + (f.entry || '')]; });
       if (!files.length) throw new Error('Todos los libros de esa carpeta ya están en la Librería');
-      var out = [], i = 0, done = 0, stamp = Date.now();
+      var out = [], i = 0, done = 0, stamp = Date.now(), seq = 0;
       var fm = MV.bookShelf && MV.bookShelf.fetchMeta;
       function one() { return (fdTask && fdTask.gate ? fdTask.gate() : Promise.resolve()).then(one0); }
       function one0() {
         var f = files[i++]; if (!f) return Promise.resolve();
         var title = String(f.title || 'Libro').replace(/\.(pdf|epub|cbz|cbr|cb7|mobi|azw3?)$/i, '').replace(/_+/g, ' ').trim();
         var m0 = title.split(/\s+[-–—]\s+/), name = m0[0], auth = m0.length > 1 ? m0.slice(1).join(' ') : '';
-        var meta = fm ? fm({ key: 'libpub:' + f.url + (f.entry || ''), name: title }).catch(function () { return {}; }) : Promise.resolve({});
-        return meta.then(function (m) {
-          m = m || {};
-          var grp = String(f.path || '').split(' / ').pop();
-          out.push(merge({ id: 'l-' + (stamp + out.length).toString(36), tipo: fdKind, nombre: name, autor: auth, url: f.url, entry: f.entry || undefined, portada: '', descripcion: '',
-            categoria: cat || grp || (m.g && m.g[0]) || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() }, m));
+        var grp = String(f.path || '').split(' / ').pop();
+        var b0 = { id: 'l-' + (stamp + (seq++)).toString(36), tipo: fdKind, nombre: name, autor: auth, url: f.url, entry: f.entry || undefined, archivo: /\.\w{2,4}$/.test(f.title || '') ? String(f.title).slice(-60) : undefined, portada: '', descripcion: '',
+          categoria: cat || grp || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() };
+        // Primero lo que trae el EPUB (portada y sinopsis reales); lo que falte se busca en internet
+        return epubFill(b0).then(function (b1) {
+          if (b1.portada && b1.descripcion) return [b1, {}];
+          var nm = b1.nombre + (b1.autor && b1.autor !== auth ? ' - ' + b1.autor : '');
+          return (fm ? fm({ key: 'libpub:' + f.url + (f.entry || ''), name: b1.ep && b1.nombre !== name ? nm : title }).catch(function () { return {}; }) : Promise.resolve({})).then(function (m) { return [b1, m || {}]; });
+        }).then(function (r) {
+          var m = r[1], b1 = r[0];
+          if (!b1.categoria && m.g && m.g[0]) b1.categoria = m.g[0];
+          out.push(merge(b1, m));
           var lastB = out[out.length - 1];
           if (!lastB.portada && f.iaCover && files.filter(function (y) { return y.ia === f.ia; }).length <= 2) lastB.portada = f.iaCover;   // la portada que trae el ítem
-          done++; msg('Buscando información: ' + done + ' de ' + files.length + '…');
+          done++; msg('Leyendo portadas e información: ' + done + ' de ' + files.length + '…');
           // se va guardando cada 200 libros (si algo se corta, lo avanzado queda publicado)
           if (out.length % 40 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
         }).then(one);
@@ -271,10 +330,18 @@
       var slug = String(b.nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 30);
       var out = { id: b.id || ('l-' + slug + '-' + Date.now().toString(36)), tipo: b.tipo || 'libro' };
       FIELDS.forEach(function (f) { out[f[0]] = b[f[0]] || ''; });
+      if (b.entry) out.entry = b.entry; if (b.archivo) out.archivo = b.archivo;
+      if (b.ep && b.id && byId(b.id) && byId(b.id).url === out.url) out.ep = 1;
       out.fecha = b.fecha || new Date().toISOString().slice(0, 10); out.at = Date.now();
       var fm = MV.bookShelf && MV.bookShelf.fetchMeta, need = !out.portada || !out.descripcion;
       var btn = document.querySelector('[data-act="lbSaveForm"]'); if (btn && need) { btn.disabled = true; btn.textContent = 'Buscando portada e información…'; }
-      (need && fm ? fm({ key: 'libpub:' + out.url, name: out.nombre + (out.autor ? ' - ' + out.autor : '') }).catch(function () { return {}; }) : Promise.resolve({})).then(function (m) {
+      var typed = { nombre: out.nombre, autor: out.autor, descripcion: out.descripcion, portada: out.portada };
+      (need && !out.ep ? epubFill(out) : Promise.resolve(out)).then(function (e) {
+        // Lo que escribiste a mano manda sobre lo del EPUB
+        Object.keys(typed).forEach(function (k) { if (typed[k]) e[k] = typed[k]; });
+        out = e; need = !out.portada || !out.descripcion;
+        return need && fm ? fm({ key: 'libpub:' + out.url, name: out.nombre + (out.autor ? ' - ' + out.autor : '') }).catch(function () { return {}; }) : {};
+      }).then(function (m) {
         var o = merge(out, m || {});
         var list = raw().filter(function (x) { return x.id !== o.id; }); list.unshift(o);
         MV.closeModal(true); publish(list, (b.id ? 'Cambios publicados: ' : 'Publicado en la Librería: ') + o.nombre + (o.portada ? '' : ' (no encontré la portada: puedes ponerla editando el libro)'));

@@ -853,6 +853,15 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** Portada y sinopsis que trae el propio EPUB (sin bajarlo entero cuando el servidor lo permite). */
+    @JavascriptInterface
+    fun bookMeta(id: String, json: String) {
+        dl.execute {
+            try { reply(id, true, EpubMeta.read(a, JSONObject(json)) { progress(id, it) }) }
+            catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo leer el EPUB") }
+        }
+    }
+
     // ---------------- Fotos ----------------
     /** Elige una o varias fotos de la galería. No se copian: se guarda el permiso para verlas siempre. */
     @JavascriptInterface

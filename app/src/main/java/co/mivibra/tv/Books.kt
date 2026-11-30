@@ -156,6 +156,13 @@ object Books {
         return out
     }
 
+    /** ¿Ya está bajado este comprimido? (para no volver a pedirlo por partes) */
+    fun packCached(ctx: Context, o: JSONObject): Boolean {
+        val src = o.optString("url").ifBlank { o.optString("path") }
+        val key = md5(src)
+        return listOf("zip", "rar", "7z").any { File(packDir(ctx), "$key.$it").let { f -> f.isFile && f.length() > 0 } }
+    }
+
     /** Libros que trae el comprimido (si no trae libros, es un cómic: se abre como siempre). */
     fun packList(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
         val f = packFile(ctx, o, tick)

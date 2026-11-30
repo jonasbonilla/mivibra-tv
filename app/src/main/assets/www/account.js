@@ -43,6 +43,25 @@
   var PARTS = { librosExtra: 'libros', tiendaExtra: 'tienda', cursosExtra: 'cursos', musicaExtra: 'musica' };
   var partData = {}, partState = {}, partUnsub = {}, migrated = {};
   function partDoc(n) { return firebase.firestore().collection('app').doc(n); }
+  // Portadas sacadas de los EPUB de la Librería: cada una en su documento (app/pt-…), reducida a 360 px.
+  // El superadministrador las sube al publicar; cada equipo las pide solo cuando se ven y las guarda.
+  var IMGM = {}, IMGW = {};
+  acct.putImg = function (name, b64) {
+    if (!acct.isAdmin() || !window.firebase) return Promise.reject(new Error('Solo el administrador'));
+    var url = 'data:image/jpeg;base64,' + b64; IMGM[name] = url; MV.idbSet('pt:' + name, url);
+    return partDoc(name).set({ c: url, at: Date.now() });
+  };
+  acct.imgNow = function (name) { return IMGM[name] || ''; };
+  acct.img = function (name) {
+    if (IMGM[name]) return Promise.resolve(IMGM[name]);
+    if (IMGW[name]) return IMGW[name];
+    return IMGW[name] = MV.idbGet('pt:' + name).catch(function () { return null; }).then(function (v) {
+      if (v) return v;
+      if (!window.firebase || acct.status !== 'ok') { delete IMGW[name]; return ''; }
+      return partDoc(name).get().then(function (d) { var u = d.exists && d.data().c || ''; if (u) MV.idbSet('pt:' + name, u); return u; });
+    }).then(function (u) { if (u) { IMGM[name] = u; var k = Object.keys(IMGM); if (k.length > 400) delete IMGM[k[0]]; } delete IMGW[name]; return u; },
+      function () { delete IMGW[name]; return ''; });
+  };
   function mergeParts() {
     if (!acct.config) return;
     Object.keys(PARTS).forEach(function (f) { var n = PARTS[f]; if (partState[n] === 'ok') acct.config[f] = partData[n]; });

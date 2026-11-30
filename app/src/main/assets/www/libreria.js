@@ -10,7 +10,12 @@
   var cat = 'Todas', F = null, Q = '';
 
   function isAdmin() { return !!(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()); }
-  function raw() { var c = MV.acct && MV.acct.config; if (c && c.librosExtra) { MV.save('librosExtra', c.librosExtra); return c.librosExtra; } return MV.load('librosExtra', []) || []; }
+  var RAWS = null;
+  function keep(l) { if (l !== RAWS) { RAWS = l; MV.save('librosExtra', l); } return l; }
+  function raw() {
+    // primero lo último que llegó de la nube (aunque el resto de la configuración aún no haya cargado)
+    var p = MV.acct && MV.acct.partItems && MV.acct.partItems('libros'); if (p) return keep(p);
+    var c = MV.acct && MV.acct.config; if (c && c.librosExtra) return keep(c.librosExtra); return MV.load('librosExtra', []) || []; }
   function byId(id) { return raw().filter(function (b) { return b.id === id; })[0]; }
   function saved() { return MV.load('libreriaSaved', {}) || {}; }
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -217,14 +222,43 @@
     var k = 0, res = [];
     (function next() { var u = urls[k++]; if (!u) { saveQ(urls.length); MV.toast('Librería: ' + res.join(' · '), 8000); return; } FDN = 'Enlace ' + k + ' de ' + urls.length + ' · '; folderGo1(u, k === urls.length).then(function (r) { res.push('enlace ' + k + ': ' + r); saveQ(k); next(); }); })();
   }
+  // ---------- Diario de lo publicado que aún no llegó a la nube ----------
+  var JT = null, JL = null;
+  // (lo anotado que ya esté en la nube se descarta al retomar, comparando enlace y archivo)
+  function journal(out) {
+    JL = out;
+    clearTimeout(JT); JT = setTimeout(function () { MV.idbSet('pubPend_libreria', JL && JL.length ? JL.slice() : null); }, 400);
+  }
+  function journalClear() { clearTimeout(JT); JL = null; MV.idbSet('pubPend_libreria', null); }
+  /** Al abrir: lo que quedó anotado y no alcanzó a subirse se sube primero */
+  function flushJournal() {
+    return MV.idbGet('pubPend_libreria').catch(function () { return null; }).then(function (pend) {
+      if (!pend || !pend.length) return 0;
+      var cur = raw(), have = {}; cur.forEach(function (b) { have[b.url + '|' + (b.entry || '')] = 1; });
+      var add = pend.filter(function (b) { return b && b.url && !have[b.url + '|' + (b.entry || '')]; });
+      if (!add.length) { MV.idbSet('pubPend_libreria', null); return 0; }
+      return pushQuiet(add.concat(cur)).then(function () {
+        if (MV.acct.pushError) return 0;
+        MV.idbSet('pubPend_libreria', null); return add.length;
+      });
+    });
+  }
   function resumeQ() {
-    var q = MV.load('pubQ_libreria', null); if (!q || !q.urls || !q.urls.length) return;
+    var q = MV.load('pubQ_libreria', null);
+    if (!q || !q.urls || !q.urls.length) {
+      // sin cola pero con libros anotados: se suben igual
+      var t0 = 0; (function w0() { if (++t0 > 60) return; if (!(isAdmin() && MV.acct && MV.acct.partReady && MV.acct.partReady('libros'))) return setTimeout(w0, 2000);
+        flushJournal().then(function (n) { if (n) MV.toast('Librería: se guardaron ' + n + ' libros que quedaron pendientes', 5000); }); })();
+      return;
+    }
     var tries = 0;
     (function wait() {
       if (++tries > 60) return;
       if (!(isAdmin() && MV.acct && MV.acct.partReady && MV.acct.partReady('libros'))) return setTimeout(wait, 2000);
-      MV.toast('Retomando la publicación de la Librería (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')', 5000);
-      fdBg = true; folderGo(q);
+      flushJournal().then(function (n) {
+        MV.toast('Retomando la publicación de la Librería' + (n ? ': ya van ' + n + ' libros guardados, sigo con los que faltan' : ' (' + q.urls.length + (q.urls.length === 1 ? ' enlace' : ' enlaces') + ')'), 6000);
+        fdBg = true; folderGo(q);
+      });
     })();
   }
   setTimeout(resumeQ, 5000);
@@ -240,6 +274,8 @@
     fdTask = MV.bg ? MV.bg.start('Librería') : null; var bgb = document.getElementById('lbfd-bg'); if (bgb) bgb.hidden = false;
     msg('Leyendo la carpeta…');
     var base = raw(), saveP = Promise.resolve();
+    // lo nuevo se une siempre con lo que haya en la nube en ese momento (no con una copia vieja)
+    function mergeNew(items) { var cur = raw(), have = {}; cur.forEach(function (b) { have[b.url + '|' + (b.entry || '')] = 1; }); return items.filter(function (b) { return !have[b.url + '|' + (b.entry || '')]; }).concat(cur); }
     return MV.cloudBooks(url).then(function (files) {
       files = (files || []).filter(function (f) { return f.url; });
       if (!files.length) {
@@ -288,14 +324,16 @@
           var lastB = out[out.length - 1];
           if (!lastB.portada && f.iaCover && files.filter(function (y) { return y.ia === f.ia; }).length <= 2) lastB.portada = f.iaCover;   // la portada que trae el ítem
           done++; msg('Leyendo portadas e información: ' + done + ' de ' + files.length + '…');
-          // se va guardando cada 200 libros (si algo se corta, lo avanzado queda publicado)
-          if (out.length % 40 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
+          // Cada libro queda anotado en el equipo (si el celular se apaga o se reinicia, no se pierde)
+          // y cada 20 se sube a la nube para todos
+          journal(out);
+          if (out.length % 20 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(mergeNew(snap)); }); }
         }).then(one);
       }
       return Promise.all([one(), one(), one()]).then(function () { return out; });
     }).then(function (out) {
       return saveP.then(function () {
-        var list = out.concat(base);
+        var list = mergeNew(out); journalClear();
         fdBusy = false; if (go) go.disabled = false; if (!fdBg && last) MV.closeModal(true); if (fdTask) { fdTask.done(); fdTask = null; }
         var m = out.length + (out.length === 1 ? ' libro publicado' : ' libros publicados');
         if (last && !FDN) publish(list, m + ' en la Librería'); else return pushQuiet(list).then(function () { return m; });

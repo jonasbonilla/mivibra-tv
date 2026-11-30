@@ -152,7 +152,17 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            // Micrófono para MiVibra Podcast (estudio de grabación). Solo para la app y las páginas de MiVibra.
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                val origin = request.origin?.toString() ?: ""
+                val ours = origin.startsWith("https://appassets.androidplatform.net") || origin.startsWith("https://simank19.github.io") || origin.startsWith("file:")
+                if (!ours || !request.resources.contains(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { request.deny(); return }
+                val res = arrayOf(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) runOnUiThread { request.grant(res) }
+                else { pendingMic = request; @Suppress("DEPRECATION") requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7303) }
+            }
+        }
         bridge = Bridge(this)
         web.addJavascriptInterface(bridge, "Android")
         web.isFocusable = true
@@ -283,9 +293,15 @@ class MainActivity : ComponentActivity() {
         pending.remove(requestCode)?.invoke(resultCode, data)
     }
 
+    private var pendingMic: android.webkit.PermissionRequest? = null
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7303) {
+            val r = pendingMic ?: return; pendingMic = null
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else r.deny()
+            return
+        }
         js("window.MV&&MV.onStorageChanged&&MV.onStorageChanged()")
     }
 

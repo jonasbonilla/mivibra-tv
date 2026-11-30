@@ -147,7 +147,7 @@
   };
 
   /** Qué botón del menú se ilumina: la Guía es parte de En vivo y YouTube, Música, Radio, Navegador y Juegos de Utilidades. */
-  var UTILS = [['youtube', 'YouTube', 'yt', 'Videos, tendencias y búsqueda'], ['music', 'Música', 'music', 'MiVibra Music Store, YouTube Music y tu música'], ['radio', 'Radio', 'radio', 'Emisoras de Colombia y el mundo'], ['browser', 'Navegador', 'globe', 'Con bloqueador de anuncios'], ['games', 'Juegos', 'games', 'Consolas clásicas y ports'], ['books', 'Lectura', 'book', 'Mangas, cómics, libros y revistas'], ['cursos', 'Cursos', 'play', 'Cursos en video, con tu avance'], ['telegram', 'Mi Telegram', 'chat', 'Películas y series de tus canales']];
+  var UTILS = [['youtube', 'YouTube', 'yt', 'Videos, tendencias y búsqueda'], ['music', 'Música', 'music', 'MiVibra Music Store, YouTube Music y tu música'], ['podcast', 'MiVibra Podcast', 'mic', 'Escucha y graba con tu avatar'], ['radio', 'Radio', 'radio', 'Emisoras de Colombia y el mundo'], ['browser', 'Navegador', 'globe', 'Con bloqueador de anuncios'], ['games', 'Juegos', 'games', 'Consolas clásicas y ports'], ['books', 'Lectura', 'book', 'Mangas, cómics, libros y revistas'], ['cursos', 'Cursos', 'play', 'Cursos en video, con tu avance'], ['telegram', 'Mi Telegram', 'chat', 'Películas y series de tus canales']];
   function navOwner(name) {
     if (name === 'guide') return 'live';
     if (name === 'adult') return MV.adultOk() ? 'adult' : 'utils';
@@ -930,7 +930,7 @@
   var HW_ALL = {
     browser: ['Navegador', 'Google, YouTube y más'], books: ['Lectura', 'Lo que estás leyendo'], music: ['Música y radio', 'Lo que suena'], support: ['Soporte', 'Actualizar y optimizar'],
     calendar: ['Calendario', 'El mes y la fecha de hoy'], quote: ['Frase del día', 'Un refrán distinto cada día'], countdown: ['Cuenta regresiva', 'Días para una fecha especial'],
-    games: ['Juegos', 'Consolas y juegos'], tienda: ['MiVibra Games Store', 'Juegos gratis'], libreria: ['MiVibra eBook Store', 'Libros gratis'], movimiento: ['MiVibra Movimiento', 'Juega con tu cuerpo'],
+    games: ['Juegos', 'Consolas y juegos'], tienda: ['MiVibra Games Store', 'Juegos gratis'], libreria: ['MiVibra eBook Store', 'Libros gratis'], podcast: ['MiVibra Podcast', 'Graba con tu avatar'], movimiento: ['MiVibra Movimiento', 'Juega con tu cuerpo'],
     photos: ['Fotos', 'Tus álbumes'], radio: ['Radio', 'Emisoras'], youtube: ['YouTube', 'Videos y tendencias']
   };
   var HW_ROWS = { suggest: 'Sugerido para ti', live: 'En vivo', cont: 'Continuar viendo', reading: 'Seguir leyendo', favs: 'Favoritos', mylist: 'Mi lista', trend: 'Tendencia esta semana', platforms: 'Plataformas', books: 'Mangas y libros' };
@@ -3946,7 +3946,7 @@
     profMenu: function () {
       var p = MV.profile() || {}, u = MV.acct && MV.acct.user ? MV.acct.user() : null;
       MV.modal('<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px"><img class="avatar" src="' + esc(MV.avatarOf(p.avatar)) + '" alt="" style="width:54px;height:54px;border-radius:50%"><div><h2 style="margin:0">' + esc(p.name || 'Perfil') + '</h2>' + (u && u.email ? '<span class="muted" style="font-size:13px">' + esc(u.email) + '</span>' : '') + '</div></div>' +
-        (MV.isKids() ? '' : '<div class="pgrid">' + [['favs', IC.star, 'Favoritos'], ['saved', IC.bookmark, 'Mi lista'], ['history', IC.history, 'Historial']].concat(A && A.dlList ? [['downloads', IC.download, 'Descargas']] : []).concat([['musicMv', IC.music, 'MiVibra Music Store'], ['books', IC.book, 'Lectura'], ['cursos', IC.play, 'Cursos'], ['utils', IC.grid, 'Utilidades'], ['games', IC.games, 'Juegos']]).concat(MV.adultOk() ? [['adult', IC.adult, 'Adultos']] : []).map(function (x, i) {
+        (MV.isKids() ? '' : '<div class="pgrid">' + [['favs', IC.star, 'Favoritos'], ['saved', IC.bookmark, 'Mi lista'], ['history', IC.history, 'Historial']].concat(A && A.dlList ? [['downloads', IC.download, 'Descargas']] : []).concat([['musicMv', IC.music, 'MiVibra Music Store'], ['podcast', IC.mic, 'MiVibra Podcast'], ['books', IC.book, 'Lectura'], ['cursos', IC.play, 'Cursos'], ['utils', IC.grid, 'Utilidades'], ['games', IC.games, 'Juegos']]).concat(MV.adultOk() ? [['adult', IC.adult, 'Adultos']] : []).map(function (x, i) {
           return '<button class="ptile f" data-act="profGo" data-arg="' + x[0] + '"' + (i ? '' : ' data-autofocus') + '>' + x[1] + '<span>' + x[2] + '</span></button>';
         }).join('') + '</div>') +
         '<div class="menulist">' +

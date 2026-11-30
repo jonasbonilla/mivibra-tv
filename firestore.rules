@@ -51,6 +51,21 @@ service cloud.firestore {
         allow delete: if admin() || (signedIn() && request.auth.uid == uid);
       }
     }
+    // MiVibra Podcast: cada usuario tiene un pódcast (su documento) y publica capítulos; todos los permitidos escuchan.
+    // El audio va en Firebase Storage (storage.rules).
+    match /podcasts/{uid} {
+      allow read: if allowed();
+      allow write: if allowed() && request.auth.uid == uid && request.resource.data.uid == uid
+        && str(request.resource.data, 'name', 60) && str(request.resource.data, 'desc', 300) && str(request.resource.data, 'owner', 40);
+      allow delete: if admin() || (signedIn() && request.auth.uid == uid);
+    }
+    match /podcastEps/{id} {
+      allow read: if allowed();
+      allow create: if allowed() && request.resource.data.uid == request.auth.uid
+        && str(request.resource.data, 'title', 90) && str(request.resource.data, 'desc', 600) && str(request.resource.data, 'showName', 60)
+        && request.resource.data.url is string && request.resource.data.url.size() < 1000;
+      allow update, delete: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
     // Listas propias de cada usuario: él las guarda en su documento; el superadministrador las lee para decidir si las usa.
     match /userLists/{uid} {
       allow read: if admin() || (signedIn() && request.auth.uid == uid);

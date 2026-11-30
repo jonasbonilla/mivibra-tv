@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MiVibra Podcast · Estudio</title>
+<style>
+#pod{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:22px;background:rgba(28,18,56,.78);border:1px solid rgba(255,255,255,.24);font:700 15px 'DM Sans',system-ui,sans-serif;color:#fff;max-width:96vw;flex-wrap:wrap;justify-content:center}
+#pod button{height:46px;min-width:46px;padding:0 16px;border-radius:16px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font:800 15px 'DM Sans',system-ui,sans-serif;cursor:pointer}
+#pod button:focus{outline:3px solid #FFE600}
+#pod button.rec{background:#E5333F;border-color:#ff8a8a}
+#pod .t{font-variant-numeric:tabular-nums;min-width:64px;text-align:center}
+#pod .dot{width:12px;height:12px;border-radius:50%;background:#888}#pod .dot.on{background:#ff3b3b;animation:bl 1s infinite}@keyframes bl{50%{opacity:.3}}
+#ppl{position:fixed;right:16px;top:16px;z-index:8;display:flex;flex-direction:column;gap:8px;font:700 14px 'DM Sans',system-ui,sans-serif;color:#fff}
+#ppl .p{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:16px;background:rgba(28,18,56,.72);border:1px solid rgba(255,255,255,.2);min-width:190px}
+#ppl .p i{flex:none;width:10px;height:10px;border-radius:50%}
+#ppl .lv{flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden}#ppl .lv b{display:block;height:100%;width:0;background:#7CFF4D}
+#inv{position:fixed;left:16px;bottom:96px;z-index:8;padding:10px 14px;border-radius:16px;background:rgba(28,18,56,.78);border:1px solid rgba(255,255,255,.24);font:700 14px 'DM Sans',system-ui,sans-serif;color:#fff;max-width:300px}
+#inv b{display:block;font:900 28px 'Bricolage Grotesque',sans-serif;letter-spacing:.14em;color:#FFE600}
+</style>
+</head>
+<body>
+<div id="ppl"></div>
+<div id="inv" hidden></div>
+<div id="pod" hidden>
+  <span class="dot" id="pdot"></span><span class="t" id="ptime">00:00</span>
+  <button id="bRec" class="rec">● Grabar</button>
+  <button id="bPause" hidden>❚❚ Pausar</button>
+  <button id="bStop" hidden>■ Terminar</button>
+  <button id="bMic">🎙 Micrófono</button>
+  <button id="bCam">📱 Moverme con el cuerpo</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script src="../mano.js"></script>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
+<script type="module">
+import { startGame, THREE, E, clamp, lerp } from '../juego.js';
+import { build as buildAvatar, decode as decodeAvatar, DEFAULT } from '../avatar.js';
+import { loadAnims, Animator } from '../anim.js';
+import { fromApp, readSaved } from '../playa.js';
+
+// MiVibra Podcast: un estudio de grabación con tu avatar (el mismo de los juegos). Te mueves por el escenario con el cuerpo
+// (cámara del celular conectado), con el control o tocando la pantalla. Compartes tu código para que un invitado entre
+// desde su equipo; se escuchan en vivo y el anfitrión graba la sesión. Al terminar, la app la publica como capítulo.
+// Dirección: ?pod=CODIGO&seat=0 (anfitrión) o seat=1 (invitado) &me=Nombre&show=Nombre del pódcast
+const q = new URLSearchParams(location.search);
+const CODE = (q.get('pod') || '').toUpperCase(), SEAT = +q.get('seat') === 1 ? 1 : 0, HOST = SEAT === 0;
+const ME = (q.get('me') || 'Tú').slice(0, 30), SHOW = (q.get('show') || 'Mi pódcast').slice(0, 60);
+const $ = (id) => document.getElementById(id);
+const toApp = (m, tr) => { try { if (window.parent !== window) window.parent.postMessage(m, '*', tr || []); } catch (e) {} };
+const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'];
+const SPOT = [[-0.95, 0, 0.35], [0.95, 0, -0.35]];   // x, z, giro de cada puesto (se miran un poco)
+const LIM = { x: 3.2, z0: -1.6, z1: 1.6 };
+
+// ---------- Estado ----------
+const S0 = { me: { x: SPOT[SEAT][0], z: SPOT[SEAT][1], ry: SPOT[SEAT][2] }, other: null, otherName: '', lvMe: 0, lvOther: 0, walk: [0, 0] };
+let ctxG = null;
+const REC = { on: false, paused: false, mr: null, parts: [], t0: 0, acc: 0 };
+const NETP = { open: false, conn: null, peer: null, call: null, send(o) { try { if (this.conn && this.open) this.conn.send(o); } catch (e) {} } };
+
+// ---------- Escenario: estudio de grabación ----------
+const ctx = await startGame({
+  id: 'podcast', title: 'MiVibra Podcast', kicker: 'ESTUDIO DE GRABACIÓN', loading: 'Armando el estudio…', fov: 46,
+  sub: SHOW, lvl: false, players: 2, maxPlayers: 1, credit: 'MiVibra Podcast · tu avatar de MiVibra Movimiento',
+  how: 'Conecta el celular para moverte con el cuerpo, o usa las flechas del control y la pantalla.',
+  modes: [{ id: 'studio', label: 'Entrar al estudio', icon: '🎙' }],
+  orbit: { c: [0, 1.2, 0], r: 6, y: 2.6 },
+  async scene({ S }) {
+    S.background = new THREE.Color('#120d22');
+    E.lights(S, { sky: '#fff1e0', ground: '#2a1a40', hemi: 1.1, sunI: 1.6, dir: [2, 9, 6] });
+    // piso de madera y pared con paneles acústicos
+    const wood = E.canvasTex(512, 512, (c, w, h) => { c.fillStyle = '#5a3b26'; c.fillRect(0, 0, w, h); for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#64432b' : '#533622'; c.fillRect(0, i * 32, w, 30); } }, [6, 6]);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 9), new THREE.MeshToonMaterial({ map: wood })); floor.rotation.x = -Math.PI / 2; S.add(floor);
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), E.mat('#2b2257')); rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.01, 0); S.add(rug);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 5), E.mat('#231a3f')); wall.position.set(0, 2.5, -3); S.add(wall);
+    [-1, 1].forEach((s) => { const w = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), E.mat('#1d1636')); w.position.set(s * 6, 2.5, 1.5); w.rotation.y = -s * Math.PI / 2; S.add(w); });
+    const foam = ['#3b2f73', '#4a3b8c', '#2f255c'];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 10; c++) { if ((r === 1 || r === 2) && c > 3 && c < 6) continue; const p = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.12), E.mat(foam[(r + c) % 3])); p.position.set(-2.7 + c * 0.6, 0.9 + r * 0.6, -2.92); S.add(p); }
+    // letrero EN VIVO (se enciende al grabar)
+    const sign = E.canvasTex(512, 128, (c, w, h) => { c.fillStyle = '#300'; c.fillRect(0, 0, w, h); c.fillStyle = '#ff2b2b'; c.font = '900 84px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('EN VIVO', w / 2, h / 2 + 4); });
+    const signM = new THREE.MeshBasicMaterial({ map: sign, color: '#553333' }); const signP = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), signM); signP.position.set(0, 2.25, -2.84); S.add(signP);
+    // nombre del pódcast
+    const nm = E.canvasTex(1024, 160, (c, w, h) => { c.fillStyle = 'rgba(0,0,0,0)'; c.clearRect(0, 0, w, h); c.fillStyle = '#FFE600'; c.font = '900 92px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(SHOW.slice(0, 22), w / 2, h / 2); });
+    const nmP = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.5), new THREE.MeshBasicMaterial({ map: nm, transparent: true })); nmP.position.set(0, 3.2, -2.84); S.add(nmP);
+    // mesa, sillas, micrófonos y audífonos
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.9), E.mat('#a06b3f')); desk.position.set(0, 0.74, -0.75); S.add(desk);
+    [[-1.2, -1.1], [1.2, -1.1], [-1.2, -0.4], [1.2, -0.4]].forEach(([x, z]) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.74, 8), E.mat('#222')); l.position.set(x, 0.37, z); S.add(l); });
+    [-0.75, 0.75].forEach((x) => {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8), E.mat('#1a1a1a')); arm.position.set(x, 1.0, -0.75); S.add(arm);
+      const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.16, 6, 12), E.mat('#2c2c34')); mic.position.set(x, 1.28, -0.7); mic.rotation.x = 0.5; S.add(mic);
+      const grill = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 8), E.mat('#777')); grill.position.set(x, 1.36, -0.66); S.add(grill);
+      const pop = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 6, 20), E.mat('#111')); pop.position.set(x, 1.36, -0.55); S.add(pop);
+    });
+    // consola con lucecitas
+    const mix = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.35), E.mat('#151520')); mix.position.set(0, 0.8, -0.85); S.add(mix);
+    const leds = []; for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, 0.04), new THREE.MeshBasicMaterial({ color: '#333' })); m.position.set(-0.28 + i * 0.08, 0.835, -0.8); S.add(m); leds.push(m); }
+    // luces del estudio (aros) y planta
+    [-2.6, 2.6].forEach((x) => { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.8, 8), E.mat('#222')); st.position.set(x, 0.9, 0.4); S.add(st);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.035, 8, 32), new THREE.MeshBasicMaterial({ color: '#fff7e0' })); ring.position.set(x, 1.9, 0.4); ring.rotation.y = -Math.sign(x) * 0.6; S.add(ring); });
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.4, 16), E.mat('#c2410c')); pot.position.set(-2.4, 0.2, -2.2); S.add(pot);
+    for (let i = 0; i < 7; i++) { const lf = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.9, 6), E.mat('#2f9e44')); lf.position.set(-2.4 + Math.sin(i) * 0.1, 0.8, -2.2 + Math.cos(i) * 0.1); lf.rotation.z = Math.sin(i * 2) * 0.4; S.add(lf); }
+    return {
+      tick(t) {
+        signM.color.set(REC.on && !REC.paused ? (Math.sin(t * 4) > -0.2 ? '#ffffff' : '#aa8888') : '#553333');
+        const lv = Math.max(S0.lvMe, S0.lvOther);
+        leds.forEach((m, i) => m.material.color.set(lv * 8 > i ? (i > 5 ? '#ff3b3b' : i > 3 ? '#FFE600' : '#7CFF4D') : '#333'));
+      },
+    };
+  },
+  setup(c) {
+    ctxG = c;
+    // P[0] siempre es quien usa este equipo (en el puesto de su asiento); P[1] es el otro
+    c.P.forEach((p, k) => { const sp = SPOT[k ? 1 - SEAT : SEAT]; p.av.scene.position.set(sp[0], 0, sp[1]); p.av.scene.rotation.y = sp[2]; p.cpu = k !== 0; });
+    c.P[1].av.scene.visible = false;   // el invitado aparece cuando se conecta
+    c.P[0].name = ME;
+  },
+  start(c) { $('pod').hidden = false; $('ppl').hidden = false; paintPeople(); if (CODE) showInvite(); c.ui.cue(HOST ? 'Toca «Grabar» cuando estés listo' : 'Estás en el estudio de ' + (S0.otherName || 'tu anfitrión'), false, 5000); startMic(); },
+  key(c, k) { if (k === 'r' || k === 'R') toggleRec(); },
+  touch(c, e) { if (e.s === 'down' || e.s === 'move') S0.walkTo = [e.x, e.y]; if (e.s === 'up') S0.walkTo = null; },
+  update(c, dt) { move(c, dt); },
+  pose(c, k, a, dt) {
+    if (k === 0) {
+      if (c.camOf(k)) c.mirror(k, { arms: 1, spine: 0.7, head: 1 });
+      return;
+    }
+    // invitado / anfitrión remoto: su posición y sus huesos llegan por la red
+    const o = S0.other; if (!o) return;
+    a.scene.visible = true;
+    a.scene.position.x = lerp(a.scene.position.x, o.x, 1 - Math.exp(-dt * 8));
+    a.scene.position.z = lerp(a.scene.position.z, o.z, 1 - Math.exp(-dt * 8));
+    a.scene.rotation.y = lerp(a.scene.rotation.y, o.ry, 1 - Math.exp(-dt * 8));
+    if (o.b) BONES.forEach((n, i) => { const q4 = o.b[i]; if (!q4) return; const b = a.humanoid.getNormalizedBoneNode(n); if (b) b.quaternion.slerp(new THREE.Quaternion(q4[0], q4[1], q4[2], q4[3]), 1 - Math.exp(-dt * 12)); });
+  },
+  camera(c) { const sw = Math.sin(c.t * 0.18) * 0.5; return [new THREE.Vector3(sw, 2.0, 5.2), new THREE.Vector3(0, 1.05, -0.4), 2]; },
+});
+
+// ---------- Moverse por el escenario ----------
+function move(c, dt) {
+  const a = c.P[0].av; if (!a) return;
+  const me = S0.me, b = c.body(0), held = c.held;
+  let vx = 0, vz = 0;
+  if (held.has('ArrowLeft')) vx -= 1; if (held.has('ArrowRight')) vx += 1; if (held.has('ArrowUp')) vz -= 1; if (held.has('ArrowDown')) vz += 1;
+  if (S0.walkTo) { const tx = (S0.walkTo[0] - 0.5) * 7, tz = (S0.walkTo[1] - 0.55) * 4; vx = clamp(tx - me.x, -1, 1); vz = clamp(tz - me.z, -1, 1); }
+  // con la cámara: moverte a los lados te mueve en el escenario
+  if (c.camOf(0) && b && b.ok && !vx && !vz) { const tx = SPOT[SEAT][0] + clamp(b.x, -3, 3) * 0.9; vx = clamp((tx - me.x) * 2, -1, 1); }
+  const sp = 1.4;
+  me.x = clamp(me.x + vx * sp * dt, -LIM.x, LIM.x); me.z = clamp(me.z + vz * sp * dt, LIM.z0, LIM.z1);
+  const moving = Math.hypot(vx, vz) > 0.15;
+  if (moving) me.ry = lerp(me.ry, Math.atan2(vx, vz), 1 - Math.exp(-dt * 6)); else me.ry = lerp(me.ry, SPOT[SEAT][2], 1 - Math.exp(-dt * 2));
+  a.scene.position.set(me.x, 0, me.z); a.scene.rotation.y = me.ry;
+  if (a.anim) { if (moving && !S0.walking) { S0.walking = true; c.clip(0, 'Walk', { fade: 0.2 }); } else if (!moving && S0.walking) { S0.walking = false; c.clip(0, 'Idle', { fade: 0.3 }); } }
+}
+
+// ---------- Personas en el estudio ----------
+function paintPeople() {
+  const row = (n, col, lv, id) => `<div class="p"><i style="background:${col}"></i><span>${n}</span><div class="lv"><b id="${id}"></b></div></div>`;
+  $('ppl').innerHTML = row(esc(ME) + (HOST ? ' · anfitrión' : ''), '#FF6A3D', 0, 'lvA') + (S0.other || NETP.open ? row(esc(S0.otherName || 'Invitado'), '#2F7DF6', 0, 'lvB') : '');
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
+function showInvite() {
+  if (!HOST || NETP.open) { $('inv').hidden = true; return; }
+  $('inv').hidden = false; $('inv').innerHTML = 'Código para invitar<b>' + CODE + '</b>Compártelo: tu invitado lo escribe en MiVibra Podcast › Unirme con código.';
+}
+setInterval(() => { const a = $('lvA'), b = $('lvB'); if (a) a.style.width = Math.round(Math.min(1, S0.lvMe * 3) * 100) + '%'; if (b) b.style.width = Math.round(Math.min(1, S0.lvOther * 3) * 100) + '%'; }, 120);
+
+// ---------- Micrófono, voz del invitado y grabación ----------
+let AC = null, micStream = null, micSrc = null, mixDest = null, anMe = null, anOther = null, remoteSrc = null;
+async function startMic() {
+  if (micStream) return micStream;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    micSrc = AC.createMediaStreamSource(micStream);
+    anMe = AC.createAnalyser(); anMe.fftSize = 512; micSrc.connect(anMe);
+    mixDest = mixDest || AC.createMediaStreamDestination(); micSrc.connect(mixDest);
+    $('bMic').textContent = '🎙 Micrófono activo';
+    if (NETP.peer && NETP.open && !NETP.call) callPeer();
+    return micStream;
+  } catch (e) {
+    ctxG && ctxG.ui.cue('Sin micrófono: revisa el permiso (en el TV conecta un micrófono o graba desde el celular)', true, 7000);
+    $('bMic').textContent = '🎙 Activar micrófono';
+    return null;
+  }
+}
+function level(an) { if (!an) return 0; const d = new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let s = 0; for (let i = 0; i < d.length; i++) { const v = (d[i] - 128) / 128; s += v * v; } return Math.sqrt(s / d.length); }
+setInterval(() => { S0.lvMe = S0.lvMe * 0.5 + level(anMe) * 0.5; S0.lvOther = S0.lvOther * 0.5 + level(anOther) * 0.5; }, 80);
+function addRemoteAudio(stream) {
+  const el = new Audio(); el.srcObject = stream; el.autoplay = true; el.play().catch(() => {}); NETP.audioEl = el;
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  remoteSrc = AC.createMediaStreamSource(stream); anOther = AC.createAnalyser(); anOther.fftSize = 512; remoteSrc.connect(anOther);
+  mixDest = mixDest || AC.createMediaStreamDestination(); remoteSrc.connect(mixDest);   // la grabación lleva las dos voces
+}
+function recTime() { return REC.acc + (REC.on && !REC.paused ? Date.now() - REC.t0 : 0); }
+setInterval(() => { const s = Math.floor(recTime() / 1000); $('ptime').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); $('pdot').classList.toggle('on', REC.on && !REC.paused); }, 500);
+async function toggleRec() {
+  if (!HOST) { ctxG.ui.cue('Graba el anfitrión: tú solo habla 🙂', false); return; }
+  if (REC.on) return pauseRec();
+  if (!(await startMic())) return;
+  if (AC.state === 'suspended') await AC.resume();
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  try { REC.mr = new MediaRecorder(mixDest.stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : {}); } catch (e) { ctxG.ui.cue('Este equipo no puede grabar audio', true); return; }
+  REC.parts = []; REC.mr.ondataavailable = (e) => { if (e.data && e.data.size) REC.parts.push(e.data); };
+  REC.mr.start(5000); REC.on = true; REC.paused = false; REC.t0 = Date.now(); REC.acc = 0;
+  $('bRec').hidden = true; $('bPause').hidden = false; $('bStop').hidden = false;
+  NETP.send({ t: 'rec', on: 1 }); ctxG.ui.big('¡Al aire!', SHOW, 1600); ctxG.crowd('aplausos');
+}
+function pauseRec() {
+  if (!REC.mr) return;
+  if (REC.paused) { REC.mr.resume(); REC.paused = false; REC.t0 = Date.now(); $('bPause').textContent = '❚❚ Pausar'; NETP.send({ t: 'rec', on: 1 }); }
+  else { REC.mr.pause(); REC.paused = true; REC.acc += Date.now() - REC.t0; $('bPause').textContent = '▶ Seguir'; NETP.send({ t: 'rec', on: 0, paused: 1 }); }
+}
+function stopRec() {
+  if (!REC.mr) return;
+  const dur = Math.round(recTime() / 1000);
+  REC.mr.onstop = async () => {
+    const blob = new Blob(REC.parts, { type: REC.mr.mimeType || 'audio/webm' }); REC.parts = [];
+    const buf = await blob.arrayBuffer();
+    if (window.parent !== window) {
+      toApp({ mv: 'podcast-ep', audio: buf, mime: blob.type, dur, show: SHOW, guests: S0.otherName ? [S0.otherName] : [] }, [buf]);
+      ctxG.ui.big('¡Capítulo grabado!', 'Ahora ponle título y publícalo', 2600);
+    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = SHOW + '.webm'; a.click(); }
+  };
+  if (REC.mr.state !== 'inactive') REC.mr.stop();
+  REC.on = false; REC.paused = false; $('bRec').hidden = false; $('bPause').hidden = true; $('bStop').hidden = true; $('bPause').textContent = '❚❚ Pausar';
+  NETP.send({ t: 'rec', on: 0 });
+}
+$('bRec').onclick = (e) => { e.stopPropagation(); toggleRec(); };
+$('bPause').onclick = (e) => { e.stopPropagation(); pauseRec(); };
+$('bStop').onclick = (e) => { e.stopPropagation(); stopRec(); };
+$('bMic').onclick = (e) => { e.stopPropagation(); startMic(); };
+// conectar el celular como cámara (igual que en los juegos): se muestra el código y el QR
+$('bCam').onclick = (e) => { e.stopPropagation(); const c = document.getElementById('connect'); if (c) c.classList.toggle('on'); };
+if (!HOST) $('bRec').hidden = true;
+
+// ---------- Conexión con el invitado (voz + avatar en vivo) ----------
+function ice() {
+  return new Promise((ok) => {
+    const base = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+    if (window.parent === window) return ok(base);
+    const t = setTimeout(() => ok(base), 1500);
+    addEventListener('message', function h(e) { const d = e.data || {}; if (d.mv !== 'online-ice') return; removeEventListener('message', h); clearTimeout(t); ok(base.concat(Array.isArray(d.servers) ? d.servers : [])); });
+    toApp({ mv: 'online-ice' });
+  });
+}
+const pid = (s) => 'mivibra-pod-' + CODE + '-' + s;
+let myRec = null;
+async function recipe() {
+  if (myRec) return myRec;
+  try { const acc = await fromApp(); myRec = acc && acc.vrm ? decodeAvatar(acc.vrm) : null; } catch (e) {}
+  if (!myRec) { try { const s = await readSaved(); myRec = s && s.vrm ? decodeAvatar(s.vrm) : null; } catch (e) {} }
+  return myRec || Object.assign({}, DEFAULT, { name: ME });
+}
+function wire(c) {
+  c.on('open', async () => {
+    if (NETP.open) { try { c.close(); } catch (e) {} return; }
+    NETP.conn = c; NETP.open = true;
+    c.send({ t: 'hi', name: ME, rec: await recipe() });
+    showInvite(); paintPeople();
+    if (HOST && micStream) callPeer();
+  });
+  c.on('data', (d) => {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'hi') { S0.otherName = String(d.name || 'Invitado').slice(0, 30); if (d.rec) swapOther(d.rec); paintPeople(); ctxG && ctxG.ui.cue(S0.otherName + ' entró al estudio', true, 4000); }
+    else if (d.t === 'st') S0.other = d;
+    else if (d.t === 'rec') { if (!HOST) ctxG && ctxG.ui.cue(d.on ? '● Grabando' : d.paused ? 'Grabación en pausa' : 'Grabación terminada', !!d.on, 3000); REC.on = !!d.on; REC.paused = !!d.paused; }
+  });
+  c.on('close', () => { if (NETP.conn !== c) return; NETP.open = false; S0.other = null; const o = ctxG && ctxG.P[1].av; if (o) o.scene.visible = false; paintPeople(); showInvite(); ctxG && ctxG.ui.cue((S0.otherName || 'Tu invitado') + ' salió del estudio', true, 4000); });
+}
+async function swapOther(rec) {
+  try {
+    const c = ctxG, k = 1, old = c.P[k].av;
+    const a = await buildAvatar(rec, { lite: c.Q === 0 }); a.scene.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    const anims = await loadAnims().catch(() => null); if (anims) a.anim = new Animator(a, anims);
+    a.scene.position.copy(old.scene.position); a.scene.rotation.copy(old.scene.rotation); a.blob = old.blob;
+    c.S.remove(old.scene); c.S.add(a.scene); c.P[k].av = a; c.P[k].name = S0.otherName;
+  } catch (e) { console.error(e); }
+}
+function callPeer() {
+  if (!NETP.peer || !micStream || NETP.call) return;
+  const call = NETP.peer.call(pid(1 - SEAT), micStream); NETP.call = call;
+  call.on('stream', (s) => { if (!NETP.audioEl) addRemoteAudio(s); });
+  call.on('close', () => { NETP.call = null; });
+}
+async function connect() {
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(CODE)) return;
+  const servers = await ice();
+  const peer = new Peer(pid(SEAT), { config: { iceServers: servers } }); NETP.peer = peer;
+  peer.on('open', () => { if (!HOST) { const tryIt = () => { if (NETP.open) return; wire(peer.connect(pid(0), { reliable: true, serialization: 'json' })); setTimeout(tryIt, 4000); }; tryIt(); } });
+  peer.on('connection', (c) => { if (NETP.open) { c.close(); return; } wire(c); });
+  peer.on('call', async (call) => { const s = await startMic(); call.answer(s || undefined); NETP.call = call; call.on('stream', (st) => { if (!NETP.audioEl) addRemoteAudio(st); }); });
+  let tries = 0;
+  peer.on('error', (e) => { if (e.type === 'unavailable-id' && tries++ < 6) { peer.destroy(); setTimeout(connect, 1500); } });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  addEventListener('pagehide', () => { try { peer.destroy(); } catch (e) {} });
+}
+connect();
+// mi posición y mis huesos para el otro equipo (10 por segundo)
+setInterval(() => {
+  if (!NETP.open || !ctxG) return; const a = ctxG.P[0].av; if (!a) return;
+  const b = BONES.map((n) => { const x = a.humanoid.getNormalizedBoneNode(n); return x ? [+x.quaternion.x.toFixed(3), +x.quaternion.y.toFixed(3), +x.quaternion.z.toFixed(3), +x.quaternion.w.toFixed(3)] : null; });
+  NETP.send({ t: 'st', x: +S0.me.x.toFixed(2), z: +S0.me.z.toFixed(2), ry: +S0.me.ry.toFixed(2), b });
+}, 100);
+// todo listo: se entra directo al estudio (sin menú de juego)
+ctx.pick('studio');
+</script>
+</body>
+</html>

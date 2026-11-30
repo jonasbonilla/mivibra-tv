@@ -1,0 +1,13 @@
+rules_version = '2';
+// Reglas de Firebase Storage de MiVibra TV (Firebase › Storage › Reglas): los capítulos de MiVibra Podcast.
+// Cada usuario sube solo en su carpeta (podcasts/SU_UID/…), audio de hasta 300 MB; los usuarios con sesión los escuchan.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /podcasts/{uid}/{file} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 300 * 1024 * 1024 && request.resource.contentType.matches('audio/.*');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

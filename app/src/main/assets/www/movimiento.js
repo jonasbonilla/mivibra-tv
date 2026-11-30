@@ -93,7 +93,7 @@
     box.className = 'mvframe';
     var src = /^https?:/.test(path) ? path : BASE + path, tvq = MV.device && MV.device.tv ? 'q=0' : '';
     if (tvq) src += (src.indexOf('?') < 0 ? '?' : '&') + tvq;
-    box.innerHTML = '<iframe src="' + src + '" allow="autoplay; fullscreen; gamepad; camera" allowfullscreen></iframe>' +
+    box.innerHTML = '<iframe src="' + src + '" allow="autoplay; fullscreen; gamepad; camera; microphone" allowfullscreen></iframe>' +
       '<button class="mvframe-x f" data-act="mvClose" aria-label="Volver a MiVibra"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>';
     document.body.appendChild(box);
     document.documentElement.classList.add('mvplaying');   // la app de atrás deja de dibujarse mientras se juega
@@ -111,6 +111,7 @@
       }, function (err) { reply({ mv: 'avatar-saved', ok: false, msg: err && err.message || 'No se pudo guardar' }); });
     } else if (d.mv === 'avatar-get') {
       getAvatar().then(function (v) { if (v) { var copy = v.vrm.slice(0); reply({ mv: 'avatar', vrm: copy, name: v.name }, [copy]); } else reply({ mv: 'avatar', vrm: null }); });
+    } else if (d.mv === 'podcast-ep' && d.audio && MV.podcastIncoming) { MV.podcastIncoming(d);
     } else if (d.mv === 'close') MV.mvFrame.close();
     else if (/^online-/.test(d.mv || '') && MV.onlineFromGame) MV.onlineFromGame(d, reply);
   });

@@ -179,8 +179,8 @@
   function extraRaw() {
     // primero lo último que llegó de la nube (aunque el resto de la configuración aún no haya cargado)
     var p = MV.acct && MV.acct.partItems && MV.acct.partItems('tienda'), c = MV.acct && MV.acct.config, l = p || (c && c.tiendaExtra);
-    if (l) { if (l !== RAWT) { RAWT = l; MV.save('tiendaExtra', l); } return l; }
-    return MV.load('tiendaExtra', []) || [];
+    if (Array.isArray(l)) { if (l !== RAWT) { RAWT = l; MV.save('tiendaExtra', l); } return l.filter(function (x) { return x && typeof x === 'object'; }); }
+    var m = MV.load('tiendaExtra', []); return Array.isArray(m) ? m.filter(function (x) { return x && typeof x === 'object'; }) : [];
   }
   function avail(g) {
     var f = g.formato; if (!f) return true;
@@ -208,7 +208,8 @@
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   function media(p) {
     p = p || '';
-    if (/^mvdoc:/.test(p)) return (MV.ptSrc && MV.ptSrc(p)) || BLANK;   // imagen sacada del propio juego (guardada en la nube) var m = p.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{10,})/);
+    if (/^mvdoc:/.test(p)) return (MV.ptSrc && MV.ptSrc(p)) || BLANK;   // imagen sacada del propio juego (guardada en la nube)
+    var m = p.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{10,})/);
     if (m) return /\.(mp4|webm)|video/i.test(p) ? 'https://drive.usercontent.google.com/download?id=' + m[1] + '&export=download&confirm=t' : 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1280';
     if (/dropbox\.com\//.test(p)) return p.replace(/[?&](dl|raw)=\d/, '') + (p.indexOf('?') < 0 ? '?' : '&') + 'raw=1';
     return /^https?:/.test(p) ? p : BASE + p;
@@ -311,7 +312,8 @@
     if (g.nuevo !== false && (!g.fecha || Date.now() - Date.parse(g.fecha) < 30 * 864e5)) return '<em class="td-tag nw">Nuevo</em>';
     return '';
   }
-  function card(g) {
+  function card(g) { try { return card0(g); } catch (e) { console.error('tienda card', g, e); return ''; } }
+  function card0(g) {
     if (IARX.test(g.portada || '')) g = Object.assign({}, g, { portada: '' });   // el logo de Internet Archive no es la carátula
     return '<div class="td-card glass' + (g.formato === 'rom' ? ' td-box' : '') + '"><button class="td-img f" data-act="tdOpen" data-arg="' + esc(g.id) + '" aria-label="' + esc(g.nombre) + '">' +
       (g.portada ? '<img src="' + esc(media(g.portada)) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + badge(g) + '</button>' +
@@ -324,6 +326,12 @@
   function refresh() { if (MV.viewName && (MV.viewName() === 'tienda' || MV.viewName() === 'movimiento') && !MV.modalOpen()) MV.rerender(); }
 
   MV.VIEWS.tienda = function () {
+    try { return tiendaView(); } catch (e) {
+      console.error(e); window.__e=e.stack;
+      return MV.topHtml('MiVibra Games Store', '') + '<div class="banner glass"><div class="t"><b>No se pudo mostrar la tienda</b><br><span class="muted">' + esc(String(e && e.message || e)) + '</span></div><button class="btn f" data-act="nav" data-arg="games">Volver</button></div>';
+    }
+  };
+  function tiendaView() {
     var all = allCat(), games = all.filter(function (g) { return g.tipo !== 'dlc'; });
     var ups = updates(), mine = games.filter(installed);
     var tabs = [['tienda', 'Tienda'], ['mios', 'Mis juegos' + (mine.length ? ' · ' + mine.length : '')], ['upd', 'Actualizaciones' + (ups.length ? ' · ' + ups.length : '')]];
@@ -365,7 +373,7 @@
       (star ? '<div class="td-hero glass">' +
         '<div class="td-hero-media">' + (star.video ? '<video src="' + esc(media(star.video)) + '" poster="' + esc(media(star.portada)) + '" autoplay muted loop playsinline></video>' : '<img src="' + esc(media(star.portada)) + '" alt="">') + '</div>' +
         '<div class="td-hero-txt"><small>' + (state(star) === 'new' ? 'NUEVO EN LA TIENDA' : 'DESTACADO') + '</small><h2>' + esc(star.nombre) + '</h2><p class="muted">' + esc(star.descripcion || star.corto || '') + '</p>' +
-        '<div class="td-ctrls">' + (star.controles || []).map(function (c) { return '<span>' + esc(CTRL[c] || c) + '</span>'; }).join('') + '</div>' +
+        '<div class="td-ctrls">' + [].concat(star.controles || []).map(function (c) { return '<span>' + esc(CTRL[c] || c) + '</span>'; }).join('') + '</div>' +
         '<div class="btns"><span id="tdM-' + esc(star.id) + '">' + btnHtml(star, true) + '</span><button class="btn ghost f" data-act="tdOpen" data-arg="' + esc(star.id) + '">Ver detalles</button></div></div></div>' : '') +
       (sysSel ? '' : foldersHtml) +
       '<div style="margin-top:14px">' + (MV.flt ? MV.flt.bar(fid) : '') + '</div>' +
@@ -387,7 +395,7 @@
       '<div class="btns"><span id="tdM-' + esc(g.id) + '">' + btnHtml(g, true) + '</span>' +
       (installed(g) && NATIVE && ST.inst[g.id].remote ? '<button class="btn ghost f" data-act="tdGet" data-arg="' + esc(g.id) + '">Guardar para jugar sin internet' + (g.tamano ? ' · ' + mb(g.tamano) : '') + '</button>' : '') +
       (installed(g) ? '<button class="btn ghost f" data-act="tdDel" data-arg="' + esc(g.id) + '">Desinstalar</button>' : '') + '</div>' +
-      ((g.controles || []).length ? '<h4>Cómo se juega</h4><div class="td-ctrls">' + g.controles.map(function (c) { return '<span>' + esc(CTRL[c] || c) + '</span>'; }).join('') + '</div>' : '') +
+      (([].concat(g.controles || [])).length ? '<h4>Cómo se juega</h4><div class="td-ctrls">' + [].concat(g.controles).map(function (c) { return '<span>' + esc(CTRL[c] || c) + '</span>'; }).join('') + '</div>' : '') +
       (dlcs.length ? '<h4>Expansiones</h4>' + dlcs.map(function (d) { return '<div class="td-dlc"><div><b>' + esc(d.nombre) + '</b><br><span class="muted">' + esc(d.corto || '') + (d.tamano ? ' · ' + mb(d.tamano) : '') + '</span></div><span id="tdB-' + esc(d.id) + '">' + (installed(g) ? btnHtml(d) : '<span class="muted">Primero descarga el juego</span>') + '</span></div>'; }).join('') : '') +
       '<div class="td-facts">' + [['Formato', g.formato ? FMT[g.formato] : ''], ['Jugadores', g.jugadores], ['Tamaño', mb(g.tamano)], ['Versión', g.version], ['Precio', 'Gratis'], ['Novedades', g.novedades]].filter(function (x) { return x[1]; }).map(function (x) { return '<div><span class="muted">' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>' +
       (g.creditos ? '<p class="muted" style="font-size:13px;margin:0">' + esc(g.creditos) + '</p>' : '') +

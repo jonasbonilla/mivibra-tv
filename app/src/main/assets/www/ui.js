@@ -6468,6 +6468,9 @@
     var c = i || AU.current() || (YTP.current() ? { title: YTP.current().title, artist: YTP.current().channel, src: 'yt' } : null); if (!c) return null;
     var title = cleanSong(c.title), artist = c.artist || (c.kind === 'music' && c.url && /audius|\/v1\/tracks\//.test(c.url) ? c.sub : '') || '';
     artist = String(artist).replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').trim();
+    // número de pista leído como artista («0176»): no sirve para buscar
+    if (/^\s*\d{1,4}\s*$/.test(artist)) artist = '';
+    title = String(title).replace(/^\s*\d{1,4}\s*[-._)]\s*/, '');
     var m = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
     if (m) { if (!artist || c.src === 'yt' || c.kind === 'music') { artist = artist && c.src !== 'yt' ? artist : m[1]; title = m[2]; } }
     return { title: cleanSong(title), artist: cleanSong(artist), src: c.src || (c.kind ? 'au' : 'yt') };
@@ -6478,8 +6481,17 @@
   function lyrFetch(s) {
     var C = MV.load('lyrCache', {}) || {}, k = lyrKey(s);
     if (C[k]) return Promise.resolve([C[k]]);
-    var q = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(s.title) + (s.artist ? '&artist_name=' + encodeURIComponent(s.artist) : '');
-    return MV.getJSON(q).then(function (r) { return (r && r.length) ? r : MV.getJSON('https://lrclib.net/api/search?q=' + encodeURIComponent((s.artist + ' ' + s.title).trim())); }).then(function (r) {
+    // varias búsquedas (título + artista, todo junto, solo el título) y cada una con tiempo máximo: nunca se queda cargando
+    var to = function (p) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('tiempo')); }, 12000); })]); };
+    var get = function (u) { return to(MV.getJSON(u)).catch(function () { return []; }); };
+    var base = 'https://lrclib.net/api/search?';
+    var tries = [base + 'track_name=' + encodeURIComponent(s.title) + (s.artist ? '&artist_name=' + encodeURIComponent(s.artist) : ''), base + 'q=' + encodeURIComponent((s.artist + ' ' + s.title).trim()), base + 'q=' + encodeURIComponent(s.title)];
+    var i = 0;
+    function nextTry() { var u = tries[i++]; if (!u) return Promise.resolve([]); return get(u).then(function (r) { r = (r || []).filter(function (x) { return !x.instrumental && (x.syncedLyrics || x.plainLyrics); });
+      // con solo el título, que el artista coincida si lo sabemos
+      if (i === 3 && s.artist) r = r.filter(function (x) { return MV.norm(x.artistName || '').indexOf(MV.norm(s.artist).split(' ')[0]) >= 0; });
+      return r.length ? r : nextTry(); }); }
+    return nextTry().then(function (r) {
       r = (r || []).filter(function (x) { return !x.instrumental; });
       var best = r.filter(function (x) { return x.syncedLyrics; })[0] || r.filter(function (x) { return x.plainLyrics; })[0];
       if (best) { var C2 = MV.load('lyrCache', {}) || {}, ks = Object.keys(C2); if (ks.length > 400) delete C2[ks[0]]; C2[k] = { syncedLyrics: best.syncedLyrics || '', plainLyrics: best.plainLyrics || '' }; MV.save('lyrCache', C2); }

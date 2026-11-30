@@ -12,10 +12,22 @@
   var IAIMG = /archive\.org\/services\/img/;
   function noIa(l) { return l.some(function (x) { return IAIMG.test(x.c || ''); }) ? l.map(function (x) { return IAIMG.test(x.c || '') ? Object.assign({}, x, { c: '' }) : x; }) : l; }   // la imagen genérica de Internet Archive no es carátula
   var RAWM = null;
+  /** Corrige nombres mal leídos del archivo: número de pista como artista, «Artista - Canción» dentro del título */
+  var NUMA = /^\s*(?:\d{1,4}|cd\s*\d+|track\s*\d+|pista\s*\d+)\s*$/i;
+  function fixSong(x) {
+    if (!x || x._fx) return x;
+    try { Object.defineProperty(x, '_fx', { value: 1, enumerable: false }); } catch (e) { return x; }
+    var t = String(x.t || ''), a = String(x.a || '');
+    t = t.replace(/^\s*\d{1,4}\s*[-._)]\s*/, '').replace(/^\s*\d{1,4}\s+(?=\D)/, '');
+    if (!a || NUMA.test(a)) { var m = t.split(/\s+[-–—]\s+/); if (m.length > 1 && !NUMA.test(m[0])) { a = m[0].trim(); t = m.slice(1).join(' - ').trim(); } else if (NUMA.test(a)) a = ''; }
+    else if (MV.norm(t).indexOf(MV.norm(a) + ' ') === 0) { var m2 = t.split(/\s+[-–—]\s+/); if (m2.length > 1 && MV.norm(m2[0]) === MV.norm(a)) t = m2.slice(1).join(' - ').trim(); }
+    if (t && t !== x.t) x.t = t; if (a !== x.a) x.a = a;
+    return x;
+  }
   function raw() {
     var p = MV.acct && MV.acct.partItems && MV.acct.partItems('musica'), c = MV.acct && MV.acct.config, l = p || (c && c.musicaExtra);
-    if (l) { if (l !== RAWM) { RAWM = l; MV.save('musicaExtra', l); } return noIa(l); }
-    return noIa(MV.load('musicaExtra', []) || []);
+    if (l) { if (l !== RAWM) { RAWM = l; l.forEach(fixSong); MV.save('musicaExtra', l); } return noIa(l); }
+    var c0 = MV.load('musicaExtra', []) || []; c0.forEach(fixSong); return noIa(c0);
   }
   // Canciones dentro de un comprimido (álbum en .zip): mismo enlace u, cada una con su archivo z
   function uOf(s) { return (s.u || '') + (s.z ? '#z=' + encodeURIComponent(s.z) : ''); }
@@ -195,16 +207,38 @@
   function firstName() { var p = MV.profile && MV.profile(); var n = (p && p.name) || (MV.sync && MV.sync.user && MV.sync.user.displayName) || 'ti'; return String(n).split(' ')[0]; }
   function albCard(x) { return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + '</small></button>'; }
   function genTile(g) { return '<button class="mu-gen f" data-act="muGenre" data-arg="' + esc(g.name) + '" style="--h:' + MV.hue(g.name) + '"><b>' + esc(g.name) + '</b>' + (g.art ? '<img loading="lazy" src="' + esc(g.art) + '" alt="" onerror="this.remove()">' : '') + '</button>'; }
-  function artCard(a) { return '<button class="mu-card mu-art f" data-act="muArtist" data-arg="' + esc(a.name) + '"><span class="mu-cov" style="--h:' + MV.hue(a.name) + '">' + (a.art ? '<img loading="lazy" src="' + esc(a.art) + '" alt="" onerror="this.remove()">' : '<i>' + esc(a.name.charAt(0)) + '</i>') + '</span><b>' + esc(a.name) + '</b><small>Artista</small></button>'; }
+  function artCard(a) { wantPics([a]); return '<button class="mu-card mu-art f" data-act="muArtist" data-arg="' + esc(a.name) + '"><span class="mu-cov" style="--h:' + MV.hue(a.name) + '">' + (a.art ? '<img loading="lazy" src="' + esc(a.art) + '" alt="" onerror="this.remove()">' : '<i>' + esc(a.name.charAt(0)) + '</i>') + '</span><b>' + esc(a.name) + '</b><small>Artista</small></button>'; }
   function mixCard(m) { return '<button class="mu-card f" data-act="muMix" data-arg="' + esc(m.key) + '"><span class="mu-cov mu-mixcov" style="--h:' + MV.hue(m.title) + '">' + mixArt(m.songs) + '<em>' + esc(m.title) + '</em></span><b>' + esc(m.title) + '</b><small>' + esc(m.sub) + '</small></button>'; }
   function quickMix(m) { return '<button class="mu-qk f" data-act="muMix" data-arg="' + esc(m.key) + '"><i class="img">' + (m.songs[0] && m.songs[0].c ? '<img src="' + esc(m.songs[0].c) + '" alt="">' : '★') + '</i><b>' + esc(m.title) + '</b></button>'; }
   function quickAlb(x) { return '<button class="mu-qk f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><i class="img">' + (x.art ? '<img src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '♪') + '</i><b>' + esc(x.name) + '</b></button>'; }
   function artName(x) { return String(x.a || '').split(/\s*(?:,|&| feat\.? | ft\.? | x )\s*/i)[0].trim(); }
   /** Artistas: nombre, canciones y una carátula */
   function artistsOf(list) {
-    var by = {};
-    list.forEach(function (x) { var n = artName(x); if (!n) return; var k = MV.norm(n); var o = by[k] || (by[k] = { name: n, k: k, songs: [], art: '' }); o.songs.push(x); if (!o.art && x.c) o.art = x.c; });
+    var by = {}, pics = artPics();
+    list.forEach(function (x) { var n = artName(x); if (!n) return; var k = MV.norm(n); var o = by[k] || (by[k] = { name: n, k: k, songs: [], art: '', alb: '' }); o.songs.push(x); if (!o.alb && x.c) o.alb = x.c; });
+    Object.keys(by).forEach(function (k) { var o = by[k]; o.art = pics[k] || o.alb; o.photo = !!pics[k]; });
     return by;
+  }
+  var PICS = null, PICQ = [], PICBUSY = 0, PICT = null;
+  function artPics() { if (!PICS) PICS = MV.load('muArtPic', {}) || {}; return PICS; }
+  /** Pide la foto de los artistas que se van a mostrar (de a 3, una sola vez cada uno) */
+  function wantPics(arr) {
+    var p = artPics();
+    arr.forEach(function (a) { if (p[a.k] === undefined && PICQ.indexOf(a.k + '\u0001' + a.name) < 0) PICQ.push(a.k + '\u0001' + a.name); });
+    pumpPics();
+  }
+  function pumpPics() {
+    while (PICBUSY < 3 && PICQ.length) {
+      var it = PICQ.shift().split('\u0001'), k = it[0], n = it[1]; PICBUSY++;
+      MV.getSmallJSON('https://api.deezer.com/search/artist?limit=3&q=' + encodeURIComponent(n)).then(function (j) {
+        var d = (j && j.data || []).filter(function (x) { return MV.norm(x.name) === MV.norm(n); })[0] || (j && j.data || [])[0];
+        artPics()[k] = d && d.picture_xl && !/\/artist\/\/|images\/artist\/\//.test(d.picture_xl) ? d.picture_xl : '';
+      }, function () { artPics()[k] = ''; }).then(function () {
+        PICBUSY--; clearTimeout(PICT);
+        PICT = setTimeout(function () { var p = artPics(), ks = Object.keys(p); if (ks.length > 3000) ks.slice(0, ks.length - 3000).forEach(function (z) { delete p[z]; }); MV.save('muArtPic', p); if (MV.viewName && MV.viewName() === 'music' && MV.rerenderQuiet) MV.rerenderQuiet(); }, 700);
+        pumpPics();
+      });
+    }
   }
   function topArtists(list, n) {
     var t = taste().art, by = artistsOf(list);
@@ -254,6 +288,7 @@
   // ---------- Artista ----------
   function artistView(name, full) {
     var by = artistsOf(full), a = by[MV.norm(name)]; if (!a) return '<button class="btn ghost sm f" data-act="muArtist" data-arg="">← Volver</button><p class="muted">No encontré a ' + esc(name) + '.</p>';
+    wantPics([a]);
     var p = plays(), pop = a.songs.slice().sort(function (x, y) { return ((p[y.id] || {}).n || 0) - ((p[x.id] || {}).n || 0) || (y.at || 0) - (x.at || 0); });
     var als = albums(a.songs), g = genKey((a.songs[0] || {}).g);
     var sim = Object.keys(by).filter(function (k) { return k !== a.k && by[k].songs.some(function (x) { return genKey(x.g) === g; }); }).map(function (k) { return by[k]; }).sort(function (x, y) { return y.songs.length - x.songs.length; }).slice(0, 10);
@@ -368,13 +403,14 @@
     var get = MV.getSmallJSON && A ? MV.getSmallJSON(url) : fetch(url).then(function (r) { return r.json(); });
     return get.then(function (j) {
       var r = (j.results || [])[0]; if (!r) return {};
-      return { c: String(r.artworkUrl100 || '').replace('100x100bb', '600x600bb'), al: r.collectionName || '', a: r.artistName || '', g: r.primaryGenreName || '' };
+      return { c: String(r.artworkUrl100 || '').replace('100x100bb', '600x600bb'), al: r.collectionName || '', a: r.artistName || '', g: r.primaryGenreName || '', t: r.trackName || '' };
     }).catch(function () { return {}; });
   }
   function parseName(file) {
-    var b = String(file || '').replace(AUDIO, '').replace(/[_]+/g, ' ').replace(/^\s*\d{1,3}\s*[-.)]\s*/, '').trim();
+    var b = String(file || '').replace(AUDIO, '').replace(/[_]+/g, ' ').replace(/^\s*\d{1,4}\s*[-.)]\s*/, '').replace(/^\s*\d{1,4}\s+(?=\D)/, '').trim();
     var m = b.split(/\s+[-–—]\s+/);
-    return m.length > 1 ? { a: m[0].trim(), t: m.slice(1).join(' - ').trim() } : { a: '', t: b };
+    if (m.length > 1 && NUMA.test(m[0])) m.shift();
+    return m.length > 1 ? { a: m[0].trim(), t: m.slice(1).join(' - ').trim() } : { a: '', t: m.join(' - ') };
   }
   function publish(list, msg) {
     if (!MV.acct || !MV.acct.push) return MV.toast('Inicia sesión con la cuenta de superadministrador');
@@ -532,7 +568,7 @@
       MV.modal('<h2>Administrar MiVibra Music Store</h2><p class="muted">Solo tú ves estas opciones.</p>' +
         '<button class="line f" data-act="muFolder"><div class="t"><b>Publicar carpeta de música</b><span>Google Drive, MEGA (también .zip), MediaFire, Dropbox o Internet Archive</span></div></button>' +
         '<button class="line f" data-act="muOne"><div class="t"><b>Publicar una canción</b><span>Un enlace a un archivo de audio</span></div></button>' +
-        '<button class="line f" data-act="muFixCovers"><div class="t"><b>Completar carátulas</b><span>Busca carátula, álbum y género de las que no tienen</span></div></button>' +
+        '<button class="line f" data-act="muFixCovers"><div class="t"><b>Completar carátulas y corregir nombres</b><span>Nombre real de la canción y del artista, álbum, carátula y género</span></div></button>' +
         '<button class="line f" data-act="muRelink"><div class="t"><b>Cambiar enlace de una carpeta</b><span>Por ejemplo, pasar las canciones a tu MEGA Pro sin perder nada</span></div></button>' +
         '<button class="line f" data-act="muTidy"><div class="t"><b>Separar playlists y quitar repetidas</b><span>Deja cada canción con su álbum real</span></div></button>' +
         '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
@@ -559,8 +595,9 @@
     // Superadministrador: carátula real (iTunes) para las canciones sin portada o con la imagen de Internet Archive
     muFixCovers: function () {
       if (FIXM) return MV.toast('Ya estoy completando carátulas');
-      var IA = /archive\.org\/services\/img/, todo = raw().filter(function (x) { return !x.c || IA.test(x.c); });
-      if (!todo.length) return MV.toast('Todas las canciones ya tienen carátula', 3500);
+      var IA = /archive\.org\/services\/img/, todo = raw().filter(function (x) { return !x.c || IA.test(x.c) || !x.a || !x.al || !x.g || !x.fx; });
+      if (!todo.length) return MV.toast('Todas las canciones ya tienen carátula y datos', 3500);
+      MV.closeModal(true);
       FIXM = true; var task = MV.bg ? MV.bg.start('Música: carátulas') : null, i = 0, got = 0, upd = {};
       (function next() { (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
         if (task && task.stopped && task.stopped()) i = 1e9;
@@ -568,9 +605,13 @@
         if (!x) { FIXM = false; var list = raw().map(function (y) { return upd[y.id] || y; }); if (task) task.done(got + ' de ' + todo.length + ' carátulas encontradas'); if (got) publish(list, got + ' carátulas nuevas en Música'); return; }
         if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
         lookup(x.a, x.t).catch(function () { return {}; }).then(function (m) {
-          var o = Object.assign({}, x); if (IA.test(o.c || '')) o.c = '';
-          if (m.c) { o.c = m.c; got++; } if (!o.g && m.g) o.g = m.g;
-          if (o.c !== x.c || o.g !== x.g) upd[x.id] = o;
+          var o = Object.assign({}, x, { fx: 1 }); if (IA.test(o.c || '')) o.c = '';
+          // nombre real de la canción y del artista (si la búsqueda coincide), álbum, carátula y género
+          if (m.t && m.a && (!o.a || MV.norm(m.a).indexOf(MV.norm(o.a).split(' ')[0]) >= 0 || MV.norm(o.a).indexOf(MV.norm(m.a).split(' ')[0]) >= 0)) { o.t = m.t; o.a = m.a; }
+          else if (m.a && !o.a) o.a = m.a;
+          if (m.c && (!o.c || o.c !== m.c)) { if (!x.c || IA.test(x.c)) got++; o.c = o.c && !IA.test(x.c || '') ? o.c : m.c; }
+          if (!o.g && m.g) o.g = m.g; if ((!o.al || /^(sencillos|playlist|lista)/i.test(o.al)) && m.al) o.al = m.al;
+          upd[x.id] = o;
           MV.sleep(300).then(next);
         });
       }); })();

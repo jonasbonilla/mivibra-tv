@@ -476,7 +476,7 @@
         var pk = packs[pi++]; if (!pk) return Promise.resolve(loose);
         var nm = pk.file || pk.title || 'álbum';
         msg('Abriendo ' + nm + ' (' + pi + ' de ' + packs.length + ')…');
-        return MV.call('audioPack', [JSON.stringify({ url: pk.url })], function (p) { if (p >= 0) msg('Abriendo ' + nm + ': ' + p + '%'); }).then(function (d) {
+        return MV.packEntries('mus', pk.url, function () { return MV.call('audioPack', [JSON.stringify({ url: pk.url })], function (p) { if (p >= 0) msg('Abriendo ' + nm + ': ' + p + '%'); }); }).then(function (d) {
           var alb = String(nm).replace(PACKS, '').replace(/[_]+/g, ' ').trim();
           (d.entries || []).forEach(function (e) { var fn = String(e.name).split('/').pop(); loose.push({ url: pk.url, entry: e.name, file: fn, title: fn, path: (pk.path ? pk.path + ' / ' : '') + alb, packAlbum: alb }); });
         }).catch(function (e) {

@@ -107,6 +107,18 @@
     });
     return dbp;
   }
+  /** Lo que trae un comprimido (.zip/.rar/.7z) queda anotado en el equipo: si la app se cierra,
+      al retomar no se vuelve a abrir el que ya se abrió */
+  MV.packEntries = function (kind, url, open) {
+    var k = 'pk:' + kind + ':' + url;
+    return MV.idbGet(k).catch(function () { return null; }).then(function (c) {
+      if (c && c.entries) return { entries: c.entries, cached: true };
+      return open().then(function (d) {
+        var en = (d && d.entries || []).map(function (e) { return { name: e.name }; });
+        return MV.idbSet(k, { entries: en, at: Date.now() }).catch(function () {}).then(function () { return { entries: en }; });
+      });
+    });
+  };
   MV.idbGet = function (k) {
     return db().then(function (d) { return new Promise(function (res) { var r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(undefined); }; }); }).catch(function () { return undefined; });
   };

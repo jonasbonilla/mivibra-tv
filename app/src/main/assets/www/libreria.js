@@ -301,8 +301,8 @@
         var pk = packs[pi++]; if (!pk) return Promise.resolve();
         if (!(window.Android && window.Android.bookPack)) throw new Error('Para abrir los comprimidos publica la carpeta desde la app instalada (TV, celular o PC)');
         msg('Abriendo ' + (pk.file || pk.title) + ' (' + pi + ' de ' + packs.length + ')…');
-        var src = MV.bookSrc ? MV.bookSrc({ url: pk.url }) : Promise.resolve(pk.url);
-        return src.then(function (u) { return MV.call('bookPack', [JSON.stringify({ url: u })], function (p) { if (p >= 0) msg('Abriendo ' + (pk.file || pk.title) + ': ' + p + '%'); }); }).then(function (d) {
+        var src = { then: function (f) { return (MV.bookSrc ? MV.bookSrc({ url: pk.url }) : Promise.resolve(pk.url)).then(f); } };
+        return MV.packEntries('lib', pk.url, function () { return src.then(function (u) { return MV.call('bookPack', [JSON.stringify({ url: u })], function (p) { if (p >= 0) msg('Abriendo ' + (pk.file || pk.title) + ': ' + p + '%'); }); }); }).then(function (d) {
           (d.entries || []).forEach(function (e) { if (/\.(pdf|epub|cbz|cbr|cb7)$/i.test(e.name)) loose.push({ url: pk.url, entry: e.name, title: String(e.name).split('/').pop(), path: (pk.path ? pk.path + ' / ' : '') + (pk.title || '') }); });
         }).catch(function (e) {
           if (MV.isQuota && MV.isQuota(e)) { pi--; return MV.quotaWait(fdTask); }   // MEGA sin cuota: se espera y se abre el mismo

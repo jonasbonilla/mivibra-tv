@@ -49,7 +49,26 @@
   };
 
   // ---------- Almacenamiento ----------
-  MV.load = function (k, def) { try { var v = localStorage.getItem('mv:' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } };
+  // Las tiendas (miles de libros, canciones y juegos) ya no van en localStorage: lo llenaban (máx. ~5 MB) y entonces
+  // NADA más se guardaba (ni la cola para retomar publicaciones, ni ocultar la barra de cargas, ni ajustes).
+  // Van en memoria + IndexedDB; lo demás sigue igual.
+  var BIG = { librosExtra: 1, tiendaExtra: 1, musicaExtra: 1, cursosExtra: 1, tiendaCat: 1 }, MEM = {}, BIGT = {};
+  function bigPut(k) { clearTimeout(BIGT[k]); BIGT[k] = setTimeout(function () { if (MV.idbSet) MV.idbSet('ls:' + k, MEM[k]); }, 800); }
+  MV.load = function (k, def) {
+    if (BIG[k]) {
+      if (k in MEM) return MEM[k] == null ? def : MEM[k];
+      try { var o = localStorage.getItem('mv:' + k); if (o != null) { MEM[k] = JSON.parse(o); localStorage.removeItem('mv:' + k); bigPut(k); return MEM[k]; } } catch (e) {}
+      return def;
+    }
+    try { var v = localStorage.getItem('mv:' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
+  };
+  // Al abrir: lo que estaba en localStorage se pasa a IndexedDB (libera espacio); si no, se trae de IndexedDB
+  setTimeout(function () {
+    Object.keys(BIG).forEach(function (k) {
+      MV.load(k, null);
+      if (!(k in MEM) && MV.idbGet) MV.idbGet('ls:' + k).then(function (v) { if (v != null && !(k in MEM)) { MEM[k] = v; if (MV.emit) MV.emit('bigLoaded', k); } }).catch(function () {});
+    });
+  }, 0);
   // Samsung / LG: si los estilos no llegaron (internet lento o cortado al bajar la versión nueva), se cargan los que trae el TV
   (function cssGuard() {
     var tries = 0;
@@ -65,7 +84,16 @@
     }
     setTimeout(check, 2500);
   })();
-  MV.save = function (k, v) { try { localStorage.setItem('mv:' + k, JSON.stringify(v)); } catch (e) { console.warn('save', k, e); } };
+  MV.save = function (k, v) {
+    if (BIG[k]) { MEM[k] = v; try { localStorage.removeItem('mv:' + k); } catch (e) {} bigPut(k); return; }
+    var j = JSON.stringify(v);
+    try { localStorage.setItem('mv:' + k, j); }
+    catch (e) {
+      // Lleno: se pasan a IndexedDB las tiendas que hubiera y se intenta otra vez
+      Object.keys(BIG).forEach(function (b) { MV.load(b, null); });
+      try { localStorage.setItem('mv:' + k, j); } catch (e2) { console.warn('save', k, e2); }
+    }
+  };
 
   // IndexedDB para catálogos grandes (miles de canales)
   var dbp = null;

@@ -14,7 +14,7 @@
     var box = null, tasks = [];
     function paint() {
       if (!box) { box = document.createElement('div'); box.id = 'bgTasks'; box.style.cssText = 'position:fixed;left:16px;bottom:96px;z-index:90;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(420px,80vw)'; document.body.appendChild(box); }
-      var hid = MV.load('bgHide', false);
+      var hid = MV._bgHid != null ? MV._bgHid : MV.load('bgHide', false);
       box.style.display = hid ? 'none' : 'flex';
       // Ajustes › Mis cargas abierto: se actualiza ahí también
       var pane = document.getElementById('bgPane');
@@ -51,12 +51,12 @@
   })();
   if (window.MV && window.MV.ACT) {
     window.MV.ACT.bgPause = function (i) { window.MV.bg.toggle(i); };
-    window.MV.ACT.bgHide = function () { MV.save('bgHide', true); MV.bg.repaint(); if (document.getElementById('bgPane')) MV.rerender(); MV.toast('Las cargas siguen trabajando: míralas en Ajustes › Mis cargas', 4500); };
-    window.MV.ACT.bgShow = function () { MV.save('bgHide', !MV.load('bgHide', false)); MV.bg.repaint(); if (MV.rerenderQuiet) MV.rerenderQuiet(); else MV.rerender(); };
+    window.MV.ACT.bgHide = function () { MV._bgHid = true; MV.save('bgHide', true); MV.bg.repaint(); if (document.getElementById('bgPane')) MV.rerender(); MV.toast('Las cargas siguen trabajando: míralas en Ajustes › Mis cargas', 4500); };
+    window.MV.ACT.bgShow = function () { var h = !(MV._bgHid != null ? MV._bgHid : MV.load('bgHide', false)); MV._bgHid = h; MV.save('bgHide', h); MV.bg.repaint(); if (MV.rerenderQuiet) MV.rerenderQuiet(); else MV.rerender(); };
   }
   // Ajustes › Mis cargas: lo que se está publicando o descargando, con Pausar/Seguir, y lo que quedó pendiente
   if (window.MV && window.MV.SETTINGS) window.MV.SETTINGS.tasks = function () {
-    var MV = window.MV, ts = MV.bg.list(), hid = MV.load('bgHide', false), esc = MV.esc;
+    var MV = window.MV, ts = MV.bg.list(), hid = MV._bgHid != null ? MV._bgHid : MV.load('bgHide', false), esc = MV.esc;
     var Q = [['pubQ_libreria', 'Librería'], ['pubQ_tienda', 'Tienda'], ['pubQ_musica', 'Música de MiVibra']].map(function (q) { var v = MV.load(q[0], null); return v && v.urls && v.urls.length ? q[1] + ': ' + v.urls.length + (v.urls.length === 1 ? ' enlace por publicar' : ' enlaces por publicar') : ''; }).filter(Boolean);
     return '<div class="panel glass" id="bgPane" data-n="' + ts.length + '"><h2>Mis cargas</h2><p>Publicaciones y descargas que están trabajando en segundo plano. Siguen aunque salgas de la app.</p>' +
       (ts.length ? ts.map(function (t, i) {

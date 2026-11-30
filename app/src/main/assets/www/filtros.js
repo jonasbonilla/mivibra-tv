@@ -57,12 +57,14 @@
     var w = q ? MV.norm(q) : '';
     var shown = w ? opts.filter(function (o) { return MV.norm(o[0]).indexOf(w) >= 0; }) : opts;
     OPEN.opts = shown;
+    // En la Librería, cuántos libros hay solo lo ve el superadministrador
+    var hideN = id === 'lib' && !(MV.acct && MV.acct.isAdmin && MV.acct.isAdmin()), N = function (n) { return hideN ? '' : n; };
     MV.modal('<h2>' + esc(d.label) + '</h2>' +
       (opts.length > 12 ? '<input class="in f" id="fltQ" placeholder="Buscar ' + esc(d.label.toLowerCase()) + '…" value="' + esc(q || '') + '" autocomplete="off" style="margin-bottom:10px">' : '') +
       '<div style="max-height:56vh;overflow:auto">' +
-      '<button class="line f" data-act="fltSet" data-arg="-1"' + (!s[key] ? ' style="border-color:var(--accent)"' : '') + '><div class="t"><b>Todos</b><span>' + base.length + '</span></div></button>' +
-      shown.slice(0, 400).map(function (o, i) { return '<button class="line f" data-act="fltSet" data-arg="' + i + '"' + (s[key] && s[key].toLowerCase() === o[0].toLowerCase() ? ' style="border-color:var(--accent)"' : '') + '><div class="t"><b>' + esc(o[0]) + '</b><span>' + o[1] + '</span></div></button>'; }).join('') +
-      (shown.length > 400 ? '<p class="muted">Escribe arriba para ver más (' + shown.length + ').</p>' : '') + '</div>' +
+      '<button class="line f" data-act="fltSet" data-arg="-1"' + (!s[key] ? ' style="border-color:var(--accent)"' : '') + '><div class="t"><b>Todos</b><span>' + N(base.length) + '</span></div></button>' +
+      shown.slice(0, 400).map(function (o, i) { return '<button class="line f" data-act="fltSet" data-arg="' + i + '"' + (s[key] && s[key].toLowerCase() === o[0].toLowerCase() ? ' style="border-color:var(--accent)"' : '') + '><div class="t"><b>' + esc(o[0]) + '</b><span>' + N(o[1]) + '</span></div></button>'; }).join('') +
+      (shown.length > 400 ? '<p class="muted">Escribe arriba para ver más' + (hideN ? '' : ' (' + shown.length + ')') + '.</p>' : '') + '</div>' +
       '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
     var inp = document.getElementById('fltQ');
     if (inp) { if (q != null) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }

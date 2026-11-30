@@ -198,7 +198,7 @@
     function mvCard(badge) { var n = MV.tienda ? MV.tienda.installedGames().length : 0;
       return '<button class="cf gx-card" data-act="mvm" data-title="MiVibra Movimiento" data-sys="Juegos de MiVibra · atletismo, bolos, tenis de mesa y playa' + (n ? ' · ' + n + ' de la Tienda' : '') + '" style="--c:#8E5CF7">' + (badge && n ? '<i class="gx-n">' + n + '</i>' : '') + '<span class="gx-ic">' + ic('lib') + '</span><b>MiVibra Movimiento</b></button>'; }
     function storeCard(badge) { var up = MV.tienda && MV.tienda.updates ? MV.tienda.updates() : 0, nw = MV.tienda && MV.tienda.newCount ? MV.tienda.newCount() : 0;
-      return '<button class="cf gx-card" data-act="tienda" data-title="Tienda de juegos" data-sys="Juegos gratis · al descargarlos pasan a MiVibra Movimiento" style="--c:#13A89E">' + (badge && (up || nw) ? '<i class="gx-n">' + (up || nw) + '</i>' : '') + '<span class="gx-ic">' + ic('bag') + '</span><b>Tienda</b></button>'; }
+      return '<button class="cf gx-card" data-act="tienda" data-title="MiVibra Games Store" data-sys="Juegos gratis · al descargarlos pasan a MiVibra Movimiento" style="--c:#13A89E">' + (badge && (up || nw) ? '<i class="gx-n">' + (up || nw) + '</i>' : '') + '<span class="gx-ic">' + ic('bag') + '</span><b>Tienda</b></button>'; }
     function onlineCard() { return MV.VIEWS && MV.VIEWS.online ? '<button class="cf gx-card" data-act="online" data-title="Jugar en línea" data-sys="Contra otras personas · partida rápida o con un amigo" style="--c:#E5333F"><span class="gx-ic">' + ic('lib') + '</span><b>En línea</b></button>' : ''; }
     var withG = systems().filter(function (s) { return by[s.id]; });
     var noG = systems().filter(function (s) { return !by[s.id] && !s.port && canHere(s); });

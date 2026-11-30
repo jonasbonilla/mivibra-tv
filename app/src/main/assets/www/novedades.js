@@ -5,7 +5,7 @@
   var MV = window.MV;
   if (!MV || !MV.on) return;
   var esc = MV.esc || function (s) { return String(s); };
-  var SRC = [['tiendaExtra', 'Tienda', 'hwOpen', 'tienda', 'nombre'], ['librosExtra', 'Librería', 'lbGo', '', 'nombre'], ['cursosExtra', 'Cursos', 'nav', 'cursos', 'nombre']];
+  var SRC = [['tiendaExtra', 'MiVibra Games Store', 'hwOpen', 'tienda', 'nombre'], ['librosExtra', 'MiVibra eBook Store', 'lbGo', '', 'nombre'], ['cursosExtra', 'Cursos', 'nav', 'cursos', 'nombre']];
   var shown = false;
   function check() {
     var c = MV.acct && MV.acct.config;

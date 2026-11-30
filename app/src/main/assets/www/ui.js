@@ -147,7 +147,7 @@
   };
 
   /** Qué botón del menú se ilumina: la Guía es parte de En vivo y YouTube, Música, Radio, Navegador y Juegos de Utilidades. */
-  var UTILS = [['youtube', 'YouTube', 'yt', 'Videos, tendencias y búsqueda'], ['music', 'Música', 'music', 'Tu música y música libre'], ['radio', 'Radio', 'radio', 'Emisoras de Colombia y el mundo'], ['browser', 'Navegador', 'globe', 'Con bloqueador de anuncios'], ['games', 'Juegos', 'games', 'Consolas clásicas y ports'], ['books', 'Lectura', 'book', 'Mangas, cómics, libros y revistas'], ['cursos', 'Cursos', 'play', 'Cursos en video, con tu avance'], ['telegram', 'Mi Telegram', 'chat', 'Películas y series de tus canales']];
+  var UTILS = [['youtube', 'YouTube', 'yt', 'Videos, tendencias y búsqueda'], ['music', 'Música', 'music', 'MiVibra Music Store, YouTube Music y tu música'], ['radio', 'Radio', 'radio', 'Emisoras de Colombia y el mundo'], ['browser', 'Navegador', 'globe', 'Con bloqueador de anuncios'], ['games', 'Juegos', 'games', 'Consolas clásicas y ports'], ['books', 'Lectura', 'book', 'Mangas, cómics, libros y revistas'], ['cursos', 'Cursos', 'play', 'Cursos en video, con tu avance'], ['telegram', 'Mi Telegram', 'chat', 'Películas y series de tus canales']];
   function navOwner(name) {
     if (name === 'guide') return 'live';
     if (name === 'adult') return MV.adultOk() ? 'adult' : 'utils';
@@ -930,7 +930,7 @@
   var HW_ALL = {
     browser: ['Navegador', 'Google, YouTube y más'], books: ['Lectura', 'Lo que estás leyendo'], music: ['Música y radio', 'Lo que suena'], support: ['Soporte', 'Actualizar y optimizar'],
     calendar: ['Calendario', 'El mes y la fecha de hoy'], quote: ['Frase del día', 'Un refrán distinto cada día'], countdown: ['Cuenta regresiva', 'Días para una fecha especial'],
-    games: ['Juegos', 'Consolas y juegos'], tienda: ['Tienda de juegos', 'Juegos gratis'], libreria: ['Librería', 'Libros gratis'], movimiento: ['MiVibra Movimiento', 'Juega con tu cuerpo'],
+    games: ['Juegos', 'Consolas y juegos'], tienda: ['MiVibra Games Store', 'Juegos gratis'], libreria: ['MiVibra eBook Store', 'Libros gratis'], movimiento: ['MiVibra Movimiento', 'Juega con tu cuerpo'],
     photos: ['Fotos', 'Tus álbumes'], radio: ['Radio', 'Emisoras'], youtube: ['YouTube', 'Videos y tendencias']
   };
   var HW_ROWS = { suggest: 'Sugerido para ti', live: 'En vivo', cont: 'Continuar viendo', reading: 'Seguir leyendo', favs: 'Favoritos', mylist: 'Mi lista', trend: 'Tendencia esta semana', platforms: 'Plataformas', books: 'Mangas y libros' };
@@ -3946,7 +3946,7 @@
     profMenu: function () {
       var p = MV.profile() || {}, u = MV.acct && MV.acct.user ? MV.acct.user() : null;
       MV.modal('<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px"><img class="avatar" src="' + esc(MV.avatarOf(p.avatar)) + '" alt="" style="width:54px;height:54px;border-radius:50%"><div><h2 style="margin:0">' + esc(p.name || 'Perfil') + '</h2>' + (u && u.email ? '<span class="muted" style="font-size:13px">' + esc(u.email) + '</span>' : '') + '</div></div>' +
-        (MV.isKids() ? '' : '<div class="pgrid">' + [['favs', IC.star, 'Favoritos'], ['saved', IC.bookmark, 'Mi lista'], ['history', IC.history, 'Historial']].concat(A && A.dlList ? [['downloads', IC.download, 'Descargas']] : []).concat([['musicMv', IC.music, 'Música de MiVibra'], ['books', IC.book, 'Lectura'], ['cursos', IC.play, 'Cursos'], ['utils', IC.grid, 'Utilidades'], ['games', IC.games, 'Juegos']]).concat(MV.adultOk() ? [['adult', IC.adult, 'Adultos']] : []).map(function (x, i) {
+        (MV.isKids() ? '' : '<div class="pgrid">' + [['favs', IC.star, 'Favoritos'], ['saved', IC.bookmark, 'Mi lista'], ['history', IC.history, 'Historial']].concat(A && A.dlList ? [['downloads', IC.download, 'Descargas']] : []).concat([['musicMv', IC.music, 'MiVibra Music Store'], ['books', IC.book, 'Lectura'], ['cursos', IC.play, 'Cursos'], ['utils', IC.grid, 'Utilidades'], ['games', IC.games, 'Juegos']]).concat(MV.adultOk() ? [['adult', IC.adult, 'Adultos']] : []).map(function (x, i) {
           return '<button class="ptile f" data-act="profGo" data-arg="' + x[0] + '"' + (i ? '' : ' data-autofocus') + '>' + x[1] + '<span>' + x[2] + '</span></button>';
         }).join('') + '</div>') +
         '<div class="menulist">' +
@@ -5979,7 +5979,7 @@
     // Categorías: las de tus listas/páginas; si todo viene de una sola, los géneros de los libros
     var gens = {}; if (gnames.length <= 1) all.forEach(function (b) { if (BOOKF === 'all' || b.kind === BOOKF) bookGenres(b).forEach(function (g) { gens[g] = (gens[g] || 0) + 1; }); });
     var gennames = Object.keys(gens).filter(function (g) { return gens[g] >= 2; }).sort(function (a, b) { return gens[b] - gens[a]; }).slice(0, 30);
-    var html = top('Lectura', '<button class="pill f" data-act="lbGo">' + IC.book + 'Librería</button><button class="pill f" data-act="bookAdd">' + IC.plus + 'Agregar libros</button>') +
+    var html = top('Lectura', '<button class="pill f" data-act="lbGo">' + IC.book + 'MiVibra eBook Store</button><button class="pill f" data-act="bookAdd">' + IC.plus + 'Agregar libros</button>') +
       (all.length ? '<div class="booksearch"><input class="in f" id="bookQ" placeholder="' + (webs.length ? 'Buscar libro (también en tus páginas)…' : 'Buscar título o autor…') + '" value="' + esc(BOOKQ) + '" autocomplete="off" enterkeyhint="search"></div>' +
         '<div class="chips scrollx">' + tabs.map(function (t) { return '<button class="chip f' + (BOOKF === t[0] ? ' on' : '') + '" data-act="bookTab" data-arg="' + t[0] + '">' + t[1] + ' <small>' + (t[2] || 0) + '</small></button>'; }).join('') + '</div>' +
         (gnames.length > 1 ? '<div class="chips scrollx"><button class="chip f' + (!BOOKG ? ' on' : '') + '" data-act="bookGroup" data-arg="">Todas las categorías</button>' + gnames.slice(0, 80).map(function (g) { return '<button class="chip f' + (BOOKG === g ? ' on' : '') + '" data-act="bookGroup" data-arg="' + esc(g) + '">' + esc(g.replace(/^[^·]+·\s*/, '') || g) + ' <small>' + groups[g] + '</small></button>'; }).join('') + '</div>'
@@ -6334,7 +6334,7 @@
   VIEWS.radio.after = function () { var i = document.getElementById('radioIn'); if (i) i.addEventListener('keydown', function (e) { if (e.key === 'Enter') ACT.radioSearch(); }); };
 
   // ---------- Música ----------
-  var MUSIC = { tab: 'ytm', local: null, scanning: false, genre: '', q: '', aud: null, audKey: '', audLoading: false, host: '' };
+  var MUSIC = { tab: 'mivibra', local: null, scanning: false, genre: '', q: '', aud: null, audKey: '', audLoading: false, host: '' };
 
   // ---------- Ecualizador (Mi música y Música libre: YouTube Music no deja modificar su sonido) ----------
   var EQ_BANDS = [60, 230, 910, 3600, 14000];
@@ -6545,7 +6545,7 @@
     var w = MV.norm(q).split(' ').filter(Boolean), ok = function (t) { var n = MV.norm(t); return w.every(function (x) { return n.indexOf(x) >= 0; }); };
     var sec = [], all = [];
     var add = function (name, list) { list = list.filter(function (t) { return t && t.url; }); if (!list.length) return; sec.push([name, all.length, list.length]); all = all.concat(list); };
-    add('De MiVibra', MV.musicaFind ? MV.musicaFind(w) : []);
+    add('MiVibra Music Store', MV.musicaFind ? MV.musicaFind(w) : []);
     if (!MUSIC.local) MUSIC.local = MV.load('musicCache', null);
     add('Mi música', (MUSIC.local || []).filter(function (t) { return ok((t.title || '') + ' ' + (t.sub || '')); }));
     var srv = MV.musicSrvFind ? MV.musicSrvFind(w) : { tracks: [], albums: [] };
@@ -6562,13 +6562,14 @@
     return h || '<div class="empty glass"><p class="muted">No encontré “' + esc(q) + '” en tu música. Para buscar en todo internet usa la pestaña YouTube Music.</p></div>';
   }
   VIEWS.music = function () {
-    var tabs = [['ytm', 'YouTube Music'], ['mivibra', 'De MiVibra']].concat(MV.musicSrvHas && MV.musicSrvHas() ? [['srv', 'Mis servidores']] : []).concat([['mine', 'Mi música'], ['free', 'Música libre'], ['lists', 'Mis listas']]);
+    var tabs = [['mivibra', 'MiVibra Music Store'], ['ytm', 'YouTube Music']].concat(MV.musicSrvHas && MV.musicSrvHas() ? [['srv', 'Mis servidores']] : []).concat([['mine', 'Mi música'], ['lists', 'Mis listas']]);
+    if (MUSIC.tab === 'free') MUSIC.tab = 'mivibra';   // «Música libre» se retiró
     var html = top('Música') + '<div class="chips">' + tabs.map(function (t) { return '<button class="chip f' + (MUSIC.tab === t[0] ? ' on' : '') + '" data-act="musicTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (MUSIC.tab === 'apps') MUSIC.tab = 'mine';
     if (MUSIC.tab === 'ytm') return html + ytMusic();
     if (MUSIC.tab !== 'free') {
       // Buscar solo en tus bibliotecas de música (no en YouTube)
-      html += '<div class="booksearch" style="margin:0 0 14px"><input class="in f" id="musicLQ" value="' + esc(MUSIC.lq || '') + '" placeholder="Buscar en tu música: De MiVibra, Mi música, Mis servidores y Mis listas" autocomplete="off" enterkeyhint="search"></div>';
+      html += '<div class="booksearch" style="margin:0 0 14px"><input class="in f" id="musicLQ" value="' + esc(MUSIC.lq || '') + '" placeholder="Buscar canción, artista o álbum" autocomplete="off" enterkeyhint="search"></div>';
       if (MUSIC.lq) return html + musicFind(MUSIC.lq);
     }
     if (MUSIC.tab === 'lists') return html + playlistsView();

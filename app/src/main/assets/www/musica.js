@@ -59,6 +59,7 @@
     return MV.call('audioPackGet', [JSON.stringify(o)], onP);
   }
   function srcOf(s) {
+    try { notePlay(s); } catch (e) {}
     var kp = kept()[keyOf(s)]; if (kp && MV.mediaUrl) return Promise.resolve(MV.mediaUrl(kp, extOf(s)));
     if (s.z) return packGet(s, '', function (p) { if (MV.audio && p >= 0) { var x = document.getElementById('miniSub'); if (x) x.textContent = 'Sacando del álbum ' + p + '%'; } }).then(function (path) { return MV.mediaUrl(path, extOf(s)); });
     var u = s.u || '';
@@ -107,8 +108,9 @@
       { key: 'alb', label: 'Álbum', of: function (x) { return x.al; } }
     ], [['rec', 'Recientes', function (a, b) { return (b.at || 0) - (a.at || 0); }], ['az', 'Canción A–Z', function (a, b) { return String(a.t).localeCompare(String(b.t), 'es'); }], ['art', 'Artista A–Z', function (a, b) { return String(a.a || 'zz').localeCompare(String(b.a || 'zz'), 'es'); }]]) : full;
     var al = albums(list), cur = sel.album && albums(full).filter(function (x) { return x.name === sel.album; })[0], fbar = MV.flt ? MV.flt.bar('mus') : '';
-    var adm = isAdmin() ? '<div class="btns" style="margin:0 0 14px"><button class="btn ghost f sm" data-act="muFixCovers">Completar carátulas</button><button class="btn ghost f sm" data-act="muTidy">Separar playlists y quitar repetidas</button><button class="btn f sm" data-act="muFolder">Publicar carpeta de música</button><button class="btn ghost f sm" data-act="muOne">Publicar una canción</button></div>' : '';
-    if (!list.length) return adm + '<div class="empty glass"><h2>Música de MiVibra</h2><p class="muted">' + (isAdmin() ? 'Publica tus canciones desde una carpeta de Google Drive, MEGA, MediaFire o Dropbox: todos tus usuarios las escuchan aquí.' : 'Pronto habrá música aquí.') + '</p></div>';
+    // Superadministrador: todas sus herramientas en un solo botón (la pantalla queda limpia)
+    var adm = isAdmin() ? '<div class="mu-adm"><button class="btn f sm" data-act="muAdmin">⚙ Administrar</button><span class="muted">' + full.length.toLocaleString('es') + ' canciones · solo tú ves este número</span></div>' : '';
+    if (!list.length && !(MV.flt && MV.flt.active('mus'))) return adm + '<div class="empty glass"><h2>MiVibra Music Store</h2><p class="muted">' + (isAdmin() ? 'Publica tus canciones desde una carpeta de Google Drive, MEGA, MediaFire o Dropbox: todos tus usuarios las escuchan aquí.' : 'Pronto habrá música aquí.') + '</p></div>';
     if (cur) {
       return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Álbumes</button><button class="btn sm f" data-act="muPlayAll" data-arg="' + esc(cur.name) + '">Escuchar todo</button><button class="btn ghost sm f" data-act="muShuffle" data-arg="' + esc(cur.name) + '">Aleatorio</button>' +
         '<button class="btn ghost sm f" data-act="muAlbQ" data-arg="' + esc(cur.name) + '">Añadir a la cola</button><button class="btn ghost sm f" data-act="muAlbPl" data-arg="' + esc(cur.name) + '">Guardar como lista</button>' +
@@ -143,11 +145,115 @@
           return '<div class="mu-row"><button class="track f" data-act="muKeptPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>⬇ ' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
         }).join('') + '</div>' : '<p class="muted">Aún no has descargado canciones. Abre una canción con ⋯ › Descargar, o un álbum › Descargar álbum.</p>');
     }
-    return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">Aleatorio con todo (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u266B">🎵 Todas las canciones (' + list.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2665">♥ Favoritas (' + fl.length + ')</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="\u2B07">⬇ Descargadas (' + kl.length + ')</button></div>' + fbar + (MV.flt && MV.flt.active('mus') ? '<p class="muted" style="margin:-6px 0 12px">' + list.length + (list.length === 1 ? ' canción' : ' canciones') + ' · ' + al.length + (al.length === 1 ? ' álbum' : ' álbumes') + '</p>' : '') +
-      '<div class="mu-grid">' + al.map(function (x) {
-        return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + ' · ' + x.songs.length + '</small></button>';
-      }).join('') + '</div>';
+    if (sel.album === '\u2605') {
+      var mx = weekMix();
+      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Volver</button><button class="btn sm f" data-act="muMixPlay">▶ Escuchar</button><button class="btn ghost sm f" data-act="muMixSave">Guardar como lista</button></div>' +
+        '<div class="mu-mixhead"><div class="mu-mixart">' + mixArt(mx.songs) + '</div><div><small>HECHO PARA TI</small><h2>Mix de la semana</h2><p class="muted">' + esc(mx.why) + ' · se renueva cada lunes</p></div></div>' +
+        '<div class="tracks">' + mx.songs.map(function (s2) { return row(s2, 'muMixPlay'); }).join('') + '</div>';
+    }
+    var fltOn = MV.flt && MV.flt.active('mus');
+    var mix = fltOn ? null : weekMix(), gens = fltOn ? [] : genres(full);
+    return adm +
+      // Accesos rápidos (cuadrícula como Spotify)
+      '<div class="mu-quick">' +
+        quick('muShuffle', '', '🔀', 'Aleatorio', 'Con todo') + quick('muAlbum', '\u266B', '♫', 'Todas las canciones', '') +
+        quick('muAlbum', '\u2665', '♥', 'Favoritas', fl.length ? fl.length + '' : '') + quick('muAlbum', '\u2B07', '⬇', 'Descargadas', kl.length ? kl.length + '' : '') +
+      '</div>' +
+      // Mix de la semana: se arma solo con lo que cada usuario escucha y marca como favorito
+      (mix && mix.songs.length ? '<h3 class="mu-sec">Hecho para ti</h3><div class="mu-mix glass"><button class="mu-mixbtn f" data-act="muAlbum" data-arg="\u2605"><div class="mu-mixart">' + mixArt(mix.songs) + '</div><div class="mu-mixtx"><small>MIX DE LA SEMANA</small><b>' + esc(mix.title) + '</b><span>' + esc(mix.why) + '</span></div></button><button class="mu-play f" data-act="muMixPlay" aria-label="Escuchar el Mix de la semana">▶</button></div>' : '') +
+      // Explorar por géneros
+      (gens.length ? '<h3 class="mu-sec">Explora por género</h3><div class="mu-gens">' + gens.slice(0, GENN).map(function (g) {
+        return '<button class="mu-gen f" data-act="muGenre" data-arg="' + esc(g.name) + '" style="--h:' + MV.hue(g.name) + '"><b>' + esc(g.name) + '</b>' + (g.art ? '<img loading="lazy" src="' + esc(g.art) + '" alt="" onerror="this.remove()">' : '') + '</button>';
+      }).join('') + '</div>' + (gens.length > GENN ? '<button class="btn ghost sm f mu-more-g" data-act="muGenMore">Ver todos los géneros (' + gens.length + ')</button>' : '') : '') +
+      '<h3 class="mu-sec">Álbumes</h3>' + fbar +
+      (al.length ? '<div class="mu-grid">' + al.map(function (x) {
+        return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + '</small></button>';
+      }).join('') + '</div>' : '<p class="muted">Nada con esos filtros.</p>');
   };
+  var GENN = 8;
+  function quick(act, arg, ic, t, n) { return '<button class="mu-qk f" data-act="' + act + '" data-arg="' + esc(arg) + '"><i>' + ic + '</i><b>' + esc(t) + '</b>' + (n ? '<small>' + esc(n) + '</small>' : '') + '</button>'; }
+  function row(s2, act) {
+    return '<div class="mu-row"><button class="track f" data-act="' + act + '" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>' + (isFav(s2) ? '♥ ' : '') + (isKept(s2) ? '⬇ ' : '') + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
+  }
+  function mixArt(songs) {
+    var arts = []; songs.forEach(function (x) { if (x.c && arts.indexOf(x.c) < 0 && arts.length < 4) arts.push(x.c); });
+    while (arts.length && arts.length < 4) arts.push(arts[arts.length - 1]);
+    return arts.length ? arts.map(function (u) { return '<img loading="lazy" src="' + esc(u) + '" alt="" onerror="this.style.visibility=\'hidden\'">'; }).join('') : '<i>♪</i>';
+  }
+
+  // ---------- Géneros ----------
+  function genKey(g) { return MV.norm(String(g || '').split(/[,/]/)[0]).trim(); }
+  function genres(list) {
+    var by = {};
+    list.forEach(function (x) { var k = genKey(x.g); if (!k) return; var o = by[k] || (by[k] = { name: String(x.g).split(/[,/]/)[0].trim(), n: 0, art: '' }); o.n++; if (!o.art && x.c) o.art = x.c; });
+    var pref = taste().gen;
+    return Object.keys(by).map(function (k) { return by[k]; }).filter(function (g) { return g.n >= 3; })
+      .sort(function (a, b) { return (pref[genKey(b.name)] || 0) - (pref[genKey(a.name)] || 0) || b.n - a.n; });
+  }
+
+  // ---------- Lo que escucha cada usuario (para su Mix de la semana) ----------
+  function plays() { return MV.load('muPlays', {}) || {}; }
+  function notePlay(s) {
+    var p = plays(), o = p[s.id] || { n: 0 }; o.n++; o.t = Date.now(); p[s.id] = o;
+    var ks = Object.keys(p); if (ks.length > 3000) { ks.sort(function (a, b) { return (p[a].t || 0) - (p[b].t || 0); }).slice(0, ks.length - 3000).forEach(function (k) { delete p[k]; }); }
+    MV.save('muPlays', p); MIXC = null;
+  }
+  /** Gustos: géneros y artistas que más escuchas (las favoritas pesan más; lo reciente pesa más que lo viejo) */
+  function taste() {
+    var p = plays(), gen = {}, art = {}, now = Date.now(), byId = {};
+    raw().forEach(function (x) { byId[x.id] = x; });
+    function add(x, w) { var g = genKey(x.g), a = MV.norm(String(x.a || '').split(/\s*(?:,|&| feat\.? | ft\.? | x )\s*/i)[0]); if (g) gen[g] = (gen[g] || 0) + w; if (a) art[a] = (art[a] || 0) + w; }
+    Object.keys(p).forEach(function (id) { var x = byId[id]; if (!x) return; var age = (now - (p[id].t || 0)) / 864e5; add(x, Math.min(p[id].n, 10) * (age < 30 ? 1 : age < 90 ? 0.5 : 0.2)); });
+    favs().forEach(function (id) { var x = byId[id]; if (x) add(x, 4); });
+    return { gen: gen, art: art };
+  }
+  function monday() { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+  function weekNo() { return Math.round(monday().getTime() / 6048e5); }
+  function rnd(seed) { var x = seed % 2147483647; if (x <= 0) x += 2147483646; return function () { x = x * 16807 % 2147483647; return (x - 1) / 2147483646; }; }
+  var MIXC = null;
+  /** Mix de la semana (30 canciones), distinto para cada usuario y fijo toda la semana:
+   *  ~60 % canciones que aún no has escuchado de tus géneros y artistas, ~40 % de las que más te gustan. Sin historial: lo nuevo de varios géneros. */
+  function weekMix() {
+    var all = raw(), wk = weekNo();
+    if (MIXC && MIXC.wk === wk && MIXC.n === all.length) return MIXC;
+    var uid = (MV.sync && MV.sync.user && MV.sync.user.uid) || MV.load('devId', '') || 'x';
+    var seed = wk * 131; for (var i = 0; i < uid.length; i++) seed = (seed * 31 + uid.charCodeAt(i)) % 2147483647;
+    var R = rnd(seed), t = taste(), p = plays(), fv = favs();
+    var hasTaste = Object.keys(t.gen).length + Object.keys(t.art).length > 0;
+    var seen = {}, out = [];
+    function pickFrom(pool, n) {
+      // aleatorio pesado por puntaje, sin repetir la misma canción ni más de 3 del mismo artista
+      var perArt = {};
+      out.forEach(function (x) { var a = MV.norm(x.a || ''); perArt[a] = (perArt[a] || 0) + 1; });
+      var arr = pool.map(function (x) { return { x: x, k: Math.pow(R(), 1 / Math.max(0.05, x._w)) }; }).sort(function (a, b) { return b.k - a.k; });
+      for (var j = 0; j < arr.length && n > 0; j++) {
+        var x = arr[j].x, sk = songKey(x.t, x.a), a = MV.norm(x.a || '');
+        if (seen[sk] || (perArt[a] || 0) >= 3) continue;
+        seen[sk] = 1; perArt[a] = (perArt[a] || 0) + 1; out.push(x); n--;
+      }
+    }
+    function score(x) { var g = genKey(x.g), a = MV.norm(String(x.a || '').split(/\s*(?:,|&| feat\.? | ft\.? | x )\s*/i)[0]); return (t.gen[g] || 0) + 2 * (t.art[a] || 0); }
+    var why;
+    if (hasTaste) {
+      var fresh = all.filter(function (x) { return !p[x.id] && fv.indexOf(x.id) < 0; }).map(function (x) { x._w = score(x) + 0.05; return x; }).filter(function (x) { return x._w > 0.05; });
+      var loved = all.filter(function (x) { return p[x.id] || fv.indexOf(x.id) >= 0; }).map(function (x) { x._w = (p[x.id] ? Math.min(p[x.id].n, 10) : 0) + (fv.indexOf(x.id) >= 0 ? 5 : 0) + 0.1; return x; });
+      pickFrom(fresh, 18); pickFrom(loved, 30 - out.length);
+      if (out.length < 30) pickFrom(all.map(function (x) { x._w = score(x) + 0.2; return x; }), 30 - out.length);
+      var topG = Object.keys(t.gen).sort(function (a, b) { return t.gen[b] - t.gen[a]; }).slice(0, 2);
+      var names = topG.map(function (k) { var x = all.filter(function (y) { return genKey(y.g) === k; })[0]; return x ? String(x.g).split(/[,/]/)[0].trim() : ''; }).filter(Boolean);
+      why = names.length ? 'Según lo que escuchas: ' + names.join(' y ') : 'Según lo que escuchas';
+    } else {
+      pickFrom(all.map(function (x) { x._w = 1 + Math.max(0, 1 - (Date.now() - (x.at || 0)) / (30 * 864e5)); return x; }), 30);
+      why = 'Escucha y marca favoritas: tu mix se ajusta a tus gustos';
+    }
+    // orden: mezclado pero sin dos del mismo artista seguidas
+    out.sort(function () { return R() - 0.5; });
+    for (var k = 1; k < out.length; k++) if (MV.norm(out[k].a || '') === MV.norm(out[k - 1].a || '')) { var sw = (k + 2) % out.length; var tmp = out[k]; out[k] = out[sw]; out[sw] = tmp; }
+    var d = monday();
+    MIXC = { wk: wk, n: all.length, songs: out, why: why, title: 'Semana del ' + d.getDate() + ' de ' + ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][d.getMonth()] };
+    return MIXC;
+  }
+
 
   // ---------- Información de cada canción (iTunes): carátula, álbum y género ----------
   function lookup(artist, title) {
@@ -265,7 +371,7 @@
       return saveP.then(function () {
         var list = out.concat(base), m = out.length + (out.length === 1 ? ' canción publicada' : ' canciones publicadas') + (dup ? ' · ' + dup + ' repetidas no se agregaron' : '');
         busy = false; if (go) go.disabled = false; if (!bgMode && last) MV.closeModal(true); if (task) task.done();
-        if (!pre) publish(list, m + ' en Música › De MiVibra'); else return pushQuiet(list).then(function () { return m; });
+        if (!pre) publish(list, m + ' en MiVibra Music Store'); else return pushQuiet(list).then(function () { return m; });
         return m;
       });
     }).catch(function (e) { busy = false; if (go) go.disabled = false; var m = e.message || 'No se pudo leer la carpeta'; if (task) task.done(bgMode ? 'Música: ' + m : ''); msg(m); return m; });
@@ -285,6 +391,23 @@
   }
   Object.assign(MV.ACT, {
     muAlbum: function (n) { sel.album = n || ''; ALLN = 200; MV.rerender(); },
+    muMixPlay: function (id) { var l = weekMix().songs, i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
+    muMixSave: function () {
+      var mx = weekMix(), l = mx.songs; if (!l.length) return;
+      var ls = MV.load('playlists', []) || [], nm = 'Mix de la semana · ' + mx.title.replace('Semana del ', '');
+      ls.unshift({ id: 'pl' + Date.now().toString(36), name: nm, items: l.map(function (x) { return { kind: 'music', title: x.t, sub: [x.a, x.al].filter(Boolean).join(' · '), art: x.c || '', url: uOf(x), mv: x.id }; }) });
+      MV.save('playlists', ls); if (MV.plReload) MV.plReload(); MV.toast('Lista «' + nm + '» creada · está en Música › Mis listas', 4000);
+    },
+    muGenre: function (g) { if (MV.flt) { MV.flt.set('mus', 'gen', g); } sel.album = ''; MV.rerender(); setTimeout(function () { var e = document.querySelector('.mu-sec:last-of-type'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'start' }); }, 80); },
+    muGenMore: function () { GENN = 500; MV.rerender(); },
+    muAdmin: function () {
+      MV.modal('<h2>Administrar MiVibra Music Store</h2><p class="muted">Solo tú ves estas opciones.</p>' +
+        '<button class="line f" data-act="muFolder"><div class="t"><b>Publicar carpeta de música</b><span>Google Drive, MEGA (también .zip), MediaFire, Dropbox o Internet Archive</span></div></button>' +
+        '<button class="line f" data-act="muOne"><div class="t"><b>Publicar una canción</b><span>Un enlace a un archivo de audio</span></div></button>' +
+        '<button class="line f" data-act="muFixCovers"><div class="t"><b>Completar carátulas</b><span>Busca carátula, álbum y género de las que no tienen</span></div></button>' +
+        '<button class="line f" data-act="muTidy"><div class="t"><b>Separar playlists y quitar repetidas</b><span>Deja cada canción con su álbum real</span></div></button>' +
+        '<div class="btns"><button class="btn ghost f" data-act="closeModal">Cerrar</button></div>');
+    },
     muAllMore: function () { ALLN += 300; MV.rerender(); },
     muAllPlay: function (id) { var l = raw().slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); }), i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
     // Superadministrador: las playlists publicadas como «álbum» pasan a canciones sueltas con su álbum real, y se quitan las repetidas
@@ -385,9 +508,22 @@
   if (MV.on) MV.on('acct', function () { if (MV.viewName && MV.viewName() === 'music' && !MV.modalOpen()) MV.rerender(); });
   var css = document.createElement('style');
   css.textContent = '.mu-row{position:relative;display:flex;align-items:center;gap:6px}.mu-row .track{flex:1;min-width:0}.mu-more{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--text);font-size:18px;flex:none}.mu-more:focus{outline:3px solid var(--accent)}.mu-dl{font:700 12px var(--ui);opacity:.8;min-width:40px;text-align:right}.mu-row .td-del{position:static;flex:none;width:40px;height:40px;border-radius:50%;margin:0}.mu-row .mu-more{line-height:1;padding:0;display:flex;align-items:center;justify-content:center}' + '.mu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mu-card{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}' +
-    '.mu-cov{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,hsl(var(--h),55%,45%),hsl(var(--h),55%,25%));border:1px solid var(--line)}.mu-cov img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}.mu-cov i{font-style:normal;font-size:48px;opacity:.7}' +
+    '.mu-cov{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,var(--h),rgba(0,0,0,.5));border:1px solid var(--line)}.mu-cov img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}.mu-cov i{font-style:normal;font-size:48px;opacity:.7}' +
     '.mu-card b{font-size:15px;line-height:1.2}.mu-card small{font-size:12px;opacity:.75}.mu-card:focus .mu-cov{outline:3px solid var(--accent);outline-offset:2px}' +
     '.mu-head{display:flex;gap:16px;align-items:center;margin:0 0 14px}.mu-head img{width:120px;height:120px;border-radius:14px;object-fit:cover}.mu-head h2{margin:0}' +
+    '.mu-adm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}.mu-adm .muted{font-size:13px}' +
+    '.mu-quick{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 18px}@media(min-width:900px){.mu-quick{grid-template-columns:repeat(4,1fr)}}' +
+    '.mu-qk{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 14px 8px 8px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:inherit;font:inherit;text-align:left;cursor:pointer}' +
+    '.mu-qk i{flex:none;width:40px;height:40px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:19px;background:rgba(255,255,255,.1)}.mu-qk b{flex:1;font-size:14px;line-height:1.2}.mu-qk small{opacity:.7;font-size:12px}.mu-qk:focus{outline:3px solid var(--accent)}' +
+    '.mu-sec{margin:6px 0 10px;font-size:19px}' +
+    '.mu-mix{display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;margin:0 0 20px}.mu-mixbtn{flex:1;display:flex;align-items:center;gap:14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}' +
+    '.mu-mixart{flex:none;width:96px;height:96px;border-radius:10px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;background:linear-gradient(135deg,#E5333F,#7B2CBF)}.mu-mixart img{width:100%;height:100%;object-fit:cover}.mu-mixart i{grid-column:span 2;display:grid;place-items:center;font-style:normal;font-size:40px}' +
+    '.mu-mixtx{display:flex;flex-direction:column;gap:2px;min-width:0}.mu-mixtx small{font:800 11px var(--ui);letter-spacing:.08em;opacity:.75}.mu-mixtx b{font-size:18px}.mu-mixtx span{font-size:13px;opacity:.8}' +
+    '.mu-play{flex:none;width:54px;height:54px;border-radius:50%;border:0;background:#1ED760;color:#000;font-size:20px;cursor:pointer}.mu-play:focus,.mu-mixbtn:focus{outline:3px solid var(--accent)}' +
+    '.mu-mixhead{display:flex;gap:16px;align-items:center;margin:0 0 14px}.mu-mixhead .mu-mixart{width:130px;height:130px}.mu-mixhead small{font:800 11px var(--ui);letter-spacing:.08em;opacity:.75}.mu-mixhead h2{margin:2px 0}' +
+    '.mu-gens{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 10px}@media(min-width:900px){.mu-gens{grid-template-columns:repeat(4,1fr)}}' +
+    '.mu-gens .mu-gen{position:relative!important;overflow:hidden!important;display:block!important;height:88px!important;width:auto!important;border-radius:12px!important;border:0!important;padding:12px!important;margin:0!important;text-align:left;color:#fff;font:inherit;cursor:pointer;background:linear-gradient(135deg,var(--h),rgba(0,0,0,.45)),var(--h)!important}.mu-gen b{position:relative;z-index:1;font-size:16px;text-shadow:0 1px 3px rgba(0,0,0,.4)}' +
+    '.mu-gens .mu-gen img{position:absolute!important;right:-10px;bottom:-6px;width:64px;height:64px;object-fit:cover;border-radius:6px;transform:rotate(22deg);box-shadow:0 4px 12px rgba(0,0,0,.4)}.mu-gen:focus{outline:3px solid #fff;outline-offset:-3px}.mu-more-g{margin:0 0 18px}' +
     '.mu-row{display:flex;gap:8px;align-items:center}.mu-row .track{flex:1}.mu-row .td-del{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:inherit}';
   document.head.appendChild(css);
 })();

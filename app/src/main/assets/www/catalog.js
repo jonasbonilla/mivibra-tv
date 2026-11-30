@@ -1631,6 +1631,18 @@
           var miss = {}; failedSecs.forEach(function (t) { miss[t] = 1; });
           items = items.concat(cached.items.filter(function (o) { return miss[o.type]; }).map(retag));
         }
+        // Nunca empeorar: si la lista llegó con muchos menos títulos que la copia buena guardada (el proveedor cortó,
+        // tardó o bloqueó a este equipo), se conserva la copia anterior y se vuelve a intentar más tarde. Si llega corta
+        // 3 veces seguidas, se acepta (el proveedor de verdad la achicó).
+        var oldN = cached && cached.v === 8 && cached.items ? cached.items.length : 0;
+        if (oldN >= 50 && items.length < oldN * 0.6 && list.type !== 'stremio' && (list.lowLoads || 0) < 2) {
+          list.lowLoads = (list.lowLoads || 0) + 1;
+          list.error = 'Llegó incompleta (' + items.length + ' de ' + oldN + '); se conserva la copia anterior y se reintentará';
+          list.updated = Date.now();
+          MV.idbSet(ck, Object.assign({}, cached, { ts: Date.now() - 11 * 3600e3 }));   // se vuelve a pedir en ~1 hora
+          return cached.items.map(retag);
+        }
+        list.lowLoads = 0;
         // Cuántos canales, películas y series trajo (en Ajustes › Listas: así se ve si en este equipo faltó algo)
         var cn = {}; items.forEach(function (o) { cn[o.type] = (cn[o.type] || 0) + 1; }); list.counts = cn;
         list.count = items.length; list.updated = Date.now(); list.error = partial ? 'Algunas secciones no cargaron (' + failedSecs.join(', ') + '); se reintentará pronto' : '';

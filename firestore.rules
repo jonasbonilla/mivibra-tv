@@ -69,6 +69,15 @@ service cloud.firestore {
       allow update, delete: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
     }
     // Listas propias de cada usuario: él las guarda en su documento; el superadministrador las lee para decidir si las usa.
+    // Sincronía: cada equipo avisa qué versión de las listas tiene y cuánto contenido le cargó (solo lo ve el superadministrador)
+    match /deviceSync/{id} {
+      allow read: if admin();
+      allow create, update: if signedIn() && id.matches(request.auth.uid + '_[A-Za-z0-9]{4,40}')
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'dev', 'tv', 'app', 'ver', 'lists', 'live', 'movie', 'series', 'bad', 'at'])
+        && request.resource.data.bad is list && request.resource.data.bad.size() <= 8
+        && request.resource.data.at is number && str(request.resource.data, 'email', 200) && str(request.resource.data, 'dev', 60);
+    }
     match /userLists/{uid} {
       allow read: if admin() || (signedIn() && request.auth.uid == uid);
       allow create, update: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid

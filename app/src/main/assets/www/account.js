@@ -129,12 +129,52 @@
   acct.configSize = function () { try { var c = Object.assign({}, acct.config || {}); Object.keys(PARTS).forEach(function (f) { if (partState[PARTS[f]] === 'ok') delete c[f]; }); return JSON.stringify(c).length; } catch (e) { return 0; } };
   function sharedLists() {
     return S.lists.filter(function (l) { return l.type !== 'file' && !l.own; }).map(function (l) {
-      var c = Object.assign({}, l); delete c.error; delete c.count; delete c.epgAuto; return c;
+      var c = Object.assign({}, l); delete c.error; delete c.count; delete c.epgAuto; delete c.lowLoads; return c;
     });
   }
+  // Las listas solo cambian para todos cuando el superadministrador toca «Publicar listas» (cada publicación lleva
+  // un número de versión). Lo demás (claves, menú…) se sigue enviando solo; en esos envíos van las listas ya publicadas.
+  var publishing = false;
+  function lsig(arr) { return JSON.stringify((arr || []).map(function (l) { return [l.id, l.url || '', l.host || '', l.user || '', l.pass || '', l.enabled !== false, l.epg || '', l.name || '']; }).sort()); }
+  function cloudShared() {
+    var c = acct.config;
+    if (!c || !c.lists) return sharedLists();
+    var t = MV.listTombs ? MV.listTombs() : {};
+    return c.lists.filter(function (l) { return !t[l.id] || (l.added || 0) > t[l.id]; });
+  }
+  /** Superadministrador: ¿hay cambios en las listas de este equipo que aún no se publican? */
+  acct.listsPending = function () {
+    if (!acct.isAdmin() || !acct.config) return null;
+    var here = sharedLists(), cloud = cloudShared();
+    if (lsig(here) === lsig(cloud)) return null;
+    var ci = {}, hi = {}; cloud.forEach(function (l) { ci[l.id] = 1; }); here.forEach(function (l) { hi[l.id] = 1; });
+    return { add: here.filter(function (l) { return !ci[l.id]; }).length, del: cloud.filter(function (l) { return !hi[l.id]; }).length, total: here.length };
+  };
+  acct.listsVer = function () { var c = acct.config || {}; return { ver: c.listsVer || 0, at: c.listsAt || 0, by: c.listsBy || '', n: (c.lists || []).length }; };
+  acct.publishLists = function () {
+    if (!acct.isAdmin()) return Promise.resolve();
+    var c = acct.config || {};
+    publishing = true;
+    var pr;
+    try { pr = acct.push({ forced: Date.now(), listsVer: (c.listsVer || 0) + 1, listsAt: Date.now(), listsBy: P.deviceName || '' }, true); }
+    finally { publishing = false; }
+    return pr;
+  };
+  /** Superadministrador: deja este equipo igual a lo publicado (quita lo que agregaste aquí sin publicar) */
+  acct.discardLocalLists = function () {
+    if (!acct.config) return;
+    var c = acct.config, ids = {}; (c.lists || []).forEach(function (l) { ids[l.id] = 1; });
+    var t = MV.listTombs ? MV.listTombs() : {}, del = c.listsDel || {}, ch = 0;
+    (c.lists || []).forEach(function (l) { if (t[l.id] && !del[l.id]) { delete t[l.id]; ch++; } });
+    if (ch) MV.save('listsDel', t);
+    S.lists = S.lists.filter(function (l) { return l.type === 'file' || l.own || ids[l.id]; });
+    MV.save('lists', S.lists);
+    apply(c);
+  };
   function payload() {
     // "allowed" y "open" no van aquí: solo se escriben al cambiarlos (así un envío automático nunca los revierte)
-    return { lists: sharedLists(), listsDel: MV.listTombs ? MV.listTombs() : {}, tmdbKey: P.tmdbKey || '', ytKey: P.ytKey || '', sgdbKey: P.sgdbKey || '', saKey: P.saKey || '', saCountry: P.saCountry || '', subKey: P.subKey || '', streamKeys: P.streamKeys || {}, navOrder: P.navOrder || [], navHidden: P.navHidden || [], kidsGroups: P.kidsGroups || [] };
+    var cc = acct.config || {};
+    return { lists: publishing || !cc.lists ? sharedLists() : cc.lists, listsDel: publishing || !cc.lists ? (MV.listTombs ? MV.listTombs() : {}) : (cc.listsDel || {}), tmdbKey: P.tmdbKey || '', ytKey: P.ytKey || '', sgdbKey: P.sgdbKey || '', saKey: P.saKey || '', saCountry: P.saCountry || '', subKey: P.subKey || '', streamKeys: P.streamKeys || {}, navOrder: P.navOrder || [], navHidden: P.navHidden || [], kidsGroups: P.kidsGroups || [] };
   }
 
   /** Guarda en la nube los cambios del superadministrador. */
@@ -187,7 +227,11 @@
     });
   };
   var pushAdmin = MV.debounce(function () { acct.push(); }, 1500);
-  acct.changed = function () { if (acct.isAdmin()) pushAdmin(); else acct.pushOwn(); };
+  var pendTip = MV.debounce(function () {
+    var pd = acct.listsPending && acct.listsPending();
+    if (pd) MV.toast('Cambios en tus listas sin publicar: toca «Publicar listas» en Ajustes › Listas para que les lleguen a todos', 6000);
+  }, 2500);
+  acct.changed = function () { if (acct.isAdmin()) { pushAdmin(); pendTip(); } else acct.pushOwn(); };
 
   // ---------- Listas propias de cada usuario: se guardan en su cuenta y el superadministrador las ve ----------
   function ulDoc(uid) { return firebase.firestore().collection('userLists').doc(uid); }
@@ -206,6 +250,37 @@
     ulDoc(u.uid).set({ uid: u.uid, email: lower(u.email), name: String(u.displayName || '').slice(0, 100), lists: own, at: Date.now() }, { merge: true })
       .then(function () { lastOwn = text; }).catch(function () { lastOwn = null; });
   }, 2500);
+
+  // ---------- Sincronía: cada equipo avisa qué versión de las listas tiene y cuánto contenido le cargó ----------
+  acct.catCounts = function () {
+    var c = { live: 0, movie: 0, series: 0 };
+    (S.items || []).forEach(function (o) { if (c[o.type] != null) c[o.type]++; });
+    return c;
+  };
+  function devKey() { var d = MV.load('devId', ''); if (!d) { d = 'mv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); MV.save('devId', d); } return d; }
+  var lastRep = '';
+  acct.report = MV.debounce(function () {
+    var u = MV.sync.user;
+    if (!u || acct.status !== 'ok' || S.loading || !(S.items && S.items.length)) return;
+    var cn = acct.catCounts(), on = S.lists.filter(function (l) { return MV.listOn ? MV.listOn(l) : l.enabled !== false; });
+    var r = { uid: u.uid, email: lower(u.email).slice(0, 200), dev: String(P.deviceName || '').slice(0, 60), tv: !!(MV.device && MV.device.tv), app: +((MV.device && MV.device.versionCode) || 0),
+      ver: (acct.config && acct.config.listsVer) || 0, lists: on.length, live: cn.live, movie: cn.movie, series: cn.series,
+      bad: on.filter(function (l) { return l.error; }).slice(0, 8).map(function (l) { return String(l.name || '').slice(0, 60); }) };
+    var text = JSON.stringify(r);
+    if (text === lastRep) return;
+    r.at = Date.now();
+    MV.sync.load().then(function (f) { return f.firestore().collection('deviceSync').doc(u.uid + '_' + devKey()).set(r); }).then(function () { lastRep = text; }, function () {});
+  }, 20000);
+  MV.on('catalog', function () { if (!S.loading) acct.report(); });
+  acct.loadDevices = function () {
+    if (!acct.isAdmin()) return Promise.resolve([]);
+    return MV.sync.load().then(function (f) { return f.firestore().collection('deviceSync').orderBy('at', 'desc').limit(400).get(); }).then(function (q) {
+      acct.devices = q.docs.map(function (d) { return d.data(); }); acct.devicesErr = '';
+    }, function (e) {
+      acct.devices = [];
+      acct.devicesErr = /permission/i.test(e.code || e.message) ? 'Publica las reglas nuevas de Firestore (incluyen deviceSync) para ver la sincronía de cada equipo.' : (e.message || e.code);
+    }).then(function () { MV.emit('acct'); return acct.devices; });
+  };
 
   /** Superadministrador: listas que agregaron tus usuarios. */
   acct.userLists = null;
@@ -258,11 +333,12 @@
       var sig = function (arr) { return JSON.stringify(arr.map(function (l) { return [l.id, l.url, l.host, l.user, l.pass, l.enabled, l.epg]; })); };
       var listsChanged = sig(next) !== sig(S.lists);
       if (listsChanged) { S.lists = next; MV.save('lists', S.lists); }
-      lastPushed = missing.length ? '' : JSON.stringify(payload());
+      lastPushed = JSON.stringify(payload());
+      acct.appliedVer = cfg.listsVer || 0;
       if (listsChanged) MV.syncCatalog();
     } finally { applying = false; }
     if (!acct.isAdmin()) setTimeout(function () { acct.pushOwn(); }, 3000);
-    if (missing.length || (acct.isAdmin() && (cfg.lists || []).some(function (l) { var t = MV.listTombs ? MV.listTombs() : {}; return t[l.id] && (l.added || 0) <= t[l.id]; }))) setTimeout(function () { acct.push(); }, 500);
+    // (antes las listas de este equipo que no estaban en la nube se subían solas: ahora quedan como «sin publicar»)
     MV.emit('acct');
   }
 
@@ -298,7 +374,7 @@
     var c = acct.config || {}, cl = c.lists || [], tombs = MV.listTombs ? MV.listTombs() : {}, del = c.listsDel || {};
     var hidden = cl.filter(function (l) { return tombs[l.id] && (l.added || 0) <= tombs[l.id]; });
     return { status: acct.status, error: acct.error, cloud: cl.length, here: S.lists.filter(function (l) { return l.type !== 'file'; }).length, hidden: hidden.length,
-      hiddenHere: hidden.filter(function (l) { return !del[l.id]; }).length, last: acct.lastSync || 0, cache: !!acct.fromCache };
+      hiddenHere: hidden.filter(function (l) { return !del[l.id]; }).length, last: acct.lastSync || 0, cache: !!acct.fromCache, ver: c.listsVer || 0 };
   };
   /** Vuelve a traer las listas de la nube: quita lo que este equipo tenía marcado como borrado solo aquí y reabre la conexión */
   acct.resync = function () {

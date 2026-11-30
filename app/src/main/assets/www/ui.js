@@ -2704,7 +2704,7 @@
     var dup = S.lists.filter(function (x) { return x.own && sameSrc(c, x); });
     if (dup.length) { S.lists = S.lists.filter(function (x) { return dup.indexOf(x) < 0; }); }
     c.own = false; c.enabled = true; c.updatedAt = Date.now();
-    MV.saveLists(); if (MV.acct.push) MV.acct.push({ forced: Date.now() }).catch(function () {}); MV.rerender();
+    MV.saveLists(); if (MV.acct.publishLists) MV.acct.publishLists().catch(function () {}); MV.rerender();
   }
   UL_ACTS.lsShare = function (id) {
     var c = S.lists.find(function (x) { return x.id === id; }); if (!c) return;
@@ -2783,9 +2783,12 @@
     var share = '';
     if (MV.acct.isAdmin()) {
       var cl = ((MV.acct.config || {}).lists || []).length, mineN = S.lists.filter(function (l) { return l.type !== 'file'; }).length;
+      var pv = MV.acct.listsVer ? MV.acct.listsVer() : { ver: 0, n: cl }, pend = MV.acct.listsPending ? MV.acct.listsPending() : null;
       share = '<div class="panel glass"><h2>Compartidas con tus usuarios</h2>' +
-        '<div class="line"><div class="t"><b>' + (MV.acct.pushing ? 'Enviando…' : MV.acct.pushError ? 'No se pudo enviar' : cl === mineN ? '✓ ' + cl + (cl === 1 ? ' lista en la nube' : ' listas en la nube') : 'En la nube hay ' + cl + ' de ' + mineN + ' listas') + '</b><span>' + esc(MV.acct.pushError || (MV.acct.pushedAt ? 'Último envío: ' + MV.fmtTime(MV.acct.pushedAt) : 'Tus usuarios reciben estas listas, las claves y el orden del menú')) + '</span></div>' +
-        '<button class="btn sm f" data-act="pushNow">' + IC.refresh + 'Enviar a todos ahora</button></div>' +
+        '<div class="line"><div class="t"><b>' + (MV.acct.pushing ? 'Publicando…' : MV.acct.pushError ? 'No se pudo publicar' : 'Versión ' + (pv.ver || 0) + ' · ' + pv.n + (pv.n === 1 ? ' lista publicada' : ' listas publicadas')) + '</b><span>' +
+          esc(MV.acct.pushError || (pv.at ? 'Publicada el ' + new Date(pv.at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + (pv.by ? ' desde ' + pv.by : '') + '. Todos tus equipos y usuarios ven esta versión.' : 'Aún no has publicado con versión: toca Publicar listas.')) + '</span></div>' +
+        '<button class="btn sm f' + (pend ? '' : ' ghost') + '" data-act="pushNow">' + IC.refresh + 'Publicar listas</button></div>' +
+        (pend ? '<div class="line"><div class="t"><b>⚠ Cambios sin publicar en este equipo</b><span>' + [pend.add ? pend.add + (pend.add === 1 ? ' lista nueva' : ' listas nuevas') : '', pend.del ? pend.del + (pend.del === 1 ? ' lista quitada' : ' listas quitadas') : '', !pend.add && !pend.del ? 'listas editadas' : ''].filter(Boolean).join(' · ') + '. Tus usuarios y tus otros equipos no los ven hasta que publiques.</span></div><button class="btn sm f" data-act="lsDiscard">Dejar igual a lo publicado</button></div>' : '') +
         (function () {
           var kb = Math.round((MV.acct.configSize ? MV.acct.configSize() : 0) / 1024), warn = kb > 800 || (MV.acct.partsDenied && MV.acct.partsDenied());
           return '<div class="line"><div class="t"><b>' + (warn ? '⚠ ' : '') + 'Espacio de lo compartido: ' + kb + ' KB de 1024</b><span>' +
@@ -2896,8 +2899,35 @@
       '<p>Quienes estén en esta lista entran con su cuenta de Google y ven todo tu contenido ya cargado. No pueden cambiar listas ni claves.</p>' +
       '<div class="line"><div class="t"><b>Cualquier cuenta de Google puede entrar</b><span>Si lo activas, no hace falta agregar correos (cualquiera con la app vería tus listas)</span></div><button class="toggle f' + (cfg.open ? ' on' : '') + '" data-act="acctOpen"></button></div>' +
       (list.length ? list.map(function (e) { return '<div class="line"><div class="t"><b>' + esc(e) + '</b><span>Usuario</span></div><button class="iconbtn f" data-act="acctRevoke" data-arg="' + esc(e) + '" aria-label="Quitar">' + IC.trash + '</button></div>'; }).join('') : '<p class="muted">Aún no has agregado usuarios.</p>') +
-      '<label class="field">Correo de Gmail del nuevo usuario<input class="in f" id="acctMail" type="email" autocomplete="off" placeholder="nombre@gmail.com"></label><div class="btns"><button class="btn f" data-act="acctAllow">' + IC.plus + 'Agregar usuario</button></div></div>';
+      '<label class="field">Correo de Gmail del nuevo usuario<input class="in f" id="acctMail" type="email" autocomplete="off" placeholder="nombre@gmail.com"></label><div class="btns"><button class="btn f" data-act="acctAllow">' + IC.plus + 'Agregar usuario</button></div></div>' + syncPanel();
   };
+  /** Sincronía: qué versión de las listas tiene cada equipo y cuánto contenido le cargó */
+  var DEVT = 0, DEVBAD = false;
+  function syncPanel() {
+    if (!MV.acct.loadDevices) return '';
+    if (!DEVT || Date.now() - DEVT > 60000) { DEVT = Date.now(); MV.acct.loadDevices(); }
+    var cur = (MV.acct.config || {}).listsVer || 0, ds = MV.acct.devices;
+    var tot = function (d) { return (d.live || 0) + (d.movie || 0) + (d.series || 0); };
+    var ok = (ds || []).filter(function (d) { return d.ver === cur; }), ref = 0;
+    ok.forEach(function (d) { ref = Math.max(ref, tot(d)); });
+    var state = function (d) {
+      if (d.ver !== cur) return { bad: 1, t: 'Versión ' + d.ver + ' (falta la ' + cur + ')' };
+      if (ref && tot(d) < ref * 0.8) return { bad: 1, t: 'Le cargó menos contenido (' + Math.round(tot(d) * 100 / ref) + '%)' };
+      if (d.bad && d.bad.length) return { bad: 1, t: d.bad.length + (d.bad.length === 1 ? ' lista con error' : ' listas con error') };
+      return { bad: 0, t: '✓ Al día' };
+    };
+    var rows = (ds || []).map(function (d) { return { d: d, s: state(d) }; }), nb = rows.filter(function (r) { return r.s.bad; }).length;
+    if (DEVBAD) rows = rows.filter(function (r) { return r.s.bad; });
+    var n = function (x) { return (x || 0).toLocaleString('es'); };
+    return '<div class="panel glass"><h2>Sincronía de equipos</h2>' +
+      '<p>Cada equipo con la app avisa qué versión de las listas tiene y cuánto contenido le cargó. Versión publicada: <b>' + cur + '</b>.</p>' +
+      (MV.acct.devicesErr ? '<p class="muted">' + esc(MV.acct.devicesErr) + '</p>' : ds == null ? '<p class="muted">Cargando…</p>' :
+        '<div class="line"><div class="t"><b>' + ds.length + ' equipos · ' + (nb ? '⚠ ' + nb + ' desfasados' : '✓ todos al día') + '</b><span>Se actualiza cuando cada equipo abre la app</span></div><button class="btn ghost sm f" data-act="devBad">' + (DEVBAD ? 'Ver todos' : 'Solo desfasados') + '</button></div>' +
+        rows.slice(0, 120).map(function (r) {
+          var d = r.d;
+          return '<div class="line"><div class="t"><b>' + (r.s.bad ? '⚠ ' : '') + esc(d.dev || 'Equipo') + (d.tv ? ' (TV)' : '') + ' · ' + esc(d.email || '') + '</b><span>' + esc(r.s.t) + ' · ' + n(d.live) + ' canales · ' + n(d.movie) + ' películas · ' + n(d.series) + ' series · ' + d.lists + ' listas' + (d.app ? ' · app ' + d.app : '') + ' · ' + new Date(d.at || 0).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + (d.bad && d.bad.length ? ' · con error: ' + esc(d.bad.join(', ')) : '') + '</span></div></div>';
+        }).join('')) + '</div>';
+  }
   SETTINGS.account = function () {
     var u = MV.acct.user();
     return '<div class="panel glass"><h2>Cuenta</h2>' +
@@ -2906,7 +2936,9 @@
         (function () {
           var d = MV.acct.diag ? MV.acct.diag() : null; if (!d) return '';
           var st = d.status === 'ok' ? (d.cache ? 'Sin conexión: mostrando lo último guardado' : 'Conectado') : d.status === 'denied' ? 'Sin permiso' : d.status === 'pending' ? 'Conectando…' : 'Sin conexión con la nube' + (d.error ? ' (' + d.error + ')' : '');
-          return '<div class="line"><div class="t"><b>Listas en este equipo: ' + d.here + ' · en la nube: ' + d.cloud + '</b><span>' + esc(st) + (d.last ? ' · última vez ' + new Date(d.last).toLocaleTimeString() : '') + (d.hiddenHere ? ' · ' + d.hiddenHere + ' ocultas porque se borraron en este equipo' : '') + '</span></div><button class="btn ghost sm f" data-act="acctResync">Traer listas de la nube</button></div>';
+          var cc = MV.acct.catCounts ? MV.acct.catCounts() : null;
+          return '<div class="line"><div class="t"><b>Versión de las listas: ' + (d.ver || 0) + ' · ' + d.here + (d.here === 1 ? ' lista' : ' listas') + '</b><span>' + (cc ? cc.live.toLocaleString('es') + ' canales · ' + cc.movie.toLocaleString('es') + ' películas · ' + cc.series.toLocaleString('es') + ' series cargados en este equipo. Compara este número en tus otros equipos.' : '') + '</span></div></div>' +
+            '<div class="line"><div class="t"><b>En la nube: ' + d.cloud + (d.cloud === 1 ? ' lista' : ' listas') + '</b><span>' + esc(st) + (d.last ? ' · última vez ' + new Date(d.last).toLocaleTimeString() : '') + (d.hiddenHere ? ' · ' + d.hiddenHere + ' ocultas porque se borraron en este equipo' : '') + '</span></div><button class="btn ghost sm f" data-act="acctResync">Traer listas de la nube</button></div>';
         })() +
         '<div class="line"><div class="t"><b>Nombre de este dispositivo</b></div><button class="btn ghost sm f" data-act="deviceName">' + esc(P.deviceName) + '</button><button class="btn sm f" data-act="syncNow">Sincronizar ahora</button></div>'
         : '<p>No has iniciado sesión.</p>') + '</div>';
@@ -4200,7 +4232,12 @@
         '<div class="catgrid" id="pickGrid">' + d[kind].map(function (o) { return '<button class="chip f' + (String(cur) === String(o.id) ? ' on' : '') + '" data-act="' + act + '" data-arg="' + esc(o.id) + '" data-v="' + v + '" data-n="' + esc(MV.norm(o.name)) + '"' + (String(cur) === String(o.id) ? ' data-autofocus' : '') + '>' + esc(o.name) + (o.count != null ? ' <small>' + o.count + '</small>' : '') + '</button>'; }).join('') + '</div>',
         { onOpen: function (root) { var f = root.querySelector('#pickFind'); if (f) f.addEventListener('input', function () { var q = MV.norm(f.value); root.querySelectorAll('#pickGrid .chip').forEach(function (b) { b.style.display = !q || b.dataset.n.indexOf(q) >= 0 ? '' : 'none'; }); }); } });
     },
-    pushNow: function () { MV.toast('Enviando listas y claves a tus usuarios…'); MV.acct.push({ forced: Date.now() }).then(function () { if (!MV.acct.pushError) MV.toast('Listo: tus usuarios ya tienen todo'); MV.rerender(); }); },
+    devBad: function () { DEVBAD = !DEVBAD; MV.rerender(); },
+    lsDiscard: function () {
+      var pd = MV.acct.listsPending && MV.acct.listsPending(); if (!pd) return;
+      MV.confirm('¿Dejar este equipo igual a lo publicado?', 'Se quitan de este equipo las listas que agregaste aquí sin publicar' + (pd.del ? ' y vuelven las que quitaste' : '') + '.', 'Dejar igual').then(function (ok) { if (ok) { MV.acct.discardLocalLists(); MV.toast('Este equipo quedó igual a lo publicado'); MV.rerender(); } });
+    },
+    pushNow: function () { MV.toast('Publicando listas a todos tus equipos y usuarios…'); MV.acct.publishLists().then(function () { if (!MV.acct.pushError) MV.toast('Listo: tus usuarios ya tienen todo'); MV.rerender(); }); },
     recheck: function () { MV.toast('Revisando…'); MV.acct.retry().then(function () { MV.rerender(); MV.toast(S.lists.length ? 'Listas recibidas' : 'El administrador aún no ha enviado listas', 3500); }); },
     navMove: function (v) {
       var id = v.split(':')[0], d = +v.split(':')[1], ids = navOrderIds(), i = ids.indexOf(id), j = i + d;

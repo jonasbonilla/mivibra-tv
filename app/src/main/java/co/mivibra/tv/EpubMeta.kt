@@ -100,6 +100,7 @@ object EpubMeta {
         val h = HashMap(headers); h["Range"] = "bytes=$off-${off + len - 1}"; h["Accept-Encoding"] = "identity"
         val c = Net.open(url, h)
         try {
+            if (c.responseCode == 509) throw Quota()
             if (c.responseCode != 206) throw IllegalStateException("sin range")
             val b = c.inputStream.use { s -> val out = ByteArray(len); var n = 0; while (n < len) { val r = s.read(out, n, len - n); if (r < 0) break; n += r }; if (n < len) out.copyOf(n) else out }
             return b to c.getHeaderField("Content-Range")
@@ -125,9 +126,10 @@ object EpubMeta {
                 val size = cr?.substringAfter('/')?.trim()?.toLongOrNull() ?: return null
                 RemoteZ({ off, len -> rangeGet(u, headers, off, len).first }, size)
             }
-        } catch (e: NotEpub) { throw e } catch (_: Exception) { null }
+        } catch (e: NotEpub) { throw e } catch (e: Quota) { throw e } catch (_: Exception) { null }
     }
     private class NotEpub : Exception("No es un EPUB")
+    class Quota : Exception(Mega.QUOTA)
 
     fun read(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
         val src = o.optString("url").ifBlank { o.optString("path") }
@@ -142,7 +144,7 @@ object EpubMeta {
                 // Libro dentro de un comprimido (colección): se saca solo ese libro
                 // Si el comprimido no está bajado y es .zip, solo se trae ese libro por partes
                 o.optString("entry").isNotBlank() -> {
-                    val inner = if (Books.packCached(ctx, o) || src.startsWith("/")) null else try { remote(src, h)?.bytes(o.optString("entry")) } catch (_: Exception) { null }
+                    val inner = if (Books.packCached(ctx, o) || src.startsWith("/")) null else try { remote(src, h)?.bytes(o.optString("entry")) } catch (e: Quota) { throw e } catch (_: Exception) { null }
                     if (inner != null) {
                         val f = File(ctx.cacheDir, "epubmeta-" + System.nanoTime() + ".epub"); tmp = f; f.writeBytes(inner)
                         LocalZ(f).also { local = it }

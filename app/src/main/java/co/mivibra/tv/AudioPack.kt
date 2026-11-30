@@ -18,7 +18,7 @@ object AudioPack {
     fun list(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
         val src = o.optString("url")
         val arr = JSONArray()
-        val rz = if (Books.packCached(ctx, o)) null else try { EpubMeta.remote(src, emptyMap()) as? EpubMeta.RemoteZ } catch (_: Exception) { null }
+        val rz = if (Books.packCached(ctx, o)) null else try { EpubMeta.remote(src, emptyMap()) as? EpubMeta.RemoteZ } catch (e: EpubMeta.Quota) { throw e } catch (_: Exception) { null }
         val names: List<Pair<String, Long>> = rz?.names?.map { it to rz.size(it) } ?: Books.packNames(ctx, o, tick)
         for ((n, size) in names) if (AUDIO.containsMatchIn(n) && !n.contains("__MACOSX") && !n.substringAfterLast('/').startsWith("._")) arr.put(JSONObject().put("name", n).put("size", size))
         return JSONObject().put("entries", arr)
@@ -35,8 +35,8 @@ object AudioPack {
         val tmp = File(f.parentFile, f.name + ".part")
         var ok = false
         if (!Books.packCached(ctx, o)) {
-            val rz = try { EpubMeta.remote(src, emptyMap()) as? EpubMeta.RemoteZ } catch (_: Exception) { null }
-            if (rz != null) ok = try { rz.save(entry, tmp, tick) } catch (_: Exception) { false }
+            val rz = try { EpubMeta.remote(src, emptyMap()) as? EpubMeta.RemoteZ } catch (e: EpubMeta.Quota) { throw e } catch (_: Exception) { null }
+            if (rz != null) ok = try { rz.save(entry, tmp, tick) } catch (e: EpubMeta.Quota) { throw e } catch (_: Exception) { false }
         }
         if (!ok) File(Books.packEntry(ctx, JSONObject().put("url", src).put("entry", entry), tick).getString("path")).copyTo(tmp, true)
         if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }

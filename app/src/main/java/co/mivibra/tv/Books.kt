@@ -165,8 +165,17 @@ object Books {
 
     /** Libros que trae el comprimido (si no trae libros, es un cómic: se abre como siempre). */
     fun packList(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
-        val f = packFile(ctx, o, tick)
         val arr = JSONArray()
+        // .zip en internet o MEGA: se lee solo su índice (no se baja todo el comprimido, que gasta la cuota de MEGA)
+        val src = o.optString("url")
+        if (!packCached(ctx, o) && (src.startsWith("http") || src.startsWith("mega:"))) {
+            val rz = try { EpubMeta.remote(src, emptyMap()) as? EpubMeta.RemoteZ } catch (e: EpubMeta.Quota) { throw e } catch (_: Exception) { null }
+            if (rz != null) {
+                for (n in rz.names) if (BOOKF.containsMatchIn(n) && !n.contains("__MACOSX")) arr.put(JSONObject().put("name", n).put("size", rz.size(n)))
+                return JSONObject().put("entries", arr).put("remote", true)
+            }
+        }
+        val f = packFile(ctx, o, tick)
         for ((n, size) in Archives.list(f.path)) if (BOOKF.containsMatchIn(n) && !n.contains("__MACOSX")) arr.put(JSONObject().put("name", n).put("size", size))
         return JSONObject().put("entries", arr)
     }
@@ -176,8 +185,25 @@ object Books {
 
     /** Saca un libro del comprimido y devuelve su ruta para abrirlo. */
     fun packEntry(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
-        val f = packFile(ctx, o, tick)
         val entry = o.optString("entry")
+        val src = o.optString("url")
+        // .zip en internet o MEGA: se saca solo ese libro por partes (no se baja la colección entera)
+        if (!packCached(ctx, o) && (src.startsWith("http") || src.startsWith("mega:"))) {
+            val out = File(packDir(ctx), md5(src) + "_r" + md5(entry)); val t = File(out, File(entry).name)
+            if (t.isFile && t.length() > 0) return JSONObject().put("path", t.absolutePath)
+            val rz = try { EpubMeta.remote(src, emptyMap()) as? EpubMeta.RemoteZ } catch (e: EpubMeta.Quota) { throw e } catch (_: Exception) { null }
+            if (rz != null) {
+                out.mkdirs(); val part = File(out, t.name + ".part")
+                val ok = try { rz.save(entry, part, tick) } catch (e: EpubMeta.Quota) { throw e } catch (_: Exception) { false }
+                if (ok && part.renameTo(t)) {
+                    // solo los últimos 30 libros sacados así
+                    (packDir(ctx).listFiles() ?: emptyArray()).filter { it.isDirectory && it.name.contains("_r") }.sortedByDescending { it.lastModified() }.drop(30).forEach { it.deleteRecursively() }
+                    return JSONObject().put("path", t.absolutePath)
+                }
+                part.delete()
+            }
+        }
+        val f = packFile(ctx, o, tick)
         val out = File(packDir(ctx), f.name.substringBefore('.') + "_x" + md5(entry))
         val t = File(out, File(entry).name)
         if (!t.isFile || t.length() == 0L) { out.deleteRecursively(); Archives.extract(f.path, setOf(entry), out) }

@@ -49,6 +49,15 @@
       toggle: function (i) { var t = tasks[+i]; if (t && t.toggle) t.toggle(); }
     };
   })();
+  /** MEGA error 509 (límite de descarga gratis): la carga espera 30 min y sigue sola donde iba */
+  window.MV.isQuota = function (e) { return /error 509|l[ií]mite de descarga/i.test(String((e && e.message) || e || '')); };
+  window.MV.quotaWait = function (task) {
+    var MV = window.MV, at = new Date(Date.now() + 30 * 60000);
+    var t = 'MEGA llegó a su límite de descarga gratis. Sigo solo a las ' + at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (task && task.set) task.set(t);
+    if (!MV._qToast || Date.now() - MV._qToast > 600000) { MV._qToast = Date.now(); MV.toast(t + ' (no se pierde nada de lo avanzado)', 7000); }
+    return MV.sleep(30 * 60000).then(function () { return task && task.gate ? task.gate() : null; });
+  };
   if (window.MV && window.MV.ACT) {
     window.MV.ACT.bgPause = function (i) { window.MV.bg.toggle(i); };
     window.MV.ACT.bgHide = function () { MV._bgHid = true; MV.save('bgHide', true); MV.bg.repaint(); if (document.getElementById('bgPane')) MV.rerender(); MV.toast('Las cargas siguen trabajando: míralas en Ajustes › Mis cargas', 4500); };

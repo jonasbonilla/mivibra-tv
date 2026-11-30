@@ -129,6 +129,8 @@ object Mega {
     }
 
     /** Descarga y descifra un archivo (de carpeta "mega:…" o enlace de archivo). */
+    /** Error 509: MEGA limita cuánto se baja gratis desde una misma conexión (se libera solo en unas horas). */
+    const val QUOTA = "MEGA llegó al límite de descarga gratis de esta conexión (error 509). Se libera solo en unas horas"
     fun download(src: String, dest: File, tick: (Int) -> Unit) {
         val key: ByteArray; val r: JSONObject
         if (src.startsWith("mega:")) {
@@ -145,6 +147,7 @@ object Mega {
         val c = Cipher.getInstance("AES/CTR/NoPadding"); c.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey(key), "AES"), IvParameterSpec(iv))
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 30000; conn.readTimeout = 60000
+        if (conn.responseCode == 509) throw IllegalStateException(QUOTA)
         if (conn.responseCode >= 400) throw IllegalStateException("MEGA respondió con error " + conn.responseCode)
         val tmp = File(dest.parentFile, dest.name + ".part")
         CipherInputStream(conn.inputStream, c).use { ins ->

@@ -54,7 +54,7 @@
   }
   function junk(t) { return !t || /^(unknown|untitled|desconocido|sin t[ií]tulo|anonymous|an[oó]nimo)$/i.test(String(t).trim()); }
   /** Lee el EPUB y completa el libro: la portada se sube a la nube (app/pt-…) para que todos la vean */
-  function epubFill(b) {
+  function epubFill(b, task) {
     var k = epubKind(b);
     if (!canEpub() || !k) return Promise.resolve(b);
     var req = b.entry ? { url: b.url, entry: b.entry } : { url: b.url };
@@ -69,7 +69,11 @@
       if (!m.c) return o;
       var pn = 'pt-' + String(b.id).replace(/[^\w-]/g, '_');
       return MV.acct.putImg(pn, m.c).then(function () { o.portada = 'mvdoc:' + pn; return o; }, function () { return o; });
-    }, function () { return Object.assign({}, b, { ep: 1 }); });
+    }, function (e) {
+      // MEGA sin cuota: se espera y se vuelve a intentar este mismo libro (no queda marcado como leído)
+      if (MV.isQuota && MV.isQuota(e)) { if (!task) { MV.toast(e.message, 6000); return Object.assign({}, b); } return MV.quotaWait(task).then(function () { return epubFill(b, task); }); }
+      return Object.assign({}, b, { ep: 1 });
+    });
   }
 
   function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -184,7 +188,7 @@
       if (bar) bar.style.width = Math.round(i / todo.length * 100) + '%'; if (t) t.textContent = i + ' de ' + todo.length + ' · encontradas ' + got + ' · ' + b.nombre;
       if (task) task.set(i + ' de ' + todo.length + ' · encontradas ' + got);
       var b0 = b, cached = null;
-      epubFill(b).then(function (be) {
+      epubFill(b, task).then(function (be) {
         b = be;
         if (b.portada && b.descripcion) return {};
         cached = metaFor(b); if (cached && !cached.c && !b.portada) cached = null;   // sin portada: se vuelve a buscar
@@ -294,7 +298,10 @@
         var src = MV.bookSrc ? MV.bookSrc({ url: pk.url }) : Promise.resolve(pk.url);
         return src.then(function (u) { return MV.call('bookPack', [JSON.stringify({ url: u })], function (p) { if (p >= 0) msg('Abriendo ' + (pk.file || pk.title) + ': ' + p + '%'); }); }).then(function (d) {
           (d.entries || []).forEach(function (e) { if (/\.(pdf|epub|cbz|cbr|cb7)$/i.test(e.name)) loose.push({ url: pk.url, entry: e.name, title: String(e.name).split('/').pop(), path: (pk.path ? pk.path + ' / ' : '') + (pk.title || '') }); });
-        }).catch(function (e) { msg('No pude abrir ' + (pk.file || pk.title) + ': ' + (e.message || '')); }).then(nextPack);
+        }).catch(function (e) {
+          if (MV.isQuota && MV.isQuota(e)) { pi--; return MV.quotaWait(fdTask); }   // MEGA sin cuota: se espera y se abre el mismo
+          msg('No pude abrir ' + (pk.file || pk.title) + ': ' + (e.message || ''));
+        }).then(nextPack);
       }
       return nextPack().then(function () { return loose; });
     }).then(function (files) {
@@ -313,7 +320,7 @@
         var b0 = { id: 'l-' + (stamp + (seq++)).toString(36), tipo: fdKind, nombre: name, autor: auth, url: f.url, entry: f.entry || undefined, archivo: /\.\w{2,4}$/.test(f.title || '') ? String(f.title).slice(-60) : undefined, portada: '', descripcion: '',
           categoria: cat || grp || '', paginas: '', idioma: '', creditos: cred, fecha: new Date().toISOString().slice(0, 10), at: Date.now() };
         // Primero lo que trae el EPUB (portada y sinopsis reales); lo que falte se busca en internet
-        return epubFill(b0).then(function (b1) {
+        return epubFill(b0, fdTask).then(function (b1) {
           if (b1.portada && b1.descripcion) return [b1, {}];
           var nm = b1.nombre + (b1.autor && b1.autor !== auth ? ' - ' + b1.autor : '');
           return (fm ? fm({ key: 'libpub:' + f.url + (f.entry || ''), name: b1.ep && b1.nombre !== name ? nm : title }).catch(function () { return {}; }) : Promise.resolve({})).then(function (m) { return [b1, m || {}]; });

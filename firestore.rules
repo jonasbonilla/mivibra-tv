@@ -18,6 +18,8 @@ service cloud.firestore {
     // Perfiles, favoritos, historial y "continuar viendo" de cada usuario
     match /mivibra/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid && allowed();
+      // el superadministrador puede contar cuántas cuentas hay registradas (Ajustes › Usuarios)
+      allow list: if admin();
     }
     // Comentarios de los usuarios (Ajustes › Enviar comentarios): cada uno escribe los suyos; solo el superadministrador los lee y borra.
     match /feedback/{id} {

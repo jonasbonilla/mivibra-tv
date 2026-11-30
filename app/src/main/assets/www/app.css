@@ -1632,3 +1632,6 @@ button.line:focus, button.line:hover { outline: none; background: color-mix(in s
 
 /* Cuadrículas grandes en TV: las tarjetas fuera de pantalla no se dibujan hasta acercarse */
 html.tv .grid > .card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+/* Ajustes › Usuarios: cuántos hay */
+.ucount{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:4px 0 14px}.ucount>div{padding:12px 14px;border-radius:14px;background:var(--glass);border:1px solid var(--line)}
+.ucount b{display:block;font:800 30px var(--ui,sans-serif)}.ucount span{font-size:13px;opacity:.8}

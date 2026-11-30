@@ -104,6 +104,7 @@
 
   /** Buscar en la música de MiVibra */
   MV.musicaFind = function (w) { return raw().filter(function (s) { var t = MV.norm([s.t, s.a, s.al, s.g].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); }).map(track); };
+  MV.musicaPage = function (pg) { sel.page = pg; sel.album = ''; sel.mix = ''; sel.artist = ''; };
   MV.musicaView = function () {
     var full = raw();
     // Filtros: género, artista y álbum; y el orden
@@ -150,31 +151,131 @@
           return '<div class="mu-row"><button class="track f" data-act="muKeptPlay" data-arg="' + esc(s2.id) + '"><div class="art" style="--h:' + MV.hue(s2.t) + '">' + (s2.c ? '<img loading="lazy" src="' + esc(s2.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s2.t) + '</b><span>⬇ ' + esc([s2.a, s2.al].filter(Boolean).join(' · ')) + '</span></div></button><button class="mu-more f" data-act="muMore" data-arg="' + esc(s2.id) + '" aria-label="Más opciones">⋯</button></div>';
         }).join('') + '</div>' : '<p class="muted">Aún no has descargado canciones. Abre una canción con ⋯ › Descargar, o un álbum › Descargar álbum.</p>');
     }
-    if (sel.album === '\u2605') {
-      var mx = weekMix();
-      return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Volver</button><button class="btn sm f" data-act="muMixPlay">▶ Escuchar</button><button class="btn ghost sm f" data-act="muMixSave">Guardar como lista</button></div>' +
-        '<div class="mu-mixhead"><div class="mu-mixart">' + mixArt(mx.songs) + '</div><div><small>HECHO PARA TI</small><h2>Mix de la semana</h2><p class="muted">' + esc(mx.why) + ' · se renueva cada lunes</p></div></div>' +
+    // Mixes (semana, diarios, descubrimiento): vista de la lista
+    if (sel.mix) {
+      var mx = mixBy(sel.mix);
+      if (mx) return adm + '<div class="btns" style="margin:0 0 12px"><button class="btn ghost sm f" data-act="muAlbum" data-arg="">← Volver</button><button class="btn sm f" data-act="muMixPlay">▶ Escuchar</button><button class="btn ghost sm f" data-act="muMixSave">Guardar como lista</button></div>' +
+        '<div class="mu-mixhead"><div class="mu-mixart" style="--h:' + MV.hue(mx.title) + '">' + mixArt(mx.songs) + '</div><div><small>' + esc(mx.kicker) + '</small><h2>' + esc(mx.title) + '</h2><p class="muted">' + esc(mx.why) + '</p></div></div>' +
         '<div class="tracks">' + mx.songs.map(function (s2) { return row(s2, 'muMixPlay'); }).join('') + '</div>';
     }
+    if (sel.artist) return adm + artistView(sel.artist, full);
     var fltOn = MV.flt && MV.flt.active('mus');
-    var mix = fltOn ? null : weekMix(), gens = fltOn ? [] : genres(full);
-    return adm +
-      // Accesos rápidos (cuadrícula como Spotify)
-      '<div class="mu-quick">' +
-        quick('muShuffle', '', '🔀', 'Aleatorio', 'Con todo') + quick('muAlbum', '\u266B', '♫', 'Todas las canciones', '') +
-        quick('muAlbum', '\u2665', '♥', 'Favoritas', fl.length ? fl.length + '' : '') + quick('muAlbum', '\u2B07', '⬇', 'Descargadas', kl.length ? kl.length + '' : '') +
-      '</div>' +
-      // Mix de la semana: se arma solo con lo que cada usuario escucha y marca como favorito
-      (mix && mix.songs.length ? '<h3 class="mu-sec">Hecho para ti</h3><div class="mu-mix glass"><button class="mu-mixbtn f" data-act="muAlbum" data-arg="\u2605"><div class="mu-mixart">' + mixArt(mix.songs) + '</div><div class="mu-mixtx"><small>MIX DE LA SEMANA</small><b>' + esc(mix.title) + '</b><span>' + esc(mix.why) + '</span></div></button><button class="mu-play f" data-act="muMixPlay" aria-label="Escuchar el Mix de la semana">▶</button></div>' : '') +
-      // Explorar por géneros
-      (gens.length ? '<h3 class="mu-sec">Explora por género</h3><div class="mu-gens">' + gens.slice(0, GENN).map(function (g) {
-        return '<button class="mu-gen f" data-act="muGenre" data-arg="' + esc(g.name) + '" style="--h:' + MV.hue(g.name) + '"><b>' + esc(g.name) + '</b>' + (g.art ? '<img loading="lazy" src="' + esc(g.art) + '" alt="" onerror="this.remove()">' : '') + '</button>';
-      }).join('') + '</div>' + (gens.length > GENN ? '<button class="btn ghost sm f mu-more-g" data-act="muGenMore">Ver todos los géneros (' + gens.length + ')</button>' : '') : '') +
-      '<h3 class="mu-sec">Álbumes</h3>' + fbar +
-      (al.length ? '<div class="mu-grid">' + al.map(function (x) {
-        return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + '</small></button>';
-      }).join('') + '</div>' : '<p class="muted">Nada con esos filtros.</p>');
+    var nav = '<div class="chips mu-nav">' + [['home', 'Inicio'], ['lib', 'Tu biblioteca'], ['albums', 'Álbumes y géneros']].map(function (t) { return '<button class="chip f' + ((sel.page || 'home') === t[0] ? ' on' : '') + '" data-act="muPage" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (fltOn) sel.page = 'albums';
+    var page = sel.page || 'home';
+    if (page === 'lib') return adm + nav + libView(fl, kl, full);
+    if (page === 'albums') {
+      var gens0 = fltOn ? [] : genres(full);
+      return adm + nav +
+        (gens0.length ? '<h3 class="mu-sec">Explora por género</h3><div class="mu-gens">' + gens0.slice(0, GENN).map(genTile).join('') + '</div>' + (gens0.length > GENN ? '<button class="btn ghost sm f mu-more-g" data-act="muGenMore">Ver todos los géneros (' + gens0.length + ')</button>' : '') : '') +
+        '<h3 class="mu-sec">Álbumes</h3>' + fbar +
+        (al.length ? '<div class="mu-grid">' + al.map(albCard).join('') + '</div>' : '<p class="muted">Nada con esos filtros.</p>');
+    }
+    // ---------- Inicio (como Spotify): accesos, hecho para ti, recientes, artistas, novedades ----------
+    var mixes = allMixes(), recA = recentAlbums(full), tops = topArtists(full, 10), disc = discoverArtists(full, 10), likedAl = albums(fl).slice(0, 10), newAl = albums(full).slice(0, 12), pls = (MV.load('playlists', []) || []).filter(function (x) { return x.items && x.items.some(function (t) { return t.mv; }); });
+    var qk = [quick('muAlbum', '♥', '♥', 'Me gusta', fl.length ? fl.length + '' : '')].concat(mixes.slice(0, 1).map(function (m) { return quickMix(m); }))
+      .concat(recA.slice(0, 4).map(function (x) { return quickAlb(x); })).concat(pls.slice(0, 2).map(function (x) { return '<button class="mu-qk f" data-act="muPl" data-arg="' + esc(x.id) + '"><i>≡</i><b>' + esc(x.name) + '</b></button>'; }));
+    if (qk.length < 4) qk.push(quick('muShuffle', '', '🔀', 'Aleatorio', 'Con todo'), quick('muAlbum', '♫', '♫', 'Todas las canciones', ''));
+    return adm + nav +
+      '<div class="mu-quick">' + qk.slice(0, 8).join('') + '</div>' +
+      (mixes.length ? '<h3 class="mu-sec">Hecho para ' + esc(firstName()) + '</h3><div class="mu-hrow">' + mixes.map(mixCard).join('') + '</div>' : '') +
+      (recA.length ? '<h3 class="mu-sec">Recientes</h3><div class="mu-hrow">' + recA.slice(0, 12).map(albCard).join('') + '</div>' : '') +
+      (tops.length ? '<h3 class="mu-sec">Tus artistas favoritos</h3><div class="mu-hrow">' + tops.map(artCard).join('') + '</div>' : '') +
+      (likedAl.length ? '<h3 class="mu-sec">Álbumes con canciones que te gustan</h3><div class="mu-hrow">' + likedAl.map(albCard).join('') + '</div>' : '') +
+      (disc.length ? '<h3 class="mu-sec">' + (tops.length ? 'Descubre artistas para ti' : 'Artistas en MiVibra Music Store') + '</h3><div class="mu-hrow">' + disc.map(artCard).join('') + '</div>' : '') +
+      '<h3 class="mu-sec">Música nueva</h3><div class="mu-hrow">' + newAl.map(albCard).join('') + '</div>' +
+      '<div class="btns" style="margin:4px 0 0"><button class="btn ghost sm f" data-act="muShuffle" data-arg="">🔀 Aleatorio con todo</button><button class="btn ghost sm f" data-act="muAlbum" data-arg="♫">♫ Todas las canciones</button><button class="btn ghost sm f" data-act="muPage" data-arg="albums">Explorar álbumes y géneros</button></div>';
   };
+  function artPlay(n, shuf, id) {
+    var a = artistsOf(raw())[MV.norm(n)]; if (!a || !MV.audio) return; var p = plays();
+    var l = a.songs.slice().sort(function (x, y) { return ((p[y.id] || {}).n || 0) - ((p[x.id] || {}).n || 0) || (y.at || 0) - (x.at || 0); });
+    var i = id ? Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)) : shuf ? Math.floor(Math.random() * l.length) : 0;
+    if (MV.audio.shuffle) MV.audio.shuffle(!!shuf); MV.audio.play(l.map(track), i); setTimeout(MV.rerender, 50);
+  }
+  function firstName() { var p = MV.profile && MV.profile(); var n = (p && p.name) || (MV.sync && MV.sync.user && MV.sync.user.displayName) || 'ti'; return String(n).split(' ')[0]; }
+  function albCard(x) { return '<button class="mu-card f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><span class="mu-cov" style="--h:' + MV.hue(x.name) + '">' + (x.art ? '<img loading="lazy" src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '<i>♪</i>') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.artist) + '</small></button>'; }
+  function genTile(g) { return '<button class="mu-gen f" data-act="muGenre" data-arg="' + esc(g.name) + '" style="--h:' + MV.hue(g.name) + '"><b>' + esc(g.name) + '</b>' + (g.art ? '<img loading="lazy" src="' + esc(g.art) + '" alt="" onerror="this.remove()">' : '') + '</button>'; }
+  function artCard(a) { return '<button class="mu-card mu-art f" data-act="muArtist" data-arg="' + esc(a.name) + '"><span class="mu-cov" style="--h:' + MV.hue(a.name) + '">' + (a.art ? '<img loading="lazy" src="' + esc(a.art) + '" alt="" onerror="this.remove()">' : '<i>' + esc(a.name.charAt(0)) + '</i>') + '</span><b>' + esc(a.name) + '</b><small>Artista</small></button>'; }
+  function mixCard(m) { return '<button class="mu-card f" data-act="muMix" data-arg="' + esc(m.key) + '"><span class="mu-cov mu-mixcov" style="--h:' + MV.hue(m.title) + '">' + mixArt(m.songs) + '<em>' + esc(m.title) + '</em></span><b>' + esc(m.title) + '</b><small>' + esc(m.sub) + '</small></button>'; }
+  function quickMix(m) { return '<button class="mu-qk f" data-act="muMix" data-arg="' + esc(m.key) + '"><i class="img">' + (m.songs[0] && m.songs[0].c ? '<img src="' + esc(m.songs[0].c) + '" alt="">' : '★') + '</i><b>' + esc(m.title) + '</b></button>'; }
+  function quickAlb(x) { return '<button class="mu-qk f" data-act="muAlbum" data-arg="' + esc(x.name) + '"><i class="img">' + (x.art ? '<img src="' + esc(x.art) + '" alt="" onerror="this.remove()">' : '♪') + '</i><b>' + esc(x.name) + '</b></button>'; }
+  function artName(x) { return String(x.a || '').split(/\s*(?:,|&| feat\.? | ft\.? | x )\s*/i)[0].trim(); }
+  /** Artistas: nombre, canciones y una carátula */
+  function artistsOf(list) {
+    var by = {};
+    list.forEach(function (x) { var n = artName(x); if (!n) return; var k = MV.norm(n); var o = by[k] || (by[k] = { name: n, k: k, songs: [], art: '' }); o.songs.push(x); if (!o.art && x.c) o.art = x.c; });
+    return by;
+  }
+  function topArtists(list, n) {
+    var t = taste().art, by = artistsOf(list);
+    return Object.keys(t).filter(function (k) { return by[k]; }).sort(function (a, b) { return t[b] - t[a]; }).slice(0, n).map(function (k) { return by[k]; });
+  }
+  /** Artistas que aún no escuchas, de tus géneros (si no hay historial: los que más canciones tienen) */
+  function discoverArtists(list, n) {
+    var t = taste(), by = artistsOf(list), heard = t.art;
+    var g = Object.keys(t.gen);
+    return Object.keys(by).filter(function (k) { return !heard[k] && by[k].songs.length >= 2; }).map(function (k) { var o = by[k]; o._s = o.songs.reduce(function (acc, x) { return acc + (t.gen[genKey(x.g)] || 0); }, 0) / o.songs.length + (g.length ? 0 : o.songs.length / 100); return o; })
+      .filter(function (o) { return !g.length || o._s > 0; }).sort(function (a, b) { return b._s - a._s || b.songs.length - a.songs.length; }).slice(0, n);
+  }
+  function recentAlbums(list) {
+    var p = plays(), byId = {}; list.forEach(function (x) { byId[x.id] = x; });
+    var seen = {}, out = [], all = albums(list), byName = {}; all.forEach(function (a) { byName[a.name] = a; });
+    Object.keys(p).sort(function (a, b) { return (p[b].t || 0) - (p[a].t || 0); }).forEach(function (id) { var x = byId[id]; if (!x) return; var k = x.al || 'Sencillos'; if (seen[k] || !byName[k]) return; seen[k] = 1; out.push(byName[k]); });
+    return out;
+  }
+  // ---------- Mixes ----------
+  function dayNo() { var d = new Date(); d.setHours(0, 0, 0, 0); return Math.round(d.getTime() / 864e5); }
+  var MIXES = null;
+  function allMixes() {
+    var all = raw(), key = dayNo() + ':' + all.length + ':' + Object.keys(plays()).length + ':' + favs().length;
+    if (MIXES && MIXES.key === key) return MIXES.list;
+    var out = [], wm = weekMix();
+    if (wm.songs.length) out.push({ key: 'week', title: 'Mix de la semana', kicker: 'HECHO PARA TI · SE RENUEVA CADA LUNES', sub: wm.why, why: wm.why, songs: wm.songs });
+    var t = taste(), gk = Object.keys(t.gen).sort(function (a, b) { return t.gen[b] - t.gen[a]; });
+    if (!gk.length) gk = genres(all).slice(0, 3).map(function (g) { return genKey(g.name); });
+    var dn = 0;
+    gk.slice(0, 4).forEach(function (g, i) {
+      var pool = all.filter(function (x) { return genKey(x.g) === g; }); if (pool.length < 8) return;
+      var nm = String(pool[0].g).split(/[,/]/)[0].trim(), R = rnd(dayNo() * 977 + i * 131 + 7);
+      var songs = pool.map(function (x) { var pp = plays()[x.id]; return { x: x, k: Math.pow(R(), 1 / (1 + (pp ? Math.min(pp.n, 8) : 0) + (favs().indexOf(x.id) >= 0 ? 4 : 0) + (t.art[MV.norm(artName(x))] || 0) * 0.3)) }; }).sort(function (a, b) { return b.k - a.k; }).slice(0, 30).map(function (o) { return o.x; });
+      var arts = []; songs.forEach(function (x) { var a = artName(x); if (a && arts.indexOf(a) < 0) arts.push(a); });
+      dn++; out.push({ key: 'day' + i, title: 'Mix diario ' + dn, kicker: 'MIX DIARIO · ' + nm.toUpperCase(), sub: arts.slice(0, 3).join(', ') + (arts.length > 3 ? ' y más' : ''), why: nm + ': ' + arts.slice(0, 4).join(', ') + ' · cambia cada día', songs: songs });
+    });
+    // Descubrimiento: canciones que nunca has escuchado, de tus géneros pero de otros artistas
+    var p = plays(), R2 = rnd(weekNo() * 3301 + 11), topA = topArtists(all, 5).map(function (a) { return a.k; });
+    var fresh = all.filter(function (x) { return !p[x.id] && favs().indexOf(x.id) < 0 && topA.indexOf(MV.norm(artName(x))) < 0; })
+      .map(function (x) { return { x: x, k: Math.pow(R2(), 1 / (0.2 + (t.gen[genKey(x.g)] || 0))) }; }).sort(function (a, b) { return b.k - a.k; });
+    var per = {}, dsongs = []; fresh.forEach(function (o) { var a = MV.norm(artName(o.x)); if (dsongs.length >= 30 || (per[a] || 0) >= 2) return; per[a] = (per[a] || 0) + 1; dsongs.push(o.x); });
+    if (dsongs.length >= 8) out.push({ key: 'disc', title: 'Descubrimiento semanal', kicker: 'MÚSICA NUEVA PARA TI', sub: 'Canciones que aún no has escuchado', why: 'Canciones y artistas que aún no escuchas, según tus gustos · se renueva cada lunes', songs: dsongs });
+    MIXES = { key: key, list: out };
+    return out;
+  }
+  function mixBy(k) { return allMixes().filter(function (m) { return m.key === k; })[0] || null; }
+  // ---------- Artista ----------
+  function artistView(name, full) {
+    var by = artistsOf(full), a = by[MV.norm(name)]; if (!a) return '<button class="btn ghost sm f" data-act="muArtist" data-arg="">← Volver</button><p class="muted">No encontré a ' + esc(name) + '.</p>';
+    var p = plays(), pop = a.songs.slice().sort(function (x, y) { return ((p[y.id] || {}).n || 0) - ((p[x.id] || {}).n || 0) || (y.at || 0) - (x.at || 0); });
+    var als = albums(a.songs), g = genKey((a.songs[0] || {}).g);
+    var sim = Object.keys(by).filter(function (k) { return k !== a.k && by[k].songs.some(function (x) { return genKey(x.g) === g; }); }).map(function (k) { return by[k]; }).sort(function (x, y) { return y.songs.length - x.songs.length; }).slice(0, 10);
+    return '<button class="btn ghost sm f" data-act="muArtist" data-arg="">← Volver</button>' +
+      '<div class="mu-arthead"><span class="mu-cov" style="--h:' + MV.hue(a.name) + '">' + (a.art ? '<img src="' + esc(a.art) + '" alt="">' : '<i>' + esc(a.name.charAt(0)) + '</i>') + '</span><div><small>ARTISTA</small><h2>' + esc(a.name) + '</h2><p class="muted">' + a.songs.length + (a.songs.length === 1 ? ' canción' : ' canciones') + ' · ' + als.length + (als.length === 1 ? ' álbum' : ' álbumes') + '</p>' +
+      '<div class="btns"><button class="btn sm f" data-act="muArtPlay" data-arg="' + esc(a.name) + '">▶ Reproducir</button><button class="btn ghost sm f" data-act="muArtShuffle" data-arg="' + esc(a.name) + '">🔀 Aleatorio</button><button class="btn ghost sm f" data-act="muArtRadio" data-arg="' + esc(a.name) + '">📻 Radio del artista</button></div></div></div>' +
+      '<h3 class="mu-sec">Populares</h3><div class="tracks">' + pop.slice(0, 10).map(function (s2) { return row(s2, 'muArtSong'); }).join('') + '</div>' +
+      (als.length ? '<h3 class="mu-sec">Álbumes</h3><div class="mu-hrow">' + als.map(albCard).join('') + '</div>' : '') +
+      (sim.length ? '<h3 class="mu-sec">Similares a ' + esc(a.name) + '</h3><div class="mu-hrow">' + sim.map(artCard).join('') + '</div>' : '');
+  }
+  // ---------- Tu biblioteca ----------
+  function libView(fl, kl, full) {
+    if (MV.playlistOpen && MV.playlistOpen() && MV.playlistsView) return MV.playlistsView();
+    var pls = MV.load('playlists', []) || [], tops = topArtists(full, 30);
+    return '<div class="mu-lib">' +
+      '<button class="mu-lrow f" data-act="muAlbum" data-arg="♥"><span class="mu-lic" style="background:linear-gradient(135deg,#4b2bd6,#9ad2d2)">♥</span><div><b>Me gusta</b><small>Lista · ' + fl.length + ' canciones</small></div></button>' +
+      '<button class="mu-lrow f" data-act="muAlbum" data-arg="⬇"><span class="mu-lic" style="background:linear-gradient(135deg,#1ED760,#0a6b33)">⬇</span><div><b>Descargadas</b><small>Sin conexión · ' + kl.length + ' canciones</small></div></button>' +
+      '<button class="mu-lrow f" data-act="muPlNew"><span class="mu-lic" style="background:var(--glass)">＋</span><div><b>Crear lista de reproducción</b><small>Agrega canciones con ⋯ › Añadir a una lista</small></div></button>' +
+      pls.map(function (x) { var art = (x.items.filter(function (t) { return t.art; })[0] || {}).art; return '<button class="mu-lrow f" data-act="muPl" data-arg="' + esc(x.id) + '"><span class="mu-lic" style="--h:' + MV.hue(x.name) + ';background:linear-gradient(135deg,var(--h),rgba(0,0,0,.5))">' + (art ? '<img src="' + esc(art) + '" alt="">' : '≡') + '</span><div><b>' + esc(x.name) + '</b><small>Lista · ' + x.items.length + ' canciones</small></div></button>'; }).join('') +
+      tops.map(function (a) { return '<button class="mu-lrow f" data-act="muArtist" data-arg="' + esc(a.name) + '"><span class="mu-lic round" style="--h:' + MV.hue(a.name) + ';background:linear-gradient(135deg,var(--h),rgba(0,0,0,.5))">' + (a.art ? '<img src="' + esc(a.art) + '" alt="">' : esc(a.name.charAt(0))) + '</span><div><b>' + esc(a.name) + '</b><small>Artista</small></div></button>'; }).join('') +
+      '</div>';
+  }
   var GENN = 8;
   function quick(act, arg, ic, t, n) { return '<button class="mu-qk f" data-act="' + act + '" data-arg="' + esc(arg) + '"><i>' + ic + '</i><b>' + esc(t) + '</b>' + (n ? '<small>' + esc(n) + '</small>' : '') + '</button>'; }
   function row(s2, act) {
@@ -403,12 +504,25 @@
       '<p id="mu1-msg" class="muted" style="min-height:22px"></p><div class="btns"><button class="btn f" data-act="muOneGo">Publicar</button><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
   }
   Object.assign(MV.ACT, {
-    muAlbum: function (n) { sel.album = n || ''; ALLN = 200; MV.rerender(); },
+    muAlbum: function (n) { sel.album = n || ''; sel.mix = ''; if (n) sel.artist = ''; ALLN = 200; MV.rerender(); },
     muRelink: function () { MV.relink({ raw: raw, urlOf: function (x) { return x.u; }, entryOf: function (x) { return x.z; }, setUrl: function (x, u) { return Object.assign({}, x, { u: u }); }, push: pushQuiet, list: function (u) { return MV.cloudFiles(u, AUDIO_PACK); } }); },
-    muMixPlay: function (id) { var l = weekMix().songs, i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
+    muPage: function (pg) { sel.page = pg; sel.album = ''; sel.mix = ''; sel.artist = ''; if (pg !== 'albums' && MV.flt && MV.flt.active('mus')) { var st = MV.load('flt', {}) || {}; if (st.mus) { var so = st.mus._sort; st.mus = { _sort: so }; MV.save('flt', st); } } MV.rerender(); },
+    muMix: function (k) { sel.mix = k; sel.album = ''; MV.rerender(); window.scrollTo && window.scrollTo(0, 0); },
+    muArtist: function (n) { sel.artist = n || ''; sel.album = ''; sel.mix = ''; MV.rerender(); window.scrollTo && window.scrollTo(0, 0); },
+    muArtPlay: function (n) { artPlay(n, false); },
+    muArtShuffle: function (n) { artPlay(n, true); },
+    muArtSong: function (id) { var s0 = songBy(id); if (!s0) return; artPlay(artName(s0), false, id); },
+    muArtRadio: function (n) {
+      var by = artistsOf(raw()), a = by[MV.norm(n)]; if (!a) return; var g = genKey((a.songs[0] || {}).g);
+      var pool = a.songs.slice(0, 15).concat(raw().filter(function (x) { return genKey(x.g) === g && MV.norm(artName(x)) !== a.k; }).sort(function () { return Math.random() - 0.5; }).slice(0, 35));
+      pool.sort(function () { return Math.random() - 0.5; }); if (MV.audio.shuffle) MV.audio.shuffle(false); MV.audio.play(pool.map(track), 0); MV.toast('Radio de ' + a.name, 2500); setTimeout(MV.rerender, 50);
+    },
+    muPl: function (id) { sel.page = 'lib'; sel.album = ''; sel.mix = ''; sel.artist = ''; if (MV.ACT.plOpen) MV.ACT.plOpen(id); else MV.rerender(); },
+    muPlNew: function () { if (MV.ACT.plCreate) MV.ACT.plCreate(); },
+    muMixPlay: function (id) { var l = (mixBy(sel.mix || 'week') || { songs: [] }).songs, i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
     muMixSave: function () {
-      var mx = weekMix(), l = mx.songs; if (!l.length) return;
-      var ls = MV.load('playlists', []) || [], nm = 'Mix de la semana · ' + mx.title.replace('Semana del ', '');
+      var mx = mixBy(sel.mix || 'week'), l = mx ? mx.songs : []; if (!l.length) return;
+      var ls = MV.load('playlists', []) || [], nm = mx.title + ' · ' + new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' });
       ls.unshift({ id: 'pl' + Date.now().toString(36), name: nm, items: l.map(function (x) { return { kind: 'music', title: x.t, sub: [x.a, x.al].filter(Boolean).join(' · '), art: x.c || '', url: uOf(x), mv: x.id }; }) });
       MV.save('playlists', ls); if (MV.plReload) MV.plReload(); MV.toast('Lista «' + nm + '» creada · está en Música › Mis listas', 4000);
     },
@@ -539,6 +653,13 @@
     '.mu-gens{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 10px}@media(min-width:900px){.mu-gens{grid-template-columns:repeat(4,1fr)}}' +
     '.mu-gens .mu-gen{position:relative!important;overflow:hidden!important;display:block!important;height:88px!important;width:auto!important;border-radius:12px!important;border:0!important;padding:12px!important;margin:0!important;text-align:left;color:#fff;font:inherit;cursor:pointer;background:linear-gradient(135deg,var(--h),rgba(0,0,0,.45)),var(--h)!important}.mu-gen b{position:relative;z-index:1;font-size:16px;text-shadow:0 1px 3px rgba(0,0,0,.4)}' +
     '.mu-gens .mu-gen img{position:absolute!important;right:-10px;bottom:-6px;width:64px;height:64px;object-fit:cover;border-radius:6px;transform:rotate(22deg);box-shadow:0 4px 12px rgba(0,0,0,.4)}.mu-gen:focus{outline:3px solid #fff;outline-offset:-3px}.mu-more-g{margin:0 0 18px}' +
+    '.mu-nav{margin:0 0 14px}.mu-hrow{display:grid;grid-auto-flow:column;grid-auto-columns:150px;gap:14px;overflow-x:auto;padding:2px 2px 10px;margin:0 0 14px;scrollbar-width:none}.mu-hrow::-webkit-scrollbar{display:none}@media(min-width:900px){.mu-hrow{grid-auto-columns:180px}}' +
+    '.mu-art .mu-cov{border-radius:50%}.mu-art{text-align:center}.mu-art b,.mu-art small{text-align:center}' +
+    '.mu-mixcov{display:grid!important;grid-template-columns:1fr 1fr;place-items:stretch!important}.mu-mixcov img{position:static!important;width:100%;height:100%;object-fit:cover}.mu-mixcov em{position:absolute;left:0;right:0;bottom:0;padding:6px 8px;font:800 13px var(--ui,sans-serif);font-style:normal;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff}' +
+    '.mu-qk i.img{padding:0;overflow:hidden}.mu-qk i.img img{width:100%;height:100%;object-fit:cover}' +
+    '.mu-arthead{display:flex;gap:18px;align-items:center;margin:12px 0 10px}.mu-arthead .mu-cov{width:140px;flex:none;border-radius:50%}.mu-arthead small{font:800 11px var(--ui);letter-spacing:.08em;opacity:.75}.mu-arthead h2{margin:2px 0 4px;font-size:30px}' +
+    '.mu-lib{display:flex;flex-direction:column;gap:6px}.mu-lrow{display:flex;align-items:center;gap:12px;padding:6px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.mu-lrow:focus{outline:3px solid var(--accent)}' +
+    '.mu-lic{flex:none;width:58px;height:58px;border-radius:8px;display:grid;place-items:center;font-size:24px;color:#fff;overflow:hidden}.mu-lic.round{border-radius:50%}.mu-lic img{width:100%;height:100%;object-fit:cover}.mu-lrow b{display:block;font-size:16px}.mu-lrow small{font-size:13px;opacity:.75}' +
     '.mu-row{display:flex;gap:8px;align-items:center}.mu-row .track{flex:1}.mu-row .td-del{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:inherit}';
   document.head.appendChild(css);
 })();

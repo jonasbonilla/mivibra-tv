@@ -172,14 +172,15 @@
   /** Superadministrador: busca portada e información de los libros publicados que no la tienen, despacio, y la guarda para todos */
   var filling = false;
   function fillAll() {
-    if (filling) return; filling = true;
+    if (filling) return MV.toast('Ya estoy completando las fichas: mira el avance en Ajustes › Mis cargas', 4000); filling = true;
     var todo = raw().filter(function (b) { return !b.portada || /archive\.org\/services\/img/.test(b.portada) || !b.descripcion || (canEpub() && !b.ep && epubKind(b)); }).map(function (b) { return /archive\.org\/services\/img/.test(b.portada || '') ? Object.assign({}, b, { portada: '' }) : b; }), i = 0, got = 0, upd = {};
     if (!todo.length) { filling = false; return MV.toast('Todos los libros ya tienen portada e información', 3500); }
     var task = MV.bg ? MV.bg.start('Librería: completar fichas') : null;
-    MV.modal('<h2>Completar fichas</h2><p class="muted">Saco la portada y la sinopsis de cada EPUB y, si no las trae, las busco en internet (' + todo.length + ' libros). Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div>');
+    MV.modal('<h2>Completar fichas</h2><p class="muted">Saco la portada y la sinopsis de cada EPUB y, si no las trae, las busco en internet (' + todo.length + ' libros). Va despacio para que Google no bloquee las búsquedas; puedes dejarlo trabajando.</p><div class="bar"><i id="lbFillBar"></i></div><p class="muted" id="lbFillMsg">Empezando…</p><div class="btns"><button class="btn f" data-act="closeModal">Seguir en segundo plano</button><button class="btn ghost f" data-act="lbFillStop">Detener y guardar lo encontrado</button></div><p class="muted" style="font-size:13px">En segundo plano sigue aunque salgas de la app; el avance queda en Ajustes › Mis cargas.</p>');
+    var nUpd = 0;   // se va guardando cada 20 fichas (si la app se cierra, no se pierde lo encontrado)
     var stop = false; MV.ACT.lbFillStop = function () { stop = true; };
     function save() {
-      filling = false; MV.closeModal(true); if (task) { task.done(); task = null; }
+      filling = false; if (document.getElementById('lbFillBar')) MV.closeModal(true); if (task) { task.done(); task = null; }
       if (!got && !Object.keys(upd).length) return MV.toast('No encontré información nueva. Revisa que los archivos tengan el nombre del libro.', 5000);
       publish(raw().map(function (b) { return upd[b.id] || b; }), 'Fichas completadas: ' + got);
     }
@@ -197,7 +198,7 @@
         cached = metaFor(b); if (cached && !cached.c && !b.portada) cached = null;   // sin portada: se vuelve a buscar
         return (cached ? Promise.resolve(cached) : MV.bookShelf.fetchMeta({ key: mkey(b), name: b.nombre + (b.autor ? ' - ' + b.autor : '') }, true)).catch(function () { return {}; });
       }).then(function (m) {
-        var o = merge(b, m); if (o.portada !== b0.portada || o.descripcion !== b0.descripcion || o.nombre !== b0.nombre || o.ep !== b0.ep) { upd[b.id] = o; if (o.portada !== b0.portada || o.descripcion !== b0.descripcion) got++; if (got % 100 === 0) pushQuiet(raw().map(function (y) { return upd[y.id] || y; })); }
+        var o = merge(b, m); if (o.portada !== b0.portada || o.descripcion !== b0.descripcion || o.nombre !== b0.nombre || o.ep !== b0.ep) { upd[b.id] = o; if (o.portada !== b0.portada || o.descripcion !== b0.descripcion) got++; if (++nUpd % 20 === 0) pushQuiet(raw().map(function (y) { return upd[y.id] || y; })); }
         MV.sleep(cached || (b.portada && b.descripcion) ? 0 : 700).then(next);
       });
     }); })();

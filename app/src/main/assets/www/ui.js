@@ -2874,9 +2874,24 @@
       '<div class="line"><div class="t"><b>Ajustes</b><span>Arriba, en el botón del perfil</span></div></div>' +
       '<div class="btns" style="margin-top:12px"><button class="btn ghost f" data-act="navReset">Restablecer el orden original</button></div></div>';
   };
+  var UCOUNT = { n: null, t: 0, err: '' };
+  function countUsers() {
+    UCOUNT.t = Date.now();
+    MV.sync.load().then(function (f) {
+      var q = f.firestore().collection('mivibra');
+      return typeof q.count === 'function' ? q.count().get().then(function (r) { return r.data().count; }) : q.get().then(function (r) { return r.size; });
+    }).then(function (n) { UCOUNT.n = n; UCOUNT.err = ''; }, function (e) {
+      UCOUNT.err = /permission/i.test(String(e && (e.code || e.message))) ? 'Para ver cuántos hay, publica las reglas nuevas de Firestore (firestore.rules: «allow list» en mivibra).' : 'No se pudo contar: ' + ((e && e.message) || '');
+    }).then(function () { if (view.name === 'settings' && setTab === 'users') MV.rerender(); });
+  }
   SETTINGS.users = function () {
     var cfg = MV.acct.config || {}, list = cfg.allowed || [];
-    return '<div class="panel glass"><h2>Usuarios</h2><p>Quienes estén en esta lista entran con su cuenta de Google y ven todo tu contenido ya cargado. No pueden cambiar listas ni claves.</p>' +
+    if (!UCOUNT.t || Date.now() - UCOUNT.t > 120000) countUsers();
+    return '<div class="panel glass"><h2>Usuarios</h2>' +
+      // cuántas cuentas han entrado a la app (cada una tiene su documento con perfiles e historial)
+      '<div class="ucount"><div><b>' + (UCOUNT.n == null ? '…' : UCOUNT.n.toLocaleString('es')) + '</b><span>usuarios registrados</span></div><div><b>' + (cfg.open ? '∞' : list.length.toLocaleString('es')) + '</b><span>' + (cfg.open ? 'acceso abierto' : 'correos con acceso') + '</span></div></div>' +
+      (UCOUNT.err ? '<p class="muted" style="font-size:13px">' + esc(UCOUNT.err) + '</p>' : '') +
+      '<p>Quienes estén en esta lista entran con su cuenta de Google y ven todo tu contenido ya cargado. No pueden cambiar listas ni claves.</p>' +
       '<div class="line"><div class="t"><b>Cualquier cuenta de Google puede entrar</b><span>Si lo activas, no hace falta agregar correos (cualquiera con la app vería tus listas)</span></div><button class="toggle f' + (cfg.open ? ' on' : '') + '" data-act="acctOpen"></button></div>' +
       (list.length ? list.map(function (e) { return '<div class="line"><div class="t"><b>' + esc(e) + '</b><span>Usuario</span></div><button class="iconbtn f" data-act="acctRevoke" data-arg="' + esc(e) + '" aria-label="Quitar">' + IC.trash + '</button></div>'; }).join('') : '<p class="muted">Aún no has agregado usuarios.</p>') +
       '<label class="field">Correo de Gmail del nuevo usuario<input class="in f" id="acctMail" type="email" autocomplete="off" placeholder="nombre@gmail.com"></label><div class="btns"><button class="btn f" data-act="acctAllow">' + IC.plus + 'Agregar usuario</button></div></div>';
@@ -6428,13 +6443,15 @@
       '<button class="line f" data-act="plNew"' + (ls.length ? '' : ' data-autofocus') + '>' + IC.plAdd + '<div class="t"><b>Nueva lista</b><span>Crear una lista con esta canción</span></div></button>' +
       '</div><div class="btns"><button class="btn ghost f" data-act="closeModal">Cancelar</button></div>');
   };
+  MV.playlistsView = function () { return playlistsView(); };
+  MV.playlistOpen = function () { return !!MUSIC.pl; };
   function playlistsView() {
     var l = plCur(), ls = plLists();
     if (l) {
       var rows = l.items.map(function (t, i) {
         return '<div class="plrow">' + trackRows([t], 'plPlay').replace('<div class="tracks">', '').replace(/<\/div>$/, '').replace('data-arg="0"', 'data-arg="' + i + '"') + '<button class="iconbtn f" data-act="plDel" data-arg="' + i + '" aria-label="Quitar de la lista">' + IC.close + '</button></div>';
       }).join('');
-      return '<div class="btns" style="margin:0 0 14px"><button class="btn ghost f" data-act="plBack">← Mis listas</button>' + (l.items.length ? '<button class="btn f" data-act="plPlay" data-arg="0">' + IC.play + 'Reproducir</button><button class="btn ghost f" data-act="plShuffle">' + IC.shuffle + 'Aleatorio</button>' : '') + '<button class="btn ghost f" data-act="plRemove">Borrar lista</button></div>' +
+      return '<div class="btns" style="margin:0 0 14px"><button class="btn ghost f" data-act="plBack">← Tu biblioteca</button>' + (l.items.length ? '<button class="btn f" data-act="plPlay" data-arg="0">' + IC.play + 'Reproducir</button><button class="btn ghost f" data-act="plShuffle">' + IC.shuffle + 'Aleatorio</button>' : '') + '<button class="btn ghost f" data-act="plRemove">Borrar lista</button></div>' +
         '<h2 style="margin:0 0 10px">' + esc(l.name) + ' <small class="muted" style="font-size:14px">' + l.items.length + ' canciones</small></h2>' +
         (l.items.length ? '<div class="tracks">' + rows + '</div>' : '<div class="empty glass"><p class="muted">Lista vacía. Mientras suena una canción, toca el botón de añadir a una lista en el reproductor.</p></div>');
     }
@@ -6562,8 +6579,10 @@
     return h || '<div class="empty glass"><p class="muted">No encontré “' + esc(q) + '” en tu música. Para buscar en todo internet usa la pestaña YouTube Music.</p></div>';
   }
   VIEWS.music = function () {
-    var tabs = [['mivibra', 'MiVibra Music Store'], ['ytm', 'YouTube Music']].concat(MV.musicSrvHas && MV.musicSrvHas() ? [['srv', 'Mis servidores']] : []).concat([['mine', 'Mi música'], ['lists', 'Mis listas']]);
-    if (MUSIC.tab === 'free') MUSIC.tab = 'mivibra';   // «Música libre» se retiró
+    var tabs = [['mivibra', 'MiVibra Music Store'], ['ytm', 'YouTube Music']].concat(MV.musicSrvHas && MV.musicSrvHas() ? [['srv', 'Mis servidores']] : []).concat([['mine', 'Mi música']]);
+    // «Música libre» se retiró y «Mis listas» vive ahora en MiVibra Music Store › Tu biblioteca
+    if (MUSIC.tab === 'free') MUSIC.tab = 'mivibra';
+    if (MUSIC.tab === 'lists') { MUSIC.tab = 'mivibra'; if (MV.musicaPage) MV.musicaPage('lib'); }
     var html = top('Música') + '<div class="chips">' + tabs.map(function (t) { return '<button class="chip f' + (MUSIC.tab === t[0] ? ' on' : '') + '" data-act="musicTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (MUSIC.tab === 'apps') MUSIC.tab = 'mine';
     if (MUSIC.tab === 'ytm') return html + ytMusic();

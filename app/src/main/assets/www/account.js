@@ -259,15 +259,35 @@
         MV.emit('acct');
         return;
       }
-      acct.status = 'ok';
+      acct.status = 'ok'; acct.lastSync = Date.now(); acct.fromCache = !!(snap.metadata && snap.metadata.fromCache); CFGERR = 0;
       apply(snap.data());
     }, function (e) {
       cfgUnsub = null;
-      acct.status = /permission/i.test(e.code || e.message) ? 'denied' : 'out';
-      acct.error = e.message || '';
+      var denied = /permission/i.test(e.code || e.message);
+      acct.status = denied ? 'denied' : 'out';
+      acct.error = e.message || e.code || '';
       MV.emit('acct');
+      // Un corte de red al abrir dejaba al equipo sin listas hasta reiniciar la app: se vuelve a intentar solo
+      if (!denied && MV.sync.user) { CFGERR++; setTimeout(function () { if (!cfgUnsub && MV.sync.user) listenConfig(); }, Math.min(60000, 5000 * CFGERR)); }
     });
   }
+
+  var CFGERR = 0;
+  /** Estado de las listas en este equipo frente a la nube (Ajustes › Cuenta) */
+  acct.diag = function () {
+    var c = acct.config || {}, cl = c.lists || [], tombs = MV.listTombs ? MV.listTombs() : {}, del = c.listsDel || {};
+    var hidden = cl.filter(function (l) { return tombs[l.id] && (l.added || 0) <= tombs[l.id]; });
+    return { status: acct.status, error: acct.error, cloud: cl.length, here: S.lists.filter(function (l) { return l.type !== 'file'; }).length, hidden: hidden.length,
+      hiddenHere: hidden.filter(function (l) { return !del[l.id]; }).length, last: acct.lastSync || 0, cache: !!acct.fromCache };
+  };
+  /** Vuelve a traer las listas de la nube: quita lo que este equipo tenía marcado como borrado solo aquí y reabre la conexión */
+  acct.resync = function () {
+    var c = acct.config || {}, del = c.listsDel || {}, t = MV.listTombs ? MV.listTombs() : {}, ch = 0;
+    (c.lists || []).forEach(function (l) { if (t[l.id] && !del[l.id]) { delete t[l.id]; ch++; } });
+    if (ch) MV.save('listsDel', t);
+    lastPushed = '';
+    return acct.retry().then(function (ok) { if (ok && MV.syncCatalog) MV.syncCatalog(); return ok; });
+  };
 
   /** Vuelve a revisar si el administrador ya dio acceso, sin cerrar la sesión. */
   acct.retry = function () {

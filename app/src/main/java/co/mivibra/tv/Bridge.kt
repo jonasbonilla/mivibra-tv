@@ -830,6 +830,15 @@ class Bridge(private val a: MainActivity) {
             } catch (e: Exception) { reply(id, false, e.message ?: "No se pudo descargar la canción") }
         }
     }
+    /** Canciones dentro de un comprimido (álbum en .zip): lista y saca la que se va a escuchar. */
+    @JavascriptInterface
+    fun audioPack(id: String, json: String) {
+        dl.execute { try { reply(id, true, AudioPack.list(a, JSONObject(json)) { progress(id, it) }) } catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo abrir el comprimido") } }
+    }
+    @JavascriptInterface
+    fun audioPackGet(id: String, json: String) {
+        dl.execute { try { reply(id, true, AudioPack.get(a, JSONObject(json)) { progress(id, it) }) } catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo sacar la canción del comprimido") } }
+    }
     @JavascriptInterface
     fun audioKept(): String {
         val arr = JSONArray()

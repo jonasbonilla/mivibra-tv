@@ -14,8 +14,14 @@
     var box = null, tasks = [];
     function paint() {
       if (!box) { box = document.createElement('div'); box.id = 'bgTasks'; box.style.cssText = 'position:fixed;left:16px;bottom:96px;z-index:90;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(420px,80vw)'; document.body.appendChild(box); }
+      var hid = MV.load('bgHide', false);
+      box.style.display = hid ? 'none' : 'flex';
+      // Ajustes › Mis cargas abierto: se actualiza ahí también
+      var pane = document.getElementById('bgPane');
+      if (pane) { if (+pane.getAttribute('data-n') !== tasks.length) { if (MV.rerenderQuiet) MV.rerenderQuiet(); else MV.rerender(); } else tasks.forEach(function (t, i) { var e = document.getElementById('bgt-' + i); if (e) e.textContent = (t.paused ? 'En pausa · ' : '') + (t.text || 'Trabajando…'); var b = document.getElementById('bgb-' + i); if (b) b.textContent = t.paused ? '▶ Seguir' : '⏸ Pausar'; }); }
       box.innerHTML = tasks.map(function (t, i) { return '<div style="padding:9px 14px;border-radius:14px;background:rgba(30,32,36,.9);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.3);display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b style="display:block">' + MV.esc(t.label) + (t.paused ? ' · en pausa' : '') + '</b><span style="opacity:.85">' + MV.esc(t.text || 'Trabajando…') + '</span></div>' +
-        (t.canPause ? '<button class="f" data-act="bgPause" data-arg="' + i + '" style="pointer-events:auto;flex:none;border:1px solid rgba(255,255,255,.3);background:' + (t.paused ? '#3ecf8e' : 'rgba(255,255,255,.12)') + ';color:' + (t.paused ? '#06210f' : '#fff') + ';border-radius:999px;padding:7px 12px;font:700 12px Inter,system-ui,sans-serif">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button>' : '') + '</div>'; }).join('');
+        (t.canPause ? '<button class="f" data-act="bgPause" data-arg="' + i + '" style="pointer-events:auto;flex:none;border:1px solid rgba(255,255,255,.3);background:' + (t.paused ? '#3ecf8e' : 'rgba(255,255,255,.12)') + ';color:' + (t.paused ? '#06210f' : '#fff') + ';border-radius:999px;padding:7px 12px;font:700 12px Inter,system-ui,sans-serif">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button>' : '') +
+          (i === 0 ? '<button class="f" data-act="bgHide" aria-label="Ocultar la barra de cargas" title="Ocultar (las ves en Ajustes › Mis cargas)" style="pointer-events:auto;flex:none;width:30px;height:30px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;border-radius:50%;font:700 13px Inter,system-ui,sans-serif">✕</button>' : '') + '</div>'; }).join('');
     }
     return {
       start: function (label) {
@@ -38,10 +44,28 @@
         };
       },
       busy: function () { return tasks.length; },
+      list: function () { return tasks.slice(); },
+      repaint: function () { paint(); },
       toggle: function (i) { var t = tasks[+i]; if (t && t.toggle) t.toggle(); }
     };
   })();
-  if (window.MV && window.MV.ACT) window.MV.ACT.bgPause = function (i) { window.MV.bg.toggle(i); };
+  if (window.MV && window.MV.ACT) {
+    window.MV.ACT.bgPause = function (i) { window.MV.bg.toggle(i); };
+    window.MV.ACT.bgHide = function () { MV.save('bgHide', true); MV.bg.repaint(); if (document.getElementById('bgPane')) MV.rerender(); MV.toast('Las cargas siguen trabajando: míralas en Ajustes › Mis cargas', 4500); };
+    window.MV.ACT.bgShow = function () { MV.save('bgHide', !MV.load('bgHide', false)); MV.bg.repaint(); if (MV.rerenderQuiet) MV.rerenderQuiet(); else MV.rerender(); };
+  }
+  // Ajustes › Mis cargas: lo que se está publicando o descargando, con Pausar/Seguir, y lo que quedó pendiente
+  if (window.MV && window.MV.SETTINGS) window.MV.SETTINGS.tasks = function () {
+    var MV = window.MV, ts = MV.bg.list(), hid = MV.load('bgHide', false), esc = MV.esc;
+    var Q = [['pubQ_libreria', 'Librería'], ['pubQ_tienda', 'Tienda'], ['pubQ_musica', 'Música de MiVibra']].map(function (q) { var v = MV.load(q[0], null); return v && v.urls && v.urls.length ? q[1] + ': ' + v.urls.length + (v.urls.length === 1 ? ' enlace por publicar' : ' enlaces por publicar') : ''; }).filter(Boolean);
+    return '<div class="panel glass" id="bgPane" data-n="' + ts.length + '"><h2>Mis cargas</h2><p>Publicaciones y descargas que están trabajando en segundo plano. Siguen aunque salgas de la app.</p>' +
+      (ts.length ? ts.map(function (t, i) {
+        return '<div class="line"><div class="t"><b>' + esc(t.label) + '</b><span id="bgt-' + i + '">' + esc((t.paused ? 'En pausa · ' : '') + (t.text || 'Trabajando…')) + '</span></div>' +
+          (t.canPause ? '<button class="btn ghost sm f" id="bgb-' + i + '" data-act="bgPause" data-arg="' + i + '">' + (t.paused ? '▶ Seguir' : '⏸ Pausar') + '</button>' : '') + '</div>';
+      }).join('') : '<p class="muted">Ahora no hay ninguna carga en curso.</p>') +
+      (Q.length ? '<p class="muted" style="margin-top:10px">Pendiente: ' + esc(Q.join(' · ')) + '</p>' : '') +
+      '<div class="line"><div class="t"><b>Barra de cargas en pantalla</b><span>' + (hid ? 'Oculta: las cargas solo se ven aquí' : 'Visible abajo a la izquierda mientras hay cargas') + '</span></div><button class="btn ghost sm f" data-act="bgShow">' + (hid ? 'Mostrar' : 'Ocultar') + '</button></div></div>';
+  };
   var MV = window.MV;
   if (!MV || !MV.VIEWS) return;
   var BASE = 'https://simank19.github.io/mivibra-tv/movimiento/';

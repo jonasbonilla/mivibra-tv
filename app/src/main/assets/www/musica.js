@@ -12,6 +12,9 @@
   var IAIMG = /archive\.org\/services\/img/;
   function noIa(l) { return l.some(function (x) { return IAIMG.test(x.c || ''); }) ? l.map(function (x) { return IAIMG.test(x.c || '') ? Object.assign({}, x, { c: '' }) : x; }) : l; }   // la imagen genérica de Internet Archive no es carátula
   function raw() { var c = MV.acct && MV.acct.config; if (c && c.musicaExtra) { MV.save('musicaExtra', c.musicaExtra); return noIa(c.musicaExtra); } return noIa(MV.load('musicaExtra', []) || []); }
+  // Canciones dentro de un comprimido (álbum en .zip): mismo enlace u, cada una con su archivo z
+  function uOf(s) { return (s.u || '') + (s.z ? '#z=' + encodeURIComponent(s.z) : ''); }
+  var PACKS = /\.(zip|rar|7z)$/i, AUDIO_PACK = /\.(mp3|m4a|aac|flac|ogg|opus|wav|zip|rar|7z)$/i;
   function extOf(s) { var m = AUDIO.exec(s.f || s.u || ''); return m ? m[1].toLowerCase() : 'mp3'; }
   // ---------- Sin internet: canciones descargadas (guardadas en la app hasta que las quites) ----------
   var KEPT = null;
@@ -28,6 +31,9 @@
     if (isKept(s)) return Promise.resolve(true);
     if (DL[s.id] != null) return Promise.resolve(false);
     DL[s.id] = 0; repaint();
+    if (s.z) return packGet(s, keyOf(s), function (p) { if (p >= 0) { DL[s.id] = p; var e = document.getElementById('mudl-' + keyOf(s)); if (e) e.textContent = p + '%'; } }).then(function (path) {
+      kept()[keyOf(s)] = path; delete DL[s.id]; saveLyrics(s); repaint(); if (!quiet) MV.toast('Descargada: ' + s.t + ' · la puedes escuchar sin internet', 3500); return true;
+    }).catch(function (e) { delete DL[s.id]; repaint(); if (!quiet) MV.toast('No se pudo descargar ' + s.t + ': ' + ((e && e.message) || ''), 5000); return false; });
     var u = s.u || '', d = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(u);
     var real = /mediafire\.com\//i.test(u) && MV.bookSrc ? MV.bookSrc({ url: u }) : Promise.resolve(d ? 'https://drive.usercontent.google.com/download?id=' + d[1] + '&export=download&confirm=t' : /dropbox\.com\//.test(u) ? u.replace(/[?&]dl=0/, '') + (u.indexOf('?') < 0 ? '?' : '&') + 'raw=1' : u);
     return real.then(function (url) {
@@ -47,8 +53,14 @@
   function repaint() { if (MV.viewName && MV.viewName() === 'music' && !MV.modalOpen()) MV.rerender(); }
 
   /** Dirección que el reproductor puede abrir */
+  function packGet(s, keepKey, onP) {
+    if (!(A && A.audioPack)) return Promise.reject(new Error('Las canciones que vienen en .zip se escuchan en la app instalada (Android)'));
+    var o = { url: s.u, entry: s.z }; if (keepKey) o.keep = keepKey;
+    return MV.call('audioPackGet', [JSON.stringify(o)], onP);
+  }
   function srcOf(s) {
     var kp = kept()[keyOf(s)]; if (kp && MV.mediaUrl) return Promise.resolve(MV.mediaUrl(kp, extOf(s)));
+    if (s.z) return packGet(s, '', function (p) { if (MV.audio && p >= 0) { var x = document.getElementById('miniSub'); if (x) x.textContent = 'Sacando del álbum ' + p + '%'; } }).then(function (path) { return MV.mediaUrl(path, extOf(s)); });
     var u = s.u || '';
     var d = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(u) || /drive\.usercontent\.google\.com\/[^?]*\?(?:[^#]*&)?id=([\w-]{10,})/.exec(u);
     if (d) return Promise.resolve('https://drive.usercontent.google.com/download?id=' + d[1] + '&export=download&confirm=t');
@@ -61,18 +73,18 @@
     }
     return Promise.resolve(u);
   }
-  function track(s) { return { kind: 'music', title: s.t, artist: s.a || '', sub: [s.a, s.al].filter(Boolean).join(' · '), art: s.c || '', url: s.u, src: function () { return srcOf(s); }, mv: s.id }; }
+  function track(s) { return { kind: 'music', title: s.t, artist: s.a || '', sub: [s.a, s.al].filter(Boolean).join(' · '), art: s.c || '', url: uOf(s), src: function () { return srcOf(s); }, mv: s.id }; }
   /** Canciones de MiVibra en tus listas o en la cola: se abren con su enlace real (o la descargada, sin internet) */
   MV.trackSrc = function (t) {
     if (!t || t.kind !== 'music' || !t.url) return null;
-    var s = raw().filter(function (x) { return x.u === t.url || (t.mv && x.id === t.mv); })[0];
+    var s = raw().filter(function (x) { return uOf(x) === t.url || (t.mv && x.id === t.mv); })[0];
     return s ? function () { return srcOf(s); } : null;
   };
   // ---------- Favoritas ----------
   function favs() { return MV.load('muFavs', []) || []; }
   function isFav(s) { return favs().indexOf(s.id) >= 0; }
   function setFav(s, on) { var f = favs().filter(function (x) { return x !== s.id; }); if (on) f.unshift(s.id); MV.save('muFavs', f); }
-  MV.musicaFav = function (t) { var s = t && raw().filter(function (x) { return x.u === t.url || x.id === t.mv; })[0]; return s ? { on: isFav(s), toggle: function () { setFav(s, !isFav(s)); return isFav(s); } } : null; };
+  MV.musicaFav = function (t) { var s = t && raw().filter(function (x) { return uOf(x) === t.url || x.id === t.mv; })[0]; return s ? { on: isFav(s), toggle: function () { setFav(s, !isFav(s)); return isFav(s); } } : null; };
   /** Misma canción = mismo título y artista (sin tildes, «feat.», «(Official Video)», «Remastered»…) */
   function songKey(t, a) {
     var c = function (x) { return MV.norm(String(x || '').replace(/\((?:official|video|audio|lyric|letra|remaster|remastered|hd|hq)[^)]*\)|\[[^\]]*\]|\b(feat|ft)\.?\s.*$/gi, ' ')).replace(/\s+/g, ' ').trim(); };
@@ -103,7 +115,7 @@
         (cur.songs.every(isKept) ? '<button class="btn ghost sm f" data-act="muAlbDl" data-arg="' + esc(cur.name) + '">⬇ Descargado · quitar</button>' : '<button class="btn ghost sm f" data-act="muAlbDl" data-arg="' + esc(cur.name) + '">⬇ Descargar álbum</button>') + '</div>' +
         '<div class="mu-head">' + (cur.art ? '<img src="' + esc(cur.art) + '" alt="" onerror="this.remove()">' : '') + '<div><h2>' + esc(cur.name) + '</h2><p class="muted">' + esc(cur.artist) + ' · ' + cur.songs.length + (cur.songs.length === 1 ? ' canción' : ' canciones') + '</p></div></div>' +
         '<div class="tracks">' + cur.songs.map(function (s, i) {
-          var on = MV.audio && MV.audio.current() && MV.audio.current().url === s.u;
+          var on = MV.audio && MV.audio.current() && MV.audio.current().url === uOf(s);
           return '<div class="mu-row"><button class="track f' + (on ? ' on' : '') + '" data-act="muPlay" data-arg="' + esc(cur.name) + '|' + i + '"><div class="art" style="--h:' + MV.hue(s.t) + '">' + (s.c ? '<img loading="lazy" src="' + esc(s.c) + '" alt="" onerror="this.remove()">' : '') + '</div><div class="t"><b>' + esc(s.t) + '</b><span>' + (isKept(s) ? '⬇ ' : '') + esc(s.a || '') + '</span></div></button>' +
             (DL[s.id] != null ? '<span class="mu-dl" id="mudl-' + keyOf(s) + '">' + DL[s.id] + '%</span>' : '') +
             '<button class="mu-more f" data-act="muMore" data-arg="' + esc(s.id) + '" aria-label="Más opciones de ' + esc(s.t) + '">⋯</button>' +
@@ -199,15 +211,30 @@
     busy = true; bgMode = MUR; var go = document.getElementById('muf-go'); if (go) go.disabled = true;
     task = MV.bg ? MV.bg.start('Música') : null; var bgb = document.getElementById('muf-bg'); if (bgb) bgb.hidden = false;
     msg('Leyendo la carpeta…');
-    return MV.cloudFiles(url, AUDIO).then(function (files) {
+    return MV.cloudFiles(url, AUDIO_PACK).then(function (files) {
       files = (files || []).filter(function (f) { return f.url; });
+      // Los álbumes en .zip/.rar/.7z se abren para ver qué canciones traen; cada canción se publica por separado
+      var packs = files.filter(function (f) { return f.pack || PACKS.test(f.file || f.title || ''); }), loose = files.filter(function (f) { return packs.indexOf(f) < 0; }), pi = 0;
+      if (packs.length && !(A && A.audioPack)) throw new Error('La carpeta trae la música en comprimidos (.zip): publícala desde la app instalada en tu celular');
+      function nextPack() {
+        if (task && task._paused && task._paused()) return task.gate().then(nextPack);
+        var pk = packs[pi++]; if (!pk) return Promise.resolve(loose);
+        var nm = pk.file || pk.title || 'álbum';
+        msg('Abriendo ' + nm + ' (' + pi + ' de ' + packs.length + ')…');
+        return MV.call('audioPack', [JSON.stringify({ url: pk.url })], function (p) { if (p >= 0) msg('Abriendo ' + nm + ': ' + p + '%'); }).then(function (d) {
+          var alb = String(nm).replace(PACKS, '').replace(/[_]+/g, ' ').trim();
+          (d.entries || []).forEach(function (e) { var fn = String(e.name).split('/').pop(); loose.push({ url: pk.url, entry: e.name, file: fn, title: fn, path: (pk.path ? pk.path + ' / ' : '') + alb, packAlbum: alb }); });
+        }).catch(function (e) { msg('No pude abrir ' + nm + ': ' + (e.message || '')); return MV.sleep(1500); }).then(nextPack);
+      }
+      return nextPack();
+    }).then(function (files) {
       if (!files.length) {
         var seen = MV.cloudSeen ? MV.cloudSeen() : [];
         if (seen.private) throw new Error('Google Drive pide iniciar sesión: comparte la carpeta como «Cualquier persona con el enlace».');
         throw new Error(seen.length ? 'La carpeta no tiene canciones (MP3, M4A, FLAC, OGG o WAV). Por ejemplo: ' + seen.slice(0, 4).join(', ') : 'No pude leer nada en esa carpeta. Revisa el enlace y que esté compartida como pública.');
       }
-      var have = {}; raw().forEach(function (s) { have[s.u] = 1; });
-      files = files.filter(function (f) { return !have[f.url]; });
+      var have = {}; raw().forEach(function (s) { have[uOf(s)] = 1; });
+      files = files.filter(function (f) { return !have[uOf({ u: f.url, z: f.entry })]; });
       if (!files.length) throw new Error('Todas las canciones de esa carpeta ya están publicadas');
       var out = [], i = 0, done = 0, stamp = Date.now(), dup = 0, SEENK = {};
       base.forEach(function (x) { SEENK[songKey(x.t, x.a)] = 1; });
@@ -222,7 +249,7 @@
           var sk = songKey(n.t, artist || m.a);
           if (SEENK[sk]) { dup++; } else {
             SEENK[sk] = 1;
-            out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || m.al || f.tagAl || '', c: m.c || f.iaCover || '', g: m.g || '', u: f.url, f: file, at: Date.now() });
+            out.push({ id: 'm-' + (stamp + out.length).toString(36), t: n.t, a: artist || m.a || '', al: al0 || m.al || f.tagAl || f.packAlbum || '', c: m.c || f.iaCover || '', g: m.g || '', u: f.url, z: f.entry || undefined, f: file, at: Date.now() });
           }
           done++; msg('Buscando carátulas: ' + done + ' de ' + files.length + '…');
           if (out.length % 40 === 0) { var snap = out.slice(); saveP = saveP.then(function () { return pushQuiet(snap.concat(base)); }); }
@@ -301,8 +328,8 @@
     muNow: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.shuffle(false); MV.audio.play([track(s2)], 0); } },
     muNext: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.enqueue(track(s2), true); MV.toast('Sonará a continuación', 2500); } },
     muQ: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { MV.audio.enqueue(track(s2), false); MV.toast('Agregada a la cola', 2500); } },
-    muPl: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2 && MV.plAddDialog) MV.plAddDialog({ kind: 'music', title: s2.t, sub: [s2.a, s2.al].filter(Boolean).join(' · '), art: s2.c || '', url: s2.u, mv: s2.id }); },
-    muLyr: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) MV.lyricsOpen({ kind: 'music', title: s2.t, artist: s2.a || '', url: s2.u }); },
+    muPl: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2 && MV.plAddDialog) MV.plAddDialog({ kind: 'music', title: s2.t, sub: [s2.a, s2.al].filter(Boolean).join(' · '), art: s2.c || '', url: uOf(s2), mv: s2.id }); },
+    muLyr: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) MV.lyricsOpen({ kind: 'music', title: s2.t, artist: s2.a || '', url: uOf(s2) }); },
     muKeep: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) keep(s2); },
     muForget: function (id) { var s2 = songBy(id); MV.closeModal(true); if (s2) { forget(s2); MV.toast('Descarga quitada', 2500); } },
     muKeptPlay: function (id) { var l = raw().filter(isKept), i = Math.max(0, l.map(function (x) { return x.id; }).indexOf(id)); if (!l.length) return; MV.audio.shuffle(false); MV.audio.play(l.map(track), id ? i : 0); setTimeout(MV.rerender, 50); },
@@ -310,7 +337,7 @@
     muAlbPl: function (n) {
       var al = albums(raw()).filter(function (x) { return x.name === n; })[0]; if (!al) return;
       var ls = MV.load('playlists', []) || [];
-      ls.unshift({ id: 'pl' + Date.now().toString(36), name: al.name, items: al.songs.map(function (x) { return { kind: 'music', title: x.t, sub: [x.a, x.al].filter(Boolean).join(' · '), art: x.c || '', url: x.u, mv: x.id }; }) });
+      ls.unshift({ id: 'pl' + Date.now().toString(36), name: al.name, items: al.songs.map(function (x) { return { kind: 'music', title: x.t, sub: [x.a, x.al].filter(Boolean).join(' · '), art: x.c || '', url: uOf(x), mv: x.id }; }) });
       MV.save('playlists', ls); if (MV.plReload) MV.plReload(); MV.toast('Lista «' + al.name + '» creada · está en Música › Mis listas', 4000);
     },
     muAlbDl: function (n) {

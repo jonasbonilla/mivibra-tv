@@ -2617,7 +2617,7 @@
   var setTab = 'lists';
   VIEWS.settings = function (tab) {
     if (tab) setTab = tab;
-    var tabs = [['lists', 'Listas'], ['profiles', 'Perfiles'], ['look', 'Temas'], ['playback', 'Reproducción'], ['parental', 'Control parental y +18'], ['remote', 'Mando con celular'], ['sync', 'Sincronización'], ['meta', 'Sinopsis y carátulas'], ['feedback', MV.acct && MV.acct.isAdmin && MV.acct.isAdmin() ? 'Comentarios de usuarios' : 'Enviar comentarios'], ['about', 'Acerca de']];
+    var tabs = [['lists', 'Listas'], ['profiles', 'Perfiles'], ['look', 'Temas'], ['playback', 'Reproducción'], ['parental', 'Control parental y +18'], ['remote', 'Mando con celular'], ['sync', 'Sincronización'], ['meta', 'Sinopsis y carátulas'], ['tasks', 'Mis cargas' + (MV.bg && MV.bg.busy() ? ' (' + MV.bg.busy() + ')' : '')], ['feedback', MV.acct && MV.acct.isAdmin && MV.acct.isAdmin() ? 'Comentarios de usuarios' : 'Enviar comentarios'], ['about', 'Acerca de']];
     if (!MV.acct.managed()) tabs.splice(1, 0, ['menu', 'Menú']);
     if (MV.acct.managed()) {
       tabs = tabs.map(function (t) { return t[0] === 'sync' ? ['account', 'Cuenta'] : t; });
@@ -2886,6 +2886,11 @@
     return '<div class="panel glass"><h2>Cuenta</h2>' +
       (u ? '<div class="line"><div class="t"><b>' + esc(u.email || '') + '</b><span>' + (MV.acct.isAdmin() ? 'Superadministrador · puedes cambiar listas, claves y usuarios' : 'Usuario · el contenido lo administra el superadministrador') + '</span></div><button class="btn ghost sm f" data-act="loginOut">Cerrar sesión</button></div>' +
         '<p>Perfiles, favoritos, historial y “continuar viendo” se sincronizan con esta cuenta en la TV, el celular y la tablet.</p>' +
+        (function () {
+          var d = MV.acct.diag ? MV.acct.diag() : null; if (!d) return '';
+          var st = d.status === 'ok' ? (d.cache ? 'Sin conexión: mostrando lo último guardado' : 'Conectado') : d.status === 'denied' ? 'Sin permiso' : d.status === 'pending' ? 'Conectando…' : 'Sin conexión con la nube' + (d.error ? ' (' + d.error + ')' : '');
+          return '<div class="line"><div class="t"><b>Listas en este equipo: ' + d.here + ' · en la nube: ' + d.cloud + '</b><span>' + esc(st) + (d.last ? ' · última vez ' + new Date(d.last).toLocaleTimeString() : '') + (d.hiddenHere ? ' · ' + d.hiddenHere + ' ocultas porque se borraron en este equipo' : '') + '</span></div><button class="btn ghost sm f" data-act="acctResync">Traer listas de la nube</button></div>';
+        })() +
         '<div class="line"><div class="t"><b>Nombre de este dispositivo</b></div><button class="btn ghost sm f" data-act="deviceName">' + esc(P.deviceName) + '</button><button class="btn sm f" data-act="syncNow">Sincronizar ahora</button></div>'
         : '<p>No has iniciado sesión.</p>') + '</div>';
   };
@@ -4582,6 +4587,7 @@
     kgTog: function (g, el) { var i = MV._kgSel.indexOf(g); if (i >= 0) MV._kgSel.splice(i, 1); else MV._kgSel.push(g); if (el) { el.classList.toggle('on', i < 0); el.setAttribute('aria-pressed', i < 0); } },
     kgSave: function () { P.kidsGroups = MV._kgSel.slice(); MV.savePrefs(); MV._catVer++; if (MV.acct.isAdmin() && MV.acct.push) MV.acct.push({ forced: Date.now() }).catch(function () {}); MV.closeModal(true); MV.rerender(); MV.toast('Listo: los perfiles infantiles ya ven esas categorías'); },
     pref: function (kv) { var i = kv.indexOf(':'), k = kv.slice(0, i), v = kv.slice(i + 1); P[k] = k === 'kidsLimit' ? +v : v; MV.savePrefs(); MV.rerender(); if (k === 'xtFormat') MV.reloadCatalog(true); },
+    acctResync: function () { MV.toast('Trayendo las listas de la nube…', 2500); MV.acct.resync().then(function (ok) { var d = MV.acct.diag(); MV.toast(ok ? 'Listo: ' + d.here + ' listas en este equipo (' + d.cloud + ' en la nube)' : 'No pude conectar con la nube: revisa el internet de este equipo', 5000); MV.rerender(); }); },
     deviceName: function () { MV.prompt('Nombre de este dispositivo', 'Ej: TV de la sala', P.deviceName).then(function (v) { if (v) { P.deviceName = v.trim().slice(0, 30); MV.savePrefs(); MV.rerender(); } }); },
     setParentPin: function () { pinPad('Nuevo PIN parental', function (h) { P.parentPin = h; MV.savePrefs(); MV.closeModal(true); MV.toast('PIN guardado'); MV.rerender(); return true; }); },
     adultCreate: function () {

@@ -171,6 +171,9 @@ object Books {
         return JSONObject().put("entries", arr)
     }
 
+    /** Todo lo que trae el comprimido (para la música). */
+    fun packNames(ctx: Context, o: JSONObject, tick: (Int) -> Unit): List<Pair<String, Long>> = Archives.list(packFile(ctx, o, tick).path)
+
     /** Saca un libro del comprimido y devuelve su ruta para abrirlo. */
     fun packEntry(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
         val f = packFile(ctx, o, tick)

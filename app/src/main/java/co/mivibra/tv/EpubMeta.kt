@@ -18,7 +18,7 @@ import java.util.zip.ZipFile
  * La portada vuelve reducida (máx. 360 px de ancho) en JPEG base64, lista para guardarla en la nube.
  */
 object EpubMeta {
-    private interface Z { val names: List<String>; fun bytes(name: String): ByteArray? }
+    interface Z { val names: List<String>; fun bytes(name: String): ByteArray? }
 
     private class LocalZ(f: File) : Z {
         private val z = ZipFile(f)
@@ -28,8 +28,8 @@ object EpubMeta {
     }
 
     /** Lee pedazos del archivo en internet (Range). En MEGA además se descifra cada pedazo. */
-    private class RemoteZ(private val read: (Long, Int) -> ByteArray, size: Long) : Z {
-        private class E(val method: Int, val csize: Long, val off: Long)
+    class RemoteZ(private val read: (Long, Int) -> ByteArray, size: Long) : Z {
+        private class E(val method: Int, val csize: Long, val off: Long, val usize: Long)
         private val map = LinkedHashMap<String, E>()
         override val names: List<String> get() = map.keys.toList()
         init {
@@ -44,12 +44,39 @@ object EpubMeta {
             val cd = if (cdOff >= tailStart) tail.copyOfRange((cdOff - tailStart).toInt(), (cdOff - tailStart + cdSize).toInt()) else read(cdOff, cdSize.toInt())
             var q = 0
             while (q + 46 <= cd.size && u32(cd, q) == 0x02014b50L) {
-                val method = u16(cd, q + 10); val csize = u32(cd, q + 20)
+                val method = u16(cd, q + 10); val csize = u32(cd, q + 20); val usize = u32(cd, q + 24)
                 val nl = u16(cd, q + 28); val el = u16(cd, q + 30); val cl = u16(cd, q + 32)
                 val off = u32(cd, q + 42)
-                map[String(cd, q + 46, nl, Charsets.UTF_8)] = E(method, csize, off)
+                map[String(cd, q + 46, nl, Charsets.UTF_8)] = E(method, csize, off, usize)
                 q += 46 + nl + el + cl
             }
+        }
+        fun size(name: String): Long = map[name]?.usize ?: 0L
+        /** Guarda un archivo del .zip en el equipo leyendo por pedazos de 1 MB (sin cargarlo entero en memoria). */
+        fun save(name: String, dest: File, tick: (Int) -> Unit): Boolean {
+            val e = map[name] ?: return false
+            if (e.method != 0 && e.method != 8) return false
+            val h = read(e.off, 30)
+            val start = e.off + 30 + u16(h, 26) + u16(h, 28)
+            val inf = if (e.method == 8) Inflater(true) else null
+            val buf = ByteArray(65536)
+            try {
+                dest.outputStream().buffered().use { out ->
+                    var done = 0L
+                    while (done < e.csize) {
+                        val n = minOf(1_048_576L, e.csize - done).toInt()
+                        val chunk = read(start + done, n)
+                        if (chunk.isEmpty()) throw IllegalStateException("Se cortó la descarga")
+                        if (inf == null) out.write(chunk) else {
+                            inf.setInput(chunk)
+                            while (!inf.needsInput() && !inf.finished()) { val k = inf.inflate(buf); if (k == 0 && inf.needsDictionary()) break; out.write(buf, 0, k) }
+                        }
+                        done += chunk.size
+                        if (e.csize > 0) tick((done * 100 / e.csize).toInt())
+                    }
+                }
+            } finally { inf?.end() }
+            return true
         }
         override fun bytes(name: String): ByteArray? {
             val e = map[name] ?: return null
@@ -80,7 +107,7 @@ object EpubMeta {
     }
 
     /** Intenta leer por pedazos; null si el servidor no lo permite. */
-    private fun remote(src: String, headers: Map<String, String>): Z? {
+    fun remote(src: String, headers: Map<String, String>): Z? {
         return try {
             if (src.startsWith("mega:") || Mega.parse(src) != null) {
                 val i = Mega.info(src)

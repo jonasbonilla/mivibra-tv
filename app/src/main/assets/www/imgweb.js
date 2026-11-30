@@ -55,6 +55,8 @@
   }
   // De a 4 a la vez (el TV se traba si se piden decenas juntas)
   function pump() {
+    // Con un video abierto no se descargan ni reducen carátulas: le quitaban fuerza al reproductor y se trababa
+    if (MV.playing) return;
     while (busy < 4 && Q.length) {
       (function (el) {
         var u = el.getAttribute('data-mvsrc'); if (!u || el.isConnected === false) return;
@@ -73,7 +75,7 @@
   }
   MV.imgScan = scan;
   // Cada vez que se dibuja algo nuevo, se buscan sus imágenes
-  new MutationObserver(function (ms) { var any = false; for (var i = 0; i < ms.length; i++) if (ms[i].addedNodes.length) { any = true; break; } if (any) scan(document); })
+  new MutationObserver(function (ms) { if (MV.playing) return; var any = false; for (var i = 0; i < ms.length; i++) if (ms[i].addedNodes.length) { any = true; break; } if (any) scan(document); })
     .observe(document.documentElement, { childList: true, subtree: true });
   // Las direcciones de imágenes que ya no están en pantalla se liberan de la memoria cada tanto
   setInterval(function () {

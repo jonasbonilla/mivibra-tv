@@ -2331,7 +2331,7 @@
   };
   // Revisión cada hora de las páginas web (sin interrumpir lo que estés viendo)
   setInterval(function () {
-    if (S.loading || !S.lists.some(function (l) { return (l.type === 'web' || l.type === 'fb') && MV.listOn(l); })) return;
+    if (S.loading || (MV.playing && MV.device && MV.device.webtv) || !S.lists.some(function (l) { return (l.type === 'web' || l.type === 'fb') && MV.listOn(l); })) return;
     // Solo las páginas web se piden de nuevo; lo demás sigue como está
     MV.reloadCatalog(function (l) { return l.type === 'web' || l.type === 'fb'; });
   }, 3600e3 + 30e3);

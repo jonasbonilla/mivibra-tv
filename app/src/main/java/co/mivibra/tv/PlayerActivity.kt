@@ -725,12 +725,14 @@ class PlayerActivity : ComponentActivity() {
         // Arranca con 1 s en memoria y sigue llenando el búfer mientras se ve (con medio segundo, algunos Xtream se trababan)
         // Tope de memoria para el búfer: con películas 4K o de mucha calidad, 50 s podían ser cientos de MB
         // y Android cerraba la app a los 1–2 minutos (pasaba en LG y Samsung). Se ajusta a la memoria del equipo.
+        // Pero primero se llenan los 15 s mínimos aunque pasen el tope: si no, en archivos con el audio lejos del video
+        // (o en 4K) el tope se llenaba antes de tener qué mostrar y el video se quedaba trabado al empezar.
         val heap = Runtime.getRuntime().maxMemory()
         val cap = (heap / 5).coerceIn(24L * 1048576, 96L * 1048576).toInt()
         val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
             .setTargetBufferBytes(cap)
-            .setPrioritizeTimeOverSizeThresholds(false)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .setBackBuffer(0, false)
             .build()
         val p = ExoPlayer.Builder(this, renderers)

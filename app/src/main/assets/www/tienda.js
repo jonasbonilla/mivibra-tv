@@ -26,7 +26,11 @@
         t.toggle = function () { t.paused = !t.paused; paint(); if (A && A.bgUpdate) try { A.bgUpdate(t.paused ? 'En pausa · ' + (t.text || '') : t.text || 'Siguiendo…'); } catch (e) {} if (!t.paused) { var w = waiters; waiters = []; w.forEach(function (f) { f(); }); } };
         return {
           /** Antes de cada elemento: si está en pausa, espera a que toques «Seguir» */
-          gate: function () { t.canPause = true; if (!t.paused) return Promise.resolve(); paint(); return new Promise(function (r) { waiters.push(r); }); },
+          gate: function g() {
+            t.canPause = true;
+            // LG/Samsung: mientras ves un video la publicación espera (comparten el mismo hilo y el video se trababa)
+            if (MV.playing && MV.device && MV.device.webtv) return new Promise(function (r) { (function w() { if (MV.playing) setTimeout(w, 2000); else r(); })(); }).then(g);
+            if (!t.paused) return Promise.resolve(); paint(); return new Promise(function (r) { waiters.push(r); }); },
           pause: function () { if (!t.paused) t.toggle(); },
           _paused: function () { return !!t.paused; },
           set: function (x) { t.text = x; paint(); var n = Date.now(); if (A && A.bgUpdate && n - last > 1000) { last = n; try { A.bgUpdate(x); } catch (e) {} } },

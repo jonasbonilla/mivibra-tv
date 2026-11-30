@@ -259,7 +259,13 @@
       quietT = null; MV.rerender();
     }, 1500);
   };
+  // Mientras se ve un video no se redibuja la pantalla de atrás (en LG/Samsung el reproductor comparte el mismo hilo
+  // que la app y redibujar el Inicio con listas grandes trababa el video); se redibuja una vez al cerrarlo
+  var rrPending = false;
+  function behindPlayer() { return MV.playing && ((MV.device && MV.device.webtv) || document.hidden); }
+  MV.rerenderAfterPlayer = function () { if (rrPending) { rrPending = false; setTimeout(function () { MV.rerender(); }, 300); } };
   MV.rerender = function () {
+    if (behindPlayer()) { rrPending = true; return; }
     var f = document.activeElement, fid = f && f.dataset && f.dataset.fid, act = f && f.dataset && f.dataset.act, arg = f && f.dataset && f.dataset.arg;
     // Posición del foco entre los botones de la pantalla: si ese botón desaparece (lista eliminada), se queda en el vecino y no salta arriba
     // (solo se calcula cuando el botón no tiene identificador propio: recorrer miles de botones trababa los TV box)
@@ -1132,7 +1138,7 @@
   }
   function heroPreview() {
     var it = MV._heroIt, box = heroBox();
-    if (!box || !it || document.hidden) return;
+    if (!box || !it || document.hidden || MV.playing) return;   // dos videos a la vez traban el TV
     // Lo último fue YouTube: al abrir la app se carga en el recuadro, en pausa donde ibas (una sola vez; luego, con el botón)
     if (it.yt) { pvStop(); if (!MV._ytAutoDone && MV.ytPlayer && !MV.ytPlayer.isOpen()) { MV._ytAutoDone = true; MV.ytPlayer.resume(true); } return; }
     // Hay un video de YouTube minimizado: se ve en este recuadro en lugar del canal
@@ -3629,6 +3635,8 @@
       if (it) MV.toggleFav(it);
     });
     MV.playing = false;
+    if (MV.rerenderAfterPlayer) MV.rerenderAfterPlayer();
+    if (MV.imgScan) setTimeout(function () { MV.imgScan(document); }, 400);
     if (r && r.replaced) { ctx = replaced; replaced = null; if (!ctx) return; }
     else if (playing) { ctx = playing; playing = null; }
     else {

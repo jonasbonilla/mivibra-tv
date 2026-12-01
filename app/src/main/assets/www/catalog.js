@@ -1882,6 +1882,51 @@
     });
   }
   var snapNewerPending = false;
+
+  // ---------- Extraer listas y addons: descarga de nuevo todo lo sincronizado, una por una, mostrando el avance ----------
+  // Resultado por lista (canales, películas, series o error) en MV.EXT; queda guardado el último en 'extractLast'.
+  MV.EXT = MV.load('extractLast', null);
+  MV.extractLists = function (onTick) {
+    if (MV.EXT && MV.EXT.running) { if (onTick) MV.EXT.onTick = onTick; return MV.EXT.p; }
+    var lists = S.lists.filter(function (l) { return MV.listOn(l); });
+    if (!lists.length) { MV.toast('No hay listas activas en este equipo'); return Promise.resolve(); }
+    var E = MV.EXT = { running: true, at: Date.now(), n: lists.length, i: 0, cur: '', rows: [], onTick: onTick || null };
+    var task = E.task = MV.bg ? MV.bg.start('Extraer listas y addons') : null;
+    E.paused = function () { return !!(task && task._paused && task._paused()); };
+    var tick = function () {
+      var t = E.i + ' de ' + E.n + (E.cur ? ' · ' + E.cur : '') + ' · ' + E.rows.reduce(function (a, r) { return a + (r.count || 0); }, 0).toLocaleString('es') + ' títulos';
+      if (task) task.set(t);
+      if (E.onTick) try { E.onTick(E); } catch (e) {}
+    };
+    var k = 0;
+    function next() {
+      return (task && task.gate ? task.gate() : Promise.resolve()).then(function () {
+        if ((task && task.stopped && task.stopped()) || k >= lists.length) return;
+        var l = lists[k++], t0 = Date.now();
+        E.i = k; E.cur = l.name || 'Lista'; tick();
+        // Addons completos (todas las páginas); listas M3U, Xtream y demás desde cero
+        return loadList(l, true, true).then(function (items) {
+          var cn = {}; (items || []).forEach(function (o) { cn[o.type] = (cn[o.type] || 0) + 1; });
+          E.rows.push({ id: l.id, name: l.name || 'Lista', type: l.type || 'm3u', count: (items || []).length, live: cn.live || 0, movie: cn.movie || 0, series: cn.series || 0, err: l.error || '', s: Math.round((Date.now() - t0) / 1000) });
+        }, function (e) {
+          E.rows.push({ id: l.id, name: l.name || 'Lista', type: l.type || 'm3u', count: 0, err: (e && e.message) || 'No cargó', s: Math.round((Date.now() - t0) / 1000) });
+        }).then(next);
+      });
+    }
+    E.p = next().then(function () {
+      var stopped = task && task.stopped && task.stopped();
+      E.running = false; E.end = Date.now(); E.stopped = !!stopped; E.cur = '';
+      E.task = null;
+      MV.save('extractLast', { at: E.at, end: E.end, n: E.n, i: E.i, stopped: E.stopped, rows: E.rows });
+      MV.saveLists();
+      var tot = E.rows.reduce(function (a, r) { return a + (r.count || 0); }, 0), bad = E.rows.filter(function (r) { return !r.count || r.err; }).length;
+      if (task) task.done((stopped ? 'Extracción detenida: ' : 'Listas extraídas: ') + E.rows.length + ' de ' + E.n + ' · ' + tot.toLocaleString('es') + ' títulos' + (bad ? ' · ' + bad + ' con problemas' : ''));
+      if (E.onTick) try { E.onTick(E); } catch (e) {}
+      // Se arma el catálogo con lo extraído (sin volver a descargar)
+      return MV.reloadCatalog(false);
+    });
+    return E.p;
+  };
   // Se combina cuando no se esté usando el control (para que nada se mueva mientras navegas)
   function applyWhenIdle() {
     snapNewerPending = false;

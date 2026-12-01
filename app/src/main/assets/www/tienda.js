@@ -49,6 +49,8 @@
           /** Se tocó «Detener»: la carga termina de guardar lo que ya hizo y no sigue */
           stopped: function () { return !!t.stopped; },
           pause: function () { if (!t.paused) t.toggle(); },
+          toggle: function () { t.toggle(); },
+          stop: function () { t.stop(); },
           _paused: function () { return !!t.paused; },
           set: function (x) { t.text = x; paint(); var n = Date.now(); if (A && A.bgUpdate && n - last > 1000) { last = n; try { A.bgUpdate(x); } catch (e) {} } },
           done: function (x) { tasks = tasks.filter(function (y) { return y !== t; }); paint(); if (!tasks.length && A && A.bgStop) try { A.bgStop(); } catch (e) {} if (x) MV.toast(x, 5000); }

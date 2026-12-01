@@ -2862,7 +2862,7 @@
       '<div class="line"><div class="t"><b>Solo español latino</b><span>Muestra únicamente contenido en español latino (o sin idioma indicado). En K-Drama y Anime también deja el subtitulado con idioma original. Oculta castellano, inglés y otros idiomas; en TV en vivo deja canales de Latinoamérica e hispanos de EE. UU.</span></div><button class="toggle f' + (P.latOnly ? ' on' : '') + '" data-act="latToggle" aria-label="Solo español latino"></button></div>' +
       '<div class="line"><div class="t"><b>Eliminar listas vacías</b><span>Si una lista carga con 0 elementos (vencida, MAC rechazada o enlace caído) se borra sola. Si antes funcionaba, espera a que llegue vacía dos veces seguidas para no borrarla por una falla pasajera.</span></div><button class="toggle f' + (P.pruneEmpty !== false ? ' on' : '') + '" data-act="pruneToggle" aria-label="Eliminar listas vacías"></button></div>' +
       '<div class="line"><div class="t"><b>Ocultar contenido repetido</b><span>Si una película, serie o canal está en varias listas (aunque se llame distinto, como "Animales" y "Animals"), se muestra una sola vez con la versión de mejor calidad: 4K, luego Full HD, HD y SD; latino primero. Las otras quedan de respaldo por si la principal falla.</span></div><button class="toggle f' + (P.dedupe !== false ? ' on' : '') + '" data-act="dedupeToggle" aria-label="Ocultar repetidos"></button></div>' +
-      '<div class="btns" style="margin-top:14px"><button class="btn f" data-act="addList">' + IC.plus + 'Agregar lista</button><button class="btn ghost f" data-act="plugins">Plugins</button>' + (MV.listsWelcome ? '<button class="btn ghost f" data-act="listsWelcome">Desde el celular o la web</button>' : '') + '<button class="btn ghost f" data-act="presets">Canales gratis</button><button class="btn ghost f" data-act="reloadAll">' + IC.refresh + 'Actualizar todo</button></div></div>' + dupesPanel();
+      '<div class="btns" style="margin-top:14px"><button class="btn f" data-act="addList">' + IC.plus + 'Agregar lista</button><button class="btn ghost f" data-act="plugins">Plugins</button>' + (MV.listsWelcome ? '<button class="btn ghost f" data-act="listsWelcome">Desde el celular o la web</button>' : '') + '<button class="btn ghost f" data-act="presets">Canales gratis</button><button class="btn ghost f" data-act="reloadAll">' + IC.refresh + 'Actualizar todo</button></div></div>' + extractPanel() + dupesPanel();
   };
   SETTINGS.menu = function () {
     var all = allNavItems().filter(function (n) { return n[0] !== 'home' && n[0] !== 'settings'; });
@@ -2943,8 +2943,34 @@
             '<div class="line"><div class="t"><b>En la nube: ' + d.cloud + (d.cloud === 1 ? ' lista' : ' listas') + '</b><span>' + esc(st) + (d.last ? ' · última vez ' + new Date(d.last).toLocaleTimeString() : '') + (d.hiddenHere ? ' · ' + d.hiddenHere + ' ocultas porque se borraron en este equipo' : '') + '</span></div><button class="btn ghost sm f" data-act="acctResync">Traer listas de la nube</button></div>';
         })() +
         '<div class="line"><div class="t"><b>Nombre de este dispositivo</b></div><button class="btn ghost sm f" data-act="deviceName">' + esc(P.deviceName) + '</button><button class="btn sm f" data-act="syncNow">Sincronizar ahora</button></div>'
-        : '<p>No has iniciado sesión.</p>') + '</div>';
+        : '<p>No has iniciado sesión.</p>') + '</div>' + extractPanel();
   };
+  /** Extraer listas y addons: descarga de nuevo todo lo sincronizado y muestra lo conseguido */
+  function extractRows(E) {
+    var n = function (x) { return (x || 0).toLocaleString('es'); };
+    return (E.rows || []).map(function (r) {
+      var bad = !r.count || r.err;
+      return '<div class="line"><div class="t"><b>' + (bad ? '⚠ ' : '✓ ') + esc(r.name) + '</b><span>' + (r.count ? (r.live ? n(r.live) + ' canales · ' : '') + (r.movie ? n(r.movie) + ' películas · ' : '') + (r.series ? n(r.series) + ' series · ' : '') + n(r.count) + ' en total' : 'No trajo nada') + (r.err ? ' · ' + esc(r.err) : '') + (r.s ? ' · ' + r.s + ' s' : '') + '</span></div></div>';
+    }).join('');
+  }
+  function extractSummary(E) {
+    var tot = 0, lv = 0, mv = 0, sr = 0, bad = 0;
+    (E.rows || []).forEach(function (r) { tot += r.count || 0; lv += r.live || 0; mv += r.movie || 0; sr += r.series || 0; if (!r.count || r.err) bad++; });
+    return (E.running ? (E.paused && E.paused() ? 'En pausa · ' : E.task && E.task.stopped && E.task.stopped() ? 'Deteniendo · ' : '') + 'Extrayendo ' + E.i + ' de ' + E.n + (E.cur ? ': ' + E.cur : '') : (E.stopped ? 'Detenida en ' : 'Terminó: ') + (E.rows || []).length + ' de ' + E.n + ' listas') +
+      ' · ' + lv.toLocaleString('es') + ' canales · ' + mv.toLocaleString('es') + ' películas · ' + sr.toLocaleString('es') + ' series' + (bad ? ' · ' + bad + ' con problemas' : '');
+  }
+  function extCtl(E) {
+    if (!E || !E.running || !E.task) return '';
+    var p = E.paused && E.paused();
+    return '<button class="btn ghost f" data-act="extPause">' + (p ? '▶ Seguir' : '⏸ Pausar') + '</button><button class="btn ghost f" data-act="extStop">■ Detener</button>';
+  }
+  function extractPanel() {
+    var E = MV.EXT;
+    return '<div class="panel glass"><h2>Extraer listas y addons</h2><p>Descarga de nuevo, una por una, todas las listas y addons sincronizados en este equipo (los addons completos, con todas sus páginas) y te muestra qué trajo cada una.</p>' +
+      '<div class="btns"><button class="btn f" data-act="extNow"' + (E && E.running ? ' disabled' : '') + '>' + IC.refresh + 'Extraer ahora</button><button class="btn ghost f" data-act="extBg"' + (E && E.running ? ' disabled' : '') + '>Extraer en segundo plano</button>' + (E && E.running ? '<button class="btn ghost f" data-act="extNow">Ver el avance</button>' + extCtl(E) : '') + '</div>' +
+      (E ? '<div class="line"><div class="t"><b>' + esc(extractSummary(E)) + '</b><span>' + (E.running ? 'También lo ves en Ajustes › Mis cargas, donde puedes pausarla o detenerla' : 'Última extracción: ' + new Date(E.end || E.at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span></div></div>' + extractRows(E) : '') +
+      '</div>';
+  }
   SETTINGS.profiles = function () {
     return '<div class="panel glass"><h2>Perfiles</h2>' + S.profiles.map(function (p) {
       return '<div class="line"><img src="' + esc(MV.avatarOf(p.avatar)) + '" alt="" style="width:44px;height:44px;border-radius:14px;background:#F3EFEA"><div class="t"><b>' + esc(p.name) + '</b><span>' + (p.kids ? 'Infantil · ' : '') + (p.pin ? 'Con PIN' : 'Sin PIN') + '</span></div><button class="btn ghost sm f" data-act="editProfile" data-arg="' + p.id + '">Editar</button></div>';
@@ -4233,6 +4259,26 @@
       MV.modal('<h2>' + title + '</h2>' + (d[kind].length > 14 ? '<input class="in f" id="pickFind" placeholder="Buscar" autocomplete="off" style="margin:6px 0 12px">' : '') +
         '<div class="catgrid" id="pickGrid">' + d[kind].map(function (o) { return '<button class="chip f' + (String(cur) === String(o.id) ? ' on' : '') + '" data-act="' + act + '" data-arg="' + esc(o.id) + '" data-v="' + v + '" data-n="' + esc(MV.norm(o.name)) + '"' + (String(cur) === String(o.id) ? ' data-autofocus' : '') + '>' + esc(o.name) + (o.count != null ? ' <small>' + o.count + '</small>' : '') + '</button>'; }).join('') + '</div>',
         { onOpen: function (root) { var f = root.querySelector('#pickFind'); if (f) f.addEventListener('input', function () { var q = MV.norm(f.value); root.querySelectorAll('#pickGrid .chip').forEach(function (b) { b.style.display = !q || b.dataset.n.indexOf(q) >= 0 ? '' : 'none'; }); }); } });
+    },
+    extPause: function () { var E = MV.EXT; if (E && E.task) { E.task.toggle(); MV.toast(E.paused() ? 'En pausa: se detiene al terminar la lista actual' : 'Sigue extrayendo'); } if (document.getElementById('extBox') && MV._extPaint) MV._extPaint(E); else MV.rerender(); },
+    extStop: function () { var E = MV.EXT; if (E && E.task) { E.task.stop(); MV.toast('Deteniendo: lo ya extraído queda guardado'); } if (document.getElementById('extBox') && MV._extPaint) MV._extPaint(E); else MV.rerender(); },
+    extBg: function () {
+      if (!MV.extractLists) return;
+      MV.extractLists(); MV.toast('Extrayendo en segundo plano: mira el avance en Ajustes › Mis cargas', 4500); MV.rerender();
+    },
+    extNow: function () {
+      if (!MV.extractLists) return;
+      var paint = function (E) {
+        var b = document.getElementById('extBox'); if (!b) { if (view.name === 'settings' && !MV.modalOpen()) MV.rerenderQuiet ? MV.rerenderQuiet() : MV.rerender(); return; }
+        var pc = E.n ? Math.round((E.running ? Math.max(0, E.i - 1) : E.rows.length) * 100 / E.n) : 0;
+        b.innerHTML = '<div style="height:8px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px"><div style="height:100%;width:' + pc + '%;background:var(--accent);transition:width .4s"></div></div>' +
+          '<p><b>' + esc(extractSummary(E)) + '</b></p><div style="max-height:46vh;overflow:auto">' + extractRows(E) + '</div>';
+        var c = document.getElementById('extCtl'); if (c) c.innerHTML = extCtl(E);
+      };
+      MV._extPaint = paint;
+      MV.modal('<h2>Extraer listas y addons</h2><div id="extBox"><p class="muted">Empezando…</p></div><p class="muted" style="font-size:13px">La pausa y el detener se aplican al terminar la lista que está cargando; lo ya extraído queda guardado.</p><div class="btns" style="margin-top:12px"><span id="extCtl" style="display:contents"></span><button class="btn f" data-act="closeModal">Seguir en segundo plano</button></div>');
+      MV.extractLists(paint);
+      if (MV.EXT) paint(MV.EXT);
     },
     devBad: function () { DEVBAD = !DEVBAD; MV.rerender(); },
     lsDiscard: function () {

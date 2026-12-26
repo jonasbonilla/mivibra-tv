@@ -201,7 +201,7 @@ html:not(.q0) .mvh-dim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6p
 .mvh-opt.ch{height:52px;margin-top:9px;font-size:19px}
 .mvh-rail b{font-size:21px;color:#FFB13D}
 .mvh-help{margin-top:14px;font-size:13px;color:#C9CED6;line-height:1.45}
-.mvh-cur{position:fixed;z-index:60;left:0;top:0;width:72px;height:72px;margin:-36px 0 0 -36px;display:none;pointer-events:none;filter:drop-shadow(0 0 12px rgba(255,106,61,.85)) drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.mvh-cur{overflow:visible;position:fixed;z-index:60;left:0;top:0;width:72px;height:72px;margin:-36px 0 0 -36px;display:none;pointer-events:none;filter:drop-shadow(0 0 12px rgba(255,106,61,.85)) drop-shadow(0 6px 10px rgba(0,0,0,.5))}
 .mvh-cur.on{display:block}
 .mvh-ring{position:fixed;z-index:55;left:5vw;bottom:9vh;width:130px;height:130px;display:none;color:#fff;font:900 34px Manrope,Inter,sans-serif}
 .mvh-ring.on{display:block}
@@ -214,7 +214,7 @@ html:not(.q0) .mvh-dim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6p
     const st = el('style'); st.textContent = css; document.head.appendChild(st);
     dim = el('div', 'mvh-dim'); box = el('div', 'mvh-menu');
     cur = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); cur.setAttribute('viewBox', '0 0 100 100'); cur.setAttribute('class', 'mvh-cur');
-    cur.innerHTML = '<g fill="#fff" stroke="#FF6A3D" stroke-width="4" stroke-linejoin="round"><path d="M30 88 C20 78 16 66 16 56 L16 44 C16 39 25 39 25 44 L25 54 L28 54 L28 20 C28 14 37 14 37 20 L37 50 L40 50 L40 14 C40 8 49 8 49 14 L49 50 L52 50 L52 18 C52 12 61 12 61 18 L61 52 L64 52 L64 28 C64 22 73 22 73 28 L73 62 C73 76 66 88 54 92 Z"/></g>';
+    cur.innerHTML = '<g fill="#fff" stroke="#FF6A3D" stroke-width="4" stroke-linejoin="round"><path d="M30 88 C20 78 16 66 16 56 L16 44 C16 39 25 39 25 44 L25 54 L28 54 L28 20 C28 14 37 14 37 20 L37 50 L40 50 L40 14 C40 8 49 8 49 14 L49 50 L52 50 L52 18 C52 12 61 12 61 18 L61 52 L64 52 L64 28 C64 22 73 22 73 28 L73 62 C73 76 66 88 54 92 Z"/></g><circle class="car" cx="46" cy="50" r="58" fill="none" stroke="#FF6A3D" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 400" transform="rotate(-90 46 50)"/>';
     ring = el('div', 'mvh-ring', '<svg width="130" height="130" viewBox="0 0 130 130"><circle cx="65" cy="65" r="54" stroke="rgba(255,255,255,.25)" stroke-width="11" fill="rgba(24,26,30,.7)"/><circle class="arc" cx="65" cy="65" r="54" stroke="#FF6A3D" stroke-width="11" fill="none" stroke-linecap="round" stroke-dasharray="0 400" transform="rotate(-90 65 65)"/></svg><div>❚❚</div>');
     ringArc = ring.querySelector('.arc');
     document.body.append(dim, box, ring, cur);
@@ -246,6 +246,11 @@ html:not(.q0) .mvh-dim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6p
       // también con el dedo o el ratón (celular, tableta, PC)
       this.opts().forEach((o, i) => { o.style.cursor = 'pointer'; o.onclick = () => { if (this.open) { this.kbd = i; this.pick(i); } }; });
     },
+    /** Menús propios de un juego: la mano mueve el cursor y se elige dejándola quieta encima (fn → lista de botones; null lo apaga) */
+    botones(fn) { this.libre = fn || null; this.lb = null; this.lt = 0; if (!fn && built && !this.open) cur.classList.remove('on'); },
+    flota(dt) { const b = this.libre().find((e) => { const r = e.getBoundingClientRect(); return r.width && this.x >= r.left - 4 && this.x <= r.right + 4 && this.y >= r.top - 4 && this.y <= r.bottom + 4; }) || null;
+      if (b !== this.lb) { this.lb = b; this.lt = 0; if (b) beep(1400, 0.06, 0.07); } else if (b) { this.lt += dt; if (this.lt >= 1.1) { this.lt = -0.6; beep(988, 0.3); b.click(); this.lb = null; } }
+      cur.querySelector('.car').setAttribute('stroke-dasharray', (clamp(this.lt / 1.1, 0, 1) * 364).toFixed(0) + ' 400'); },
     close() { if (!built) return; box.classList.remove('on'); dim.classList.remove('on'); cur.classList.remove('on'); this.open = false; this.hov = -1; },
     opts() { return [...box.querySelectorAll('.mvh-opt')]; },
     paint() {
@@ -281,13 +286,13 @@ html:not(.q0) .mvh-dim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6p
       // ¿qué mano manda? la derecha (6); si no está arriba, la izquierda (5)
       let w = up(6, 4) ? 6 : up(5, 3) ? 5 : -1;
       if (w >= 0) { this.owner = slot; this.ownerT = performance.now(); }
-      if (this.open && w >= 0) {
+      if ((this.open || this.libre) && w >= 0) {
         const sx = 1 - l[w][0], side = w === 6 ? 1 : -1;
         const tx = clamp(0.5 + (sx - midX - side * 0.35 * torso) / (torso * 1.5), 0, 1), ty = clamp(0.5 + (l[w][1] - (shY - 0.05 * torso)) / (torso * 1.15), 0, 1);
         const W = innerWidth, H = innerHeight, k = this.active ? 0.35 : 1;
         this.x = this.x < 0 || !this.active ? tx * W : this.x + (tx * W - this.x) * k; this.y = this.y < 0 || !this.active ? ty * H : this.y + (ty * H - this.y) * k;
         this.active = true; build(); cur.classList.add('on'); cur.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
-        this.hover();
+        if (this.open) this.hover(); else this.flota(dt);
       } else { this.active = false; if (built) cur.classList.remove('on'); }
       // Pausa: brazo izquierdo estirado hacia abajo y afuera, en diagonal, unos 1,6 s
       if (!this.open && this.pauseEnabled && this.onPause) {

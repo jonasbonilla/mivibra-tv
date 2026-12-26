@@ -3,79 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Bolos · MiVibra Movimiento</title>
+<title>Chuza total · MiVibra</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#1d1f24;color:#fff;font-family:Manrope,Inter,system-ui,sans-serif}
+:root{--u:max(.62px,min(100vw / 1280,100vh / 720))}
+html,body{margin:0;height:100%;overflow:hidden;background:#0D0C0B;color:#F3EFEA;font-family:Inter,'DM Sans',system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
 canvas{display:block}
-.glass{background:rgba(24,26,30,.6);border:1px solid rgba(255,255,255,.22);border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 34px -14px rgba(0,0,0,.6)}
-html:not(.q0) .glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-html.q0 .glass{background:rgba(24,26,30,.82)}
-.ui{position:fixed;z-index:5}
-#hud{left:20px;top:18px;padding:10px 16px}
-small{display:block;font-size:11px;letter-spacing:.2em;font-weight:800;color:#D6D9DC}
-#hud b{font-size:20px}
-#score{right:20px;top:18px;padding:10px 12px}
-#score .row{display:flex;gap:4px;margin-top:6px}
-.f{width:42px;height:50px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:12px;text-align:center}
-.f i{display:block;font-style:normal;font-size:10px;color:#C9CED6;margin-top:2px}
-.f .r{font-weight:800;font-size:13px;height:16px}
-.f .t{font-weight:800;font-size:15px}
-.f.cur{background:rgba(255,106,61,.28);border-color:#FF6A3D}
-.f.ten{width:56px}
-#tot{display:flex;flex-direction:column;justify-content:center;padding:0 8px;font-size:12px;color:#C9CED6}
-#tot b{font-size:22px;color:#fff}
-#plist{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#plist span{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.08);font-size:13px;font-weight:700;color:#D6D9DC}#plist span.cur{background:rgba(255,106,61,.3);color:#fff;outline:1px solid #FF6A3D}#plist i{width:9px;height:9px;border-radius:50%;display:inline-block}#plist b{color:#fff}
-#cue{left:50%;top:100px;transform:translateX(-50%);padding:12px 22px;font-size:24px;font-weight:800;white-space:nowrap;display:none}
-#cue.on{display:block}#cue.hot{background:rgba(255,106,61,.88);border-color:#FFB13D}
-#meter{left:20px;bottom:20px;width:290px;padding:12px 16px}
-#meter .bar{height:14px;border-radius:99px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}
-#meter .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#34D399,#FFB13D,#FF6A3D)}
-#meter .v{display:flex;justify-content:space-between;margin-top:8px;font-weight:800;font-size:15px}
-#phone{right:20px;bottom:20px;width:170px;padding:10px 12px;display:none}
-#phone.on{display:block}
-#phone svg{display:block;margin:4px auto 0}
-#phone path,#phone circle{stroke:#34D399;stroke-width:6;stroke-linecap:round;fill:none}
-#big{left:0;right:0;top:12%;text-align:center;display:none;pointer-events:none}
-#big.on{display:block;animation:bigIn .45s cubic-bezier(.2,1.6,.4,1)}@keyframes bigIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}#big.strike b{color:#FFE600;text-shadow:0 6px 0 #FF2EA8,0 0 30px #FF2EA8,0 18px 50px rgba(0,0,0,.6)}
-#big b{display:block;font-size:110px;font-weight:900;text-shadow:0 6px 0 #FF6A3D,0 18px 50px rgba(0,0,0,.6)}
-#big span{display:inline-block;margin-top:6px;font-size:24px;font-weight:800;padding:8px 18px;border-radius:99px;background:rgba(24,26,30,.7)}
-#connect{right:20px;top:110px;width:300px;padding:14px;display:none;text-align:center}
-#connect.on{display:block}
-#connect img{width:170px;height:170px;border-radius:14px;background:#fff;padding:6px;display:block;margin:8px auto}
-#connect .code{font-size:34px;font-weight:900;letter-spacing:.16em}
-#connect .st{font-size:14px;margin-top:6px;color:#E4E6E8}#connect .st.ok{color:#34D399;font-weight:800}
-#loading{left:50%;top:50%;transform:translate(-50%,-50%);padding:18px 26px;font-weight:800;font-size:18px}
-#credit{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.65);z-index:5;white-space:nowrap}
-#keys{left:50%;bottom:22px;transform:translateX(-50%);padding:8px 14px;font-size:13px;color:#E4E6E8;display:none}
-#keys.on{display:block}
+button{font-family:inherit;color:#F3EFEA;cursor:pointer;border:0;outline:0}
+.ui{position:fixed;z-index:5}.osc{background:rgba(13,12,11,.84)}
+.hide{display:none!important}body.men .ui:not(#connect):not(#loading):not(#credit){visibility:hidden}
+#hud{left:2.8%;top:3.8%;border-radius:99px;padding:0 calc(var(--u)*22);height:max(34px,calc(var(--u)*52));display:flex;align-items:center;font-weight:800;font-size:max(12px,calc(var(--u)*17));white-space:nowrap}
+#score{right:2.5%;top:3.6%;display:flex;flex-direction:column;gap:calc(var(--u)*7)}
+.fl{display:grid;grid-template-columns:calc(var(--u)*96) repeat(9,calc(var(--u)*38)) calc(var(--u)*56) calc(var(--u)*56);gap:calc(var(--u)*5);align-items:center;height:calc(var(--u)*50);border-radius:calc(var(--u)*17);padding:0 calc(var(--u)*12) 0 calc(var(--u)*16);background:rgba(13,12,11,.84);font-weight:800;font-size:calc(var(--u)*17)}
+.fl>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl i{font-style:normal;height:calc(var(--u)*34);border-radius:calc(var(--u)*9);background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*15);white-space:pre}
+.fl b{font-size:calc(var(--u)*26);text-align:right;letter-spacing:-.03em}
+.fl.yo{background:#F3EFEA;color:#14100C}.fl.yo i{background:rgba(20,16,12,.1)}.fl.yo i.a{background:#FF6900}
+#cue{left:50%;bottom:5.4%;transform:translateX(-50%);background:#F3EFEA;color:#14100C;border-radius:99px;padding:.75em 1.35em;font-size:max(13px,calc(var(--u)*19));font-weight:800;white-space:nowrap;display:none}#cue.on{display:block}#cue.hot{background:#FF6900}
+#meter{right:2.8%;bottom:4.6%;width:max(190px,calc(var(--u)*330));border-radius:calc(var(--u)*28);padding:calc(var(--u)*18) calc(var(--u)*24) calc(var(--u)*20)}
+#meter div{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:max(12px,calc(var(--u)*17))}#meter #mv1{font-size:1.6em;letter-spacing:-.03em;min-height:1.2em}
+#meter .bar{position:relative;display:block;height:max(10px,calc(var(--u)*18));border-radius:99px;background:#4A443E;margin:calc(var(--u)*12) 0;overflow:hidden}#meter .bar u{position:absolute;left:68%;width:20%;top:0;bottom:0;background:#2AC97A}#meter .bar i{position:relative;display:block;height:100%;width:0;background:#FF6900;border-right:3px solid #F3EFEA}
+#meter .v{color:#DAD3CB;font-weight:700;font-size:max(11px,calc(var(--u)*16))}
+#phone{left:2.8%;bottom:4.6%;width:calc(var(--u)*150);border-radius:calc(var(--u)*24);padding:8px;display:none}#phone.on{display:block}#phone svg{display:block;width:100%;height:auto}
+#phone path,#phone circle{stroke:#FF6900;stroke-width:7;stroke-linecap:round;fill:none}
+#big{left:4.6%;top:13%;display:none;pointer-events:none}#big.on{display:block;animation:bigIn .4s cubic-bezier(.2,1.5,.4,1)}@keyframes bigIn{from{transform:translateY(.4em) scale(.8);opacity:0}to{transform:none;opacity:1}}
+#big span{display:inline-block;background:#FF6900;color:#14100C;border-radius:99px;padding:.45em .95em;font-weight:800;font-size:max(13px,calc(var(--u)*19))}
+#big b{display:block;margin-top:.06em;font-size:calc(var(--u)*92);font-weight:800;line-height:.95;letter-spacing:-.05em;color:#F3EFEA;-webkit-text-stroke:calc(var(--u)*12) #14100C;paint-order:stroke fill}#big.strike b{font-size:calc(var(--u)*158)}
+#loading{left:50%;top:50%;transform:translate(-50%,-50%);padding:18px 26px;border-radius:22px;font-weight:800;font-size:18px}
+#credit{left:2.8%;bottom:6px;font-size:11px;color:rgba(255,255,255,.7);white-space:nowrap}
+#menu{position:fixed;inset:0;z-index:30;font-size:calc(var(--u)*18)}#menu h1,#menu h2,#menu p{margin:0}
+#menu .f{box-shadow:0 0 0 4px #FF6900!important}
+.velo{position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,rgba(13,12,11,.97) 8%,rgba(13,12,11,.74) 33%,rgba(13,12,11,0) 58%)}
+.redondo{width:max(44px,calc(var(--u)*50));height:max(44px,calc(var(--u)*50));border-radius:50%;background:rgba(13,12,11,.84);display:grid;place-items:center;padding:0;position:absolute;left:3.4%;top:4%}.redondo svg{width:46%}
+#connect{z-index:31;right:3.4%;top:4%;display:flex;align-items:center;gap:14px;border-radius:26px;padding:8px 8px 8px 20px;font-weight:700;font-size:max(12px,calc(var(--u)*16))}#connect.off{display:none}
+#connect .code{color:#FFB37A;font-size:1.6em;font-weight:800;letter-spacing:.1em;line-height:1.15}#connect .st{font-size:.8em;color:#C9C2BA}#connect .st.ok{color:#FFB37A}#connect img{width:calc(var(--u)*84);height:calc(var(--u)*84);border-radius:18px;background:#fff;padding:5px}
+body.touch #connect{padding:6px}body.touch #connect:not(:has(.mvh-selfbtn)){display:none}body.touch #connect>div>.tx,body.touch #connect img{display:none}
+#connect .mvh-selfbtn{margin:6px 0 0;padding:9px 14px;border:0;border-radius:99px;background:#F3EFEA;color:#14100C;font:700 13px Inter,system-ui,sans-serif}
+.pie{position:absolute;left:3.4%;right:3.4%;bottom:5%;display:grid;grid-template-columns:auto 1fr auto;gap:calc(var(--u)*32);align-items:end}
+.pie h1{font-size:calc(var(--u)*42);font-weight:800;letter-spacing:-.03em;line-height:1;margin-bottom:calc(var(--u)*14)!important}.pie h2{font-size:max(13px,calc(var(--u)*18));font-weight:700;margin-bottom:calc(var(--u)*13)!important}
+.salas{display:flex;gap:calc(var(--u)*14)}.sala{width:calc(var(--u)*199);padding:0;background:#1C1916;border-radius:calc(var(--u)*20);overflow:hidden;text-align:left;font-weight:700;font-size:max(12px,calc(var(--u)*16))}.sala img{display:block;width:100%;height:calc(var(--u)*108);object-fit:cover}.sala span{display:block;padding:.65em 1em .75em}.sala.sel:not(.f){box-shadow:0 0 0 3px #F3EFEA}
+.bolas{display:flex;gap:calc(var(--u)*13);margin-bottom:calc(var(--u)*16)}.bo{width:max(34px,calc(var(--u)*58));height:max(34px,calc(var(--u)*58));border-radius:50%;padding:0}.bo.sel{outline:3px solid #F3EFEA;outline-offset:3px}.bo.f{box-shadow:0 0 0 7px #FF6900!important}
+.fila{display:flex;gap:calc(var(--u)*12);flex-wrap:wrap}
+.bt{height:max(44px,calc(var(--u)*58));border-radius:99px;background:#26231F;padding:0 1.45em;font-weight:700;font-size:max(13px,calc(var(--u)*18));white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:.6em}.bt.cl{background:#F3EFEA;color:#14100C;font-weight:800}.bt svg{width:1em}
+#menu.panel{display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*18);padding:0 5%;background:linear-gradient(90deg,rgba(13,12,11,.94) 0%,rgba(13,12,11,.76) 40%,rgba(13,12,11,.1) 78%)}#menu.panel h1{font-size:calc(var(--u)*92);font-weight:800;letter-spacing:-.05em;line-height:.95}#menu.panel p{font-size:max(14px,calc(var(--u)*21));font-weight:600;color:#E3DDD6}
+#menu ol{list-style:none;margin:0;padding:0;width:min(88vw,calc(var(--u)*430));display:flex;flex-direction:column;gap:calc(var(--u)*8);font-weight:700;font-size:max(14px,calc(var(--u)*18))}#menu li{display:flex;align-items:center;gap:.8em;height:3em;border-radius:1em;padding:0 1.1em;background:#26231F}#menu li.yo{background:#F3EFEA;color:#14100C}#menu li i{width:.9em;height:.9em;border-radius:50%}#menu li b{margin-left:auto;font-size:1.35em}
+#pau{right:2.8%;top:42%;width:46px;height:46px;border-radius:50%;padding:0;place-items:center;display:none}body.touch.juega #pau{display:grid}#pau svg{width:46%}
+@media (max-aspect-ratio:1/1){.pie{grid-template-columns:1fr;gap:18px}#hud{top:max(3%,calc(env(safe-area-inset-top) + 8px))}#score{left:2.5%;top:calc(3% + 48px)}.fl{grid-template-columns:62px repeat(9,1fr) 1.5fr 38px;height:38px;padding:0 10px;gap:3px;font-size:13px;border-radius:13px}.fl i{height:26px;font-size:11px;border-radius:7px}.fl b{font-size:18px}#cue{bottom:21%;white-space:normal;text-align:center;width:max-content;max-width:88vw}.sala{flex:1;width:auto}.sala img{height:88px}.pie h1{font-size:34px}#meter{left:2.8%;width:auto}#menu.panel{background:rgba(13,12,11,.8)}#menu.panel h1{font-size:52px}#big{top:24%}#big b{font-size:64px;-webkit-text-stroke-width:8px}#big.strike b{font-size:84px}#phone{bottom:21%;width:84px}}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
 </head>
 <body>
-<div id="hud" class="ui glass"><small>MIVIBRA MOVIMIENTO · BOLOS</small><b id="who">Tú</b></div>
-<div id="score" class="ui glass"><small>MARCADOR</small><div class="row" id="frames"></div><div id="plist"></div></div>
-<div id="cue" class="ui glass"></div>
-<div id="meter" class="ui glass"><small id="mt">FUERZA</small><div class="bar"><i id="mbar"></i></div><div class="v"><span id="mv1">—</span><span id="mv2"></span></div></div>
-<div id="phone" class="ui glass"><small>CÁMARA DEL CELULAR</small><svg width="146" height="170" viewBox="0 0 150 176"><g id="stick"></g></svg></div>
-<div id="big" class="ui"><b id="bigT"></b><span id="bigS"></span></div>
-<div id="connect" class="ui glass"><small>JUGAR CON TU CUERPO</small><img id="qr" alt="Código QR para conectar el celular"><div class="code" id="code">······</div><div class="st" id="cst">Preparando…</div></div>
-<div id="keys" class="ui glass">← → apuntar · ↑ ↓ efecto · OK cargar y lanzar · Atrás: pausa</div>
-<div id="loading" class="ui glass">Preparando la bolera…</div>
-<div id="credit">Sonidos de bolos: juskiddink y daveincamas (CC BY-SA 3.0) · avatares con piezas CC0 de Quaternius</div>
+<div id="hud" class="ui osc hide"></div>
+<div id="score" class="ui hide"></div>
+<div id="cue" class="ui"></div>
+<div id="meter" class="ui osc hide"><div><span id="mt">Fuerza</span><span id="mv1"></span></div><div class="bar"><u></u><i id="mbar"></i></div><div class="v"><span id="mv2"></span><span id="mv3"></span></div></div>
+<div id="phone" class="ui osc"><svg viewBox="0 0 150 176"><g id="stick"></g></svg></div>
+<div id="big" class="ui"><span id="bigS"></span><b id="bigT"></b></div>
+<button id="pau" class="ui osc" aria-label="Pausa"><svg viewBox="0 0 24 24" fill="#F3EFEA" aria-hidden="true"><path d="M7 4h4v16H7zM13 4h4v16h-4z"></path></svg></button>
+<div id="menu" class="hide"></div>
+<div id="connect" class="ui osc off"><div><div class="tx">Únete con el celular<div class="code" id="code">······</div><div class="st" id="cst">Preparando…</div></div></div><img id="qr" alt="Código QR para entrar con el celular"></div>
+<div id="loading" class="ui osc">Preparando la bolera…</div>
+<div id="credit" class="ui">Sonidos de bolos: juskiddink y daveincamas (CC BY-SA 3.0)</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script src="../mano.js"></script>
 <script src="../net.js"></script>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
-import * as E from '../estilo.js';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
 import { Espejo, celebrate, facesCam, snapCanvas, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
 import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
+import { bolera } from '../bolera.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k;
@@ -87,136 +88,64 @@ const Q = QP !== null ? clamp(+QP | 0, 0, 2) : IS_TV ? 0 : 2;
 document.documentElement.classList.toggle('q0', Q === 0);
 const R = new THREE.WebGLRenderer({ antialias: Q === 2, powerPreference: 'high-performance' });
 R.setPixelRatio(Math.min(devicePixelRatio, Q === 2 ? 1.75 : 1, (Q === 0 ? 960 : 2000) / innerWidth)); R.setSize(innerWidth, innerHeight);
-R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.08; R.shadowMap.enabled = Q > 0; R.shadowMap.type = THREE.PCFSoftShadowMap;
+R.toneMapping = THREE.NeutralToneMapping;  R.shadowMap.enabled = Q > 0; R.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(R.domElement);
-const S = new THREE.Scene(); S.background = new THREE.Color('#1d1440'); S.fog = new THREE.Fog('#1d1440', 34, 80);
-const cam = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.05, 120);
-addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
-function tex(w, h, draw, rep) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Q === 0 ? 2 : 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } t.userData = { c, g }; return t; }
-const M = (c, o = {}) => Q === 0 ? (() => { const k = Object.assign({}, o); delete k.roughness; delete k.metalness; return new THREE.MeshLambertMaterial(Object.assign({ color: c }, k)); })() : new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5 }, o));
-function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.receiveShadow = true; S.add(b); return b; }
+const S = new THREE.Scene(); 
+const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 120);
+addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); encuadra(); });
+// en vertical se abre el ángulo para que la pista y el jugador quepan
+function encuadra() { cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 1 ? 60 : 42; cam.updateProjectionMatrix(); }
+encuadra();
+const TOUCH = !IS_TV && ('ontouchstart' in window || navigator.maxTouchPoints > 0); document.body.classList.toggle('touch', TOUCH);
 
-// ---------- Bolera (estilo caricatura, colores MiVibra) ----------
-const LW = 1.066, HEAD = -18.29, ZA = 5, ZB = -19.4, LEN = ZA - ZB, GUT = LW / 2 + 0.12;
-const laneTex = tex(256, 2048, (g, w, h) => {
-  for (let i = 0; i < 26; i++) { g.fillStyle = `hsl(34,${55 + (i % 3) * 5}%,${70 + ((i * 7) % 5)}%)`; g.fillRect(i * w / 26, 0, w / 26 + 1, h); }
-  const zv = (z) => (ZA - z) / LEN * h;
-  g.fillStyle = '#5a3a24'; g.fillRect(0, zv(0) - 3, w, 6);
-  for (let i = 0; i < 7; i++) { const x = (i + 1) * w / 8, y = zv(-4.6) + Math.abs(i - 3) * 18; g.fillStyle = '#FF6A3D'; g.beginPath(); g.moveTo(x, y - 26); g.lineTo(x - 7, y + 10); g.lineTo(x + 7, y + 10); g.fill(); }
-  for (let i = 0; i < 10; i++) { g.fillStyle = '#8E5CF7'; g.beginPath(); g.arc((i + 0.5) * w / 10, zv(-2.1), 3, 0, 7); g.fill(); }
-});
-const laneMat = M('#ffffff', { map: laneTex, roughness: 0.25 });
-const gutMat = M('#5b5480', { roughness: 0.4 }), capMat = M('#8E5CF7', { roughness: 0.5 });
-const NEIGH = Q === 0 ? 1 : 2;
-for (let k = -NEIGH; k <= NEIGH; k++) {
-  const x0 = k * 1.95;
-  const lane = new THREE.Mesh(new THREE.PlaneGeometry(LW, LEN), laneMat); lane.rotation.x = -Math.PI / 2; lane.position.set(x0, 0, (ZA + ZB) / 2); lane.receiveShadow = true; S.add(lane);
-  [-1, 1].forEach((s) => { const gt = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, -ZB, 10, 1, true, Math.PI / 2, Math.PI), gutMat); gt.material.side = THREE.DoubleSide; gt.rotation.set(-Math.PI / 2, 0, 0); gt.position.set(x0 + s * GUT, 0, ZB / 2); S.add(gt); });
-  box(0.22, 0.06, -ZB, capMat, x0 + LW / 2 + 0.35, 0.03, ZB / 2);
-  box(LW + 0.5, 0.04, 1.4, M('#1e1a2c'), x0, -0.3, -20.2);
-  // máscara sobre los pinos con el número de la línea
-  const n = 7 + k;
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.5), new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(512, 140, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#FF6A3D'); gr.addColorStop(1, '#8E5CF7'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '900 64px Manrope,Inter,sans-serif'; g.textBaseline = 'middle'; g.fillText('MiVibra', 26, 74); g.textAlign = 'right'; g.font = '900 86px Manrope,Inter,sans-serif'; g.fillText(String(n), w - 24, 76); }) }));
-  sign.position.set(x0, 1.3, -19.0); S.add(sign);
-  if (k < NEIGH) { const bx = x0 + 0.975; box(0.36, 0.55, 1.3, M('#5b4f86'), bx, 0.275, 4.6); ['#2F7DF6', '#F43F5E', '#FFB13D'].forEach((c, i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.108, 18, 12), M(c, { roughness: 0.15 })); b.position.set(bx, 0.66, 4.15 + i * 0.3); S.add(b); }); }
-}
-// Paredes de colores, techo con luces y zona del jugador
-const wallTex = tex(1024, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#120a2e'); gr.addColorStop(1, '#2d1b69'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  const cols = ['#ff4dd2', '#00e5ff', '#ffd166', '#7cff6b', '#ff7b00']; for (let i = 0; i < 5; i++) { g.strokeStyle = cols[i]; g.lineWidth = 8; g.shadowColor = cols[i]; g.shadowBlur = 18; g.beginPath(); g.arc(100 + i * 205, h * 0.95, 70 + (i % 2) * 20, Math.PI, 0); g.stroke(); }
-  g.shadowBlur = 0; g.fillStyle = '#ff4dd2'; g.font = '900 56px sans-serif'; g.textAlign = 'center'; g.fillText('MiVibra Bolos', w / 2, 70); });
-box(14, 5, 0.2, new THREE.MeshBasicMaterial({ map: wallTex }), 0, 2.5, -21.0);
-[-1, 1].forEach((s) => box(0.2, 5, 30, M('#2d1b69'), s * 6.5, 2.5, -6));
-box(14, 0.2, 30, M('#120a2e'), 0, 4.2, -6);
-for (let z = -18; z <= 4; z += 4.4) box(9, 0.06, 0.3, new THREE.MeshBasicMaterial({ color: '#fff3e0' }), 0, 4.08, z);
-box(14, 0.05, 7, M('#4b2f8f'), 0, -0.02, 7.5);
-// público de las maquetas: sentado en un sofá rosado detrás de la zona de tiro
-const SOFA = (() => { const r = E.seeded(17), spots = []; for (let i = 0; i < 24; i++) spots.push([-6 + i * 0.52 + (r() - 0.5) * 0.2, 0.25, 9.2 + (i % 2) * 0.8, Math.PI]);
-  const sofa = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 2.2), E.mat('#ff4dd2')); sofa.position.set(0, 0.25, 9.6); S.add(sofa);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(14, 1, 0.4), E.mat('#d63ab0')); back.position.set(0, 0.75, 10.7); S.add(back);
-  return E.crowd(S, spots, { rnd: r }); })();
-// Marcador grande sobre la zona de lanzamiento
-const boardTex = tex(1024, 256, () => {});
-const board = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.7), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false })); board.position.set(0, 2.75, -1.6); S.add(board);
-box(2.9, 0.8, 0.06, M('#15121f'), 0, 2.75, -1.64);
-S.add(new THREE.HemisphereLight('#ffe9ff', '#3b2a6b', 1.8));
-const key = new THREE.DirectionalLight('#fff4e6', 1.8); key.position.set(2, 9, 6); key.target.position.set(0, 0, -6); key.castShadow = Q > 0; key.shadow.mapSize.set(Q === 2 ? 2048 : 1024, Q === 2 ? 2048 : 1024);
-Object.assign(key.shadow.camera, { left: -4, right: 4, top: 16, bottom: -16, near: 1, far: 40 }); key.shadow.bias = -0.0004; S.add(key, key.target);
-if (Q > 0) { const p = new THREE.PointLight('#fff4e6', 6, 6, 1.4); p.position.set(0, 1.0, -17.4); S.add(p); }
-
-// ---------- Pinos y bola ----------
-const prof = [[0, 0], [0.026, 0], [0.034, 0.012], [0.05, 0.06], [0.0605, 0.115], [0.058, 0.165], [0.045, 0.215], [0.026, 0.255], [0.022, 0.28], [0.03, 0.32], [0.032, 0.345], [0.026, 0.37], [0.012, 0.381], [0, 0.381]].map(([r, y]) => new THREE.Vector2(r, y));
-const pinTex = tex(4, 128, (g, w, h) => { g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h); g.fillStyle = '#e0283a'; g.fillRect(0, h * 0.535, w, h * 0.03); g.fillRect(0, h * 0.585, w, h * 0.03); });
-const pinGeo = new THREE.LatheGeometry(prof, Q === 0 ? 14 : 24), pinMat = M('#ffffff', { map: pinTex, roughness: 0.25 });
-const PINS = [];
-for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) { const m = new THREE.Mesh(pinGeo, pinMat); m.castShadow = Q > 0; S.add(m); PINS.push({ m, x0: (i - r / 2) * 0.3048, z0: HEAD - r * 0.264 }); }
-const ballTex = tex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#5b2bd1'); gr.addColorStop(0.5, '#8E5CF7'); gr.addColorStop(1, '#FF6A3D'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#120a1e'; [[0.5, 0.18], [0.46, 0.27], [0.54, 0.27]].forEach(([u, v]) => { g.beginPath(); g.ellipse(u * w, v * h, 5, 7, 0, 0, 7); g.fill(); }); });
-const BR = 0.108, ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 28, 18), M('#ffffff', { map: ballTex, roughness: 0.12 })); ball.castShadow = Q > 0; S.add(ball);
+// ---------- Bolera ----------
+const LW = 1.066, HEAD = -18.29, GUT = LW / 2 + 0.12, BR = 0.108;
+const BOLAS = [['Naranja', '#FF6900', '#A83F00'], ['Verde azulado', '#1F8A8C', '#0C4A4C'], ['Amarilla', '#FFC14D', '#B87A10'], ['Roja', '#E5344C', '#8A1426'], ['Morada', '#7A5CFF', '#3F2AA8'], ['Negra', '#2B3650', '#0D1220']];
+const SALAS = [['clasica', 'La clásica'], ['cosmica', 'La cósmica']], GENTE = [['cpu', 'Contra MiVibra'], ['n2', '2 jugadores'], ['n3', '3 jugadores'], ['n4', '4 jugadores'], ['n1', 'Jugar solo']], NIVEL = ['Fácil', 'Normal', 'Difícil'];
+const EL = { sala: 0, bola: 0, gente: 0, nivel: 1 }; try { const o = JSON.parse(localStorage.getItem('mv-bolos') || '{}'); [['sala', 2], ['bola', 6], ['gente', 5], ['nivel', 3]].forEach(([k, n]) => { if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < n) EL[k] = o[k]; }); } catch (e) {}
+const PINS = []; for (let a = 0; a < 4; a++) for (let b = 0; b <= a; b++) PINS.push({ m: null, x0: (b - a / 2) * 0.3048, z0: HEAD - a * 0.264 });
+let SALA = null;
+function ponSala() { if (SALA) SALA.quita(); SALA = bolera(S, R, Q, SALAS[EL.sala][0]); PINS.forEach((p, i) => { p.m = SALA.pinos[i]; if (p.gone) p.m.visible = false; }); }
+ponSala();
+const ballM = Q === 0 ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.08 }), ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 28, 18), ballM); ball.castShadow = Q > 0; S.add(ball);
+const pintaBola = () => ballM.color.set(BOLAS[PL[G.cur] && PL[G.cur].cpu ? 4 : (EL.bola + (G.np > 1 && !G.cpu ? G.cur : 0)) % 6][1]);
+function tex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 // trayectoria prevista al apuntar
 const NSEG = 40, aimGeo = new THREE.PlaneGeometry(1, 1, 1, NSEG);
-const aim = new THREE.Mesh(aimGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: tex(64, 512, (g, w, h) => { for (let i = 0; i < 24; i++) { const y = i * h / 24; g.fillStyle = 'rgba(255,150,90,1)'; g.beginPath(); g.moveTo(w * 0.15, y + 14); g.lineTo(w / 2, y + 3); g.lineTo(w * 0.85, y + 14); g.lineTo(w * 0.85, y + 19); g.lineTo(w / 2, y + 8); g.lineTo(w * 0.15, y + 19); g.fill(); } }) }));
+const aim = new THREE.Mesh(aimGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, map: tex(64, 512, (g, w, h) => { for (let i = 0; i < 24; i++) { const y = i * h / 24; g.fillStyle = '#FF6900'; g.beginPath(); g.moveTo(w * 0.15, y + 14); g.lineTo(w / 2, y + 3); g.lineTo(w * 0.85, y + 14); g.lineTo(w * 0.85, y + 19); g.lineTo(w / 2, y + 8); g.lineTo(w * 0.15, y + 19); g.fill(); } }) }));
 aim.renderOrder = 2; S.add(aim);
-
-// Pocas piezas para el TV: lo que no se mueve se junta
-if (Q === 0) {
-  S.updateMatrixWorld(true); const by = new Map();
-  S.traverse((o) => { if (!o.isMesh || o === ball || o === aim || PINS.some((p) => p.m === o) || o === board) return; const k = o.material.uuid; (by.get(k) || by.set(k, []).get(k)).push(o); });
-  by.forEach((list) => { if (list.length < 2) return; const gs = list.map((o) => { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld); ['uv1', 'uv2', 'color'].forEach((a) => g.deleteAttribute && g.attributes[a] && g.deleteAttribute(a)); return g; });
-    const mg = mergeGeometries(gs); if (!mg) return; const m = new THREE.Mesh(mg, list[0].material); S.add(m); list.forEach((o) => (o.visible = false)); });
-}
 
 // ---------- Efectos (módulo común de todos los juegos) ----------
 const FXC = createFX(THREE, S, cam, Q);
 const FX = {
   trail(x, y, z, fire) { FXC.trail([x, y, z], Math.random() < 0.5 ? '#B04DFF' : '#7FB3FF', 0.14, fire); },
-  hit(x, z, power) { FXC.sparks([x, 0.18, z], power); FXC.dust([x, 0, z], '#e8dcff', 12); FXC.ring(x, 0.02, z, '#FFE9A8', 1.3); FXC.shake(0.35 + power * 0.5);
-    if (power > 0.75) FXC.pop(x, 0.9, z + 0.4, '¡POW!', '#FFE600', 0.55); },
-  confetti(strike) { FXC.confetti([0, 1.6, HEAD - 0.5], strike, 0.9); FXC.stars([0, 0.6, HEAD], strike ? 10 : 6); FXC.pop(0, 1.25, HEAD + 0.8, strike ? '¡CHUZA!' : '¡SPARE!', strike ? '#FFE600' : '#00E5FF', 0.8);
+  hit(x, z, power) { FXC.sparks([x, 0.18, z], power); FXC.dust([x, 0, z], '#e8dcff', 12); FXC.ring(x, 0.02, z, '#FFE9A8', 1.3); FXC.shake(0.35 + power * 0.5);  },
+  confetti(strike) { FXC.confetti([0, 1.6, HEAD - 0.5], strike, 0.9); FXC.stars([0, 0.6, HEAD], strike ? 10 : 6);
     if (strike) { FXC.fireworks([0, 0.5, HEAD - 2], 4, 3, 3.2); FXC.flash('#FFE600', 0.25); } },
   gutter(x, z) { FXC.dust([x, 0, z], '#9a93b5', 10, 0.16); FXC.pop(x, 0.7, z + 0.3, '¡UPS!', '#B9B1A8', 0.45); },
   set slow(v) { if (v > 0) { FXC.slow(v, 0.3); FXC.punch(7); } },
 };
-// Tiras de neón junto a cada canal: laten con la chuza
-const NEON = [];
-[-1, 1].forEach((sd) => { const m = new THREE.MeshBasicMaterial({ color: '#B04DFF', toneMapped: false }); const st = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, -ZB + 4), m); st.position.set(sd * (GUT + 0.14), 0.02, (ZB + 4) / 2 - 2); S.add(st); NEON.push(m); });
-function neonTick(now) { const hot = G.cel > 0; NEON.forEach((m, i) => { if (hot) m.color.setHSL(((now / 600) + i * 0.5) % 1, 1, 0.6); else m.color.set(G.state === 'roll' ? '#FF6A3D' : '#B04DFF'); }); }
-
-// ---------- Máquina que recoge y coloca los pinos ----------
-// Baja la mesa, levanta los pinos que quedaron de pie, la barra barre los caídos al fondo y la mesa los vuelve a poner (o pone 10 nuevos).
-const deck = new THREE.Group(), deckMat = M('#2c2640'), deckTop = M('#8E5CF7');
-deck.add(new THREE.Mesh(new THREE.BoxGeometry(LW + 0.1, 0.06, 1.25), deckMat)); const dk2 = new THREE.Mesh(new THREE.BoxGeometry(LW + 0.12, 0.02, 1.27), deckTop); dk2.position.y = 0.04; deck.add(dk2);
-for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 10), M('#FFB13D')); h.position.set((i - r / 2) * 0.3048, -0.04, HEAD - r * 0.264 - (HEAD - 0.4)); deck.add(h); }
-deck.position.set(0, 2.6, -18.69); S.add(deck);
-const bar = new THREE.Mesh(new THREE.BoxGeometry(LW + 0.12, 0.22, 0.05), M('#FF6A3D')); bar.position.set(0, 2.6, -17.6); S.add(bar);
-// luces de aviso que parpadean mientras la máquina trabaja
-const warn = [-1, 1].map((sd) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: '#FFB13D', toneMapped: false })); l.position.set(sd * (LW / 2 + 0.02), 0.14, 0.03); bar.add(l); return l; });
-const stripes = new THREE.Mesh(new THREE.PlaneGeometry(LW + 0.1, 0.2), new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(256, 48, (g, w, h) => { g.fillStyle = '#FFD166'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b1b2a'; for (let x = -h; x < w; x += 36) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 18, h); g.lineTo(x + 18 + h, 0); g.lineTo(x + h, 0); g.fill(); } }) })); stripes.position.z = 0.03; bar.add(stripes);
-// Animación según el tiempo desde que empezó (u en segundos). full: 10 pinos nuevos; si no, vuelven los que quedaron de pie.
+// ---------- Máquina que recoge los pinos ----------
+// Con pinos de pie: baja la mesa, los agarra, los levanta, la barra barre los caídos y la mesa los devuelve a su puesto.
+// Pinos nuevos: la barra barre todo y la rueda del fondo los va soltando en las copas de la mesa.
+const DURA = [4.0, 4.3], ALTO = 1.24, BAJO = 0.5, sv = (a, b, t) => ss(a, b, t);
 function pinsetter(u, full) {
-  warn.forEach((l, i) => { l.visible = u < 2.6 && Math.floor(u * 6 + i) % 2 === 0; });
-  if (u > 0.02 && !pinsetter.hum) { pinsetter.hum = true; SND.motor && SND.motor(2.6); }
-  if (u >= 2.6) pinsetter.hum = false;
-  if (u >= 2.2 && !pinsetter.clunk) { pinsetter.clunk = true; SND.thud && SND.thud(); FXC.dust([0, 0, HEAD - 0.35], '#f3eaff', 8, 0.14); }
-  if (u < 2.2) pinsetter.clunk = false;
-  const k = (a, b) => clamp((u - a) / (b - a), 0, 1), e = (x) => x * x * (3 - 2 * x);
-  const down1 = e(k(0, 0.45)), lift = e(k(0.55, 0.9)), sweep = e(k(0.95, 1.65)), place = e(k(1.7, 2.2)), up = e(k(2.25, 2.6));
-  // barra: baja, barre hacia el foso y vuelve a subir
-  bar.position.y = lerp(2.6, 0.12, down1) + up * 2.5; bar.position.z = lerp(-17.6, -20.2, sweep) + (up > 0 ? lerp(0, 2.6, up) : 0);
-  // mesa: baja a recoger, sube con los pinos de pie, baja a ponerlos, sube
-  const dy = u < 0.55 ? lerp(2.6, 0.42, down1) : u < 1.7 ? lerp(0.42, 1.0, lift) : u < 2.25 ? lerp(1.0, 0.42, place) : lerp(0.42, 2.6, up);
-  deck.position.y = dy;
-  if (u >= 1.7 && full && !pinsetter.rack) { pinsetter.rack = true; resetPins(true); }
-  PINS.forEach((p) => {
-    if (p.down && !p.gone) {   // caídos: la barra los empuja al foso
-      if (p.z > bar.position.z - 0.08 && sweep > 0) p.z = bar.position.z - 0.08;
-      if (p.z < -19.95) { p.gone = true; p.m.visible = false; }
-      p.lift = 0; return;
-    }
-    if (p.gone) return;
-    // de pie: suben y bajan con la mesa
-    p.lift = u < 0.55 || u >= 2.22 ? 0 : Math.max(0, dy - 0.42);
-  });
-  if (u >= 2.6) pinsetter.rack = false;
+  if (u > 0.05) $('big').classList.remove('on');
+  const P = pinsetter; if (P.antes === undefined || u < P.antes) { P.antes = 0; P.hum = P.set = false; P.gira = 0; } const du = u - P.antes, hit = (t) => P.antes < t && u >= t; P.antes = u;
+  if (!P.hum) { P.hum = true; SND.motor && SND.motor(full ? 3.8 : 3.5); }
+  const barY = lerp(1.12, 0.145, full ? sv(0, 0.3, u) - sv(3.6, 3.9, u) : sv(0, 0.3, u) - sv(3.4, 3.7, u)), barZ = lerp(-17.86, -19.62, full ? sv(0.35, 1.0, u) - sv(1.05, 1.5, u) : sv(1.35, 1.95, u) - sv(2.0, 2.4, u));
+  const mesaY = lerp(ALTO, BAJO, full ? sv(2.55, 3.0, u) - sv(3.15, 3.55, u) : sv(0.3, 0.75, u) - sv(0.92, 1.35, u) + sv(2.35, 2.8, u) - sv(2.98, 3.4, u)), abre = 1 - (full ? sv(1.0, 1.15, u) - sv(3.02, 3.12, u) : sv(0.77, 0.89, u) - sv(2.82, 2.94, u));
+  const fin = full ? 4.0 : 3.8, tras = u < fin - 0.05; if (tras) P.gira += du * 2.6;
+  if (full ? hit(3.0) : hit(2.8)) SND.thud && SND.thud(); if (hit(0.3) && !full) FXC.dust([0, 0, -17.9], '#ffffff', 4, 0.1);
+  PINS.forEach((p, i) => { p.lift = 0; if (p.gone) return;
+    if (!P.set || !full) { if (barY < 0.35 && p.z > barZ - 0.1 && (p.down || full)) { p.z = barZ - 0.1; if (!p.down) { p.vz = -1; p.vx = (Math.random() - 0.5) * 0.6; knock(p); } } if (p.down) return; if (!full && u > 0.88 && u < 2.83) p.lift = mesaY - BAJO; }
+    else { p.vuela = clamp((u - 1.15 - i * 0.12) / 0.34, 0, 1); p.lift = u < 3.05 ? mesaY - BAJO : 0; } });
+  if (full && !P.set && u >= 1.08) { P.set = true; resetPins(true); PINS.forEach((p) => { p.vuela = 0; }); }
+  if (full && u > 1.1) PINS.forEach((p, i) => { if (hit(1.45 + i * 0.12)) SND.toque && SND.toque(420 + i * 18); });
+  const de = PINS.filter((p) => !p.down && !p.gone).length;
+  SALA.maquina.pon({ mesaY, abre, barZ, barY, giro: P.gira, panelK: sv(0, 0.4, u) - sv(fin - 0.2, fin + 0.25, u), luz: tras, t: u, texto: full ? (u < 1.1 ? 'Barriendo' : u < 3.6 ? 'Diez nuevos' : 'Pista lista') : u < 0.9 ? 'Recogiendo' : u < 2.4 ? 'Barriendo' : de === 1 ? 'Te queda 1' : 'Te quedan ' + de });
 }
+function maquinaQuieta() { SALA.maquina.pon(SALA.maquina.REPOSO); pinsetter.antes = undefined; PINS.forEach((p) => { p.lift = 0; p.vuela = 1; }); }
 
 // ---------- Sonidos reales ----------
 const SND = { ac: null, buf: {}, roll: null, rollG: null,
@@ -229,6 +158,7 @@ const SND = { ac: null, buf: {}, roll: null, rollG: null,
   rollStop() { if (this.roll) { try { this.roll.s.stop(); } catch (e) {} this.roll = null; } },
   motor(sec) { if (!this.ac) return; const t = this.ac.currentTime, o = this.ac.createOscillator(), o2 = this.ac.createOscillator(), v = this.ac.createGain(), f = this.ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(95, t + sec * 0.4); o.frequency.linearRampToValueAtTime(65, t + sec); o2.type = 'square'; o2.frequency.value = 8; const g2 = this.ac.createGain(); g2.gain.value = 0.03; o2.connect(g2).connect(v.gain); f.type = 'lowpass'; f.frequency.value = 420; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(0.09, t + 0.15); v.gain.setValueAtTime(0.09, t + sec - 0.3); v.gain.linearRampToValueAtTime(0, t + sec); o.connect(f).connect(v).connect(this.out); o.start(t); o2.start(t); o.stop(t + sec + 0.05); o2.stop(t + sec + 0.05); },
   thud() { if (!this.ac) return; const t = this.ac.currentTime, o = this.ac.createOscillator(), v = this.ac.createGain(); o.frequency.setValueAtTime(80, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.2); v.gain.setValueAtTime(0.6, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(v); v.connect(this.out); o.start(t); o.stop(t + 0.3); },
+  toque(f) { if (!this.ac) return; const t = this.ac.currentTime, o = this.ac.createOscillator(), v = this.ac.createGain(); o.frequency.value = f; v.gain.setValueAtTime(0.16, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.connect(v); v.connect(this.out); o.start(t); o.stop(t + 0.1); },
   ding(f = 880) { if (!this.ac) return; const t = this.ac.currentTime; [f, f * 1.25, f * 1.5].forEach((ff, i) => { const o = this.ac.createOscillator(), v = this.ac.createGain(); o.frequency.value = ff; v.gain.setValueAtTime(0, t + i * 0.09); v.gain.linearRampToValueAtTime(0.12, t + i * 0.09 + 0.01); v.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.5); o.connect(v); v.connect(this.out); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.6); }); },
 };
 
@@ -243,7 +173,6 @@ async function loadAvatar() {
   av = await buildAvatar(rec, { lite: Q === 0 }); av.scene.traverse((o) => { if (o.isMesh) o.castShadow = Q > 0; });
   av.scene.rotation.y = Math.PI; S.add(av.scene); hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y;
   const A = await loadAnims().catch(() => null); if (A) av.anim = new Animator(av, A);
-  $('who').textContent = 'Línea 7 · ' + (rec.name || 'Tú');
   PL[0] = { name: rec.name || 'Tú', rolls: newRolls(), av, slot: 0, color: MVLink.COLORS[0] };
   ANIMS = A;
 }
@@ -269,7 +198,7 @@ function turnName(P) { return /^t[uú]$/i.test(P.name) ? 'Tu turno' : 'Turno de 
 function setCur(k) {
   G.cur = k; const P = PL[k]; PL.forEach((p, i) => { p.av.scene.visible = i === k; });
   av = P.av; hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; G.rolls = P.rolls;
-  $('who').textContent = G.np > 1 ? turnName(P) : 'Línea 7 · ' + P.name;
+  pintaBola();
 }
 // celular de quien tiene el turno (si no tiene celular propio, sirve cualquiera: se pueden pasar el celular)
 function turnSlot() { if (PL[G.cur] && PL[G.cur].cpu) return -2; const s = PL[G.cur] ? PL[G.cur].slot : 0; return MVLink.players[s] ? s : -1; }
@@ -293,11 +222,14 @@ function pose(p) {
 let G = { np: 1, cur: 0, frame: 0, roll: 0, rolls: [[], [], [], [], [], [], [], [], [], []], state: 'load', t: 0, aimX: 0, spin: 0, power: 0, meterOn: false, speed: 0, hook: 0, standing: null };
 const ball2 = { x: 0, z: 0, vx: 0, vz: 0, gut: false, live: false, y: BR };
 function resetPins(all) {
-  PINS.forEach((p) => { if (all || !p.down) { p.x = p.x0; p.z = p.z0; p.vx = p.vz = 0; p.down = false; p.gone = false; p.tilt = 0; p.ax = new THREE.Vector3(1, 0, 0); p.spin = 0; p.lift = 0; p.m.visible = true; } else { p.gone = true; p.m.visible = false; } });
+  PINS.forEach((p) => { if (all || !p.down) { p.x = p.x0; p.z = p.z0; p.vx = p.vz = 0; p.down = false; p.gone = false; p.tilt = 0; p.ax = new THREE.Vector3(1, 0, 0); p.spin = 0; p.lift = 0; p.y = p.vy = p.vt = 0; p.vuela = 1; p.m.visible = true; } else { p.gone = true; p.m.visible = false; } });
 }
 function placePins() {
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  PINS.forEach((p) => { if (p.gone) return; q1.setFromAxisAngle(p.ax, p.tilt); q2.setFromAxisAngle(up, p.spin); p.m.quaternion.copy(q2).multiply(q1); p.m.position.set(p.x, Math.sin(p.tilt) * 0.055 + (p.lift || 0), p.z); });
+  PINS.forEach((p) => { if (p.gone) return; const s = Math.sin(p.tilt), c = Math.cos(p.tilt); q1.setFromAxisAngle(p.ax, p.tilt); q2.setFromAxisAngle(up, p.spin); p.m.quaternion.copy(q2).multiply(q1);
+    const foso = p.z < -19.4 ? Math.min(0.17, (-19.4 - p.z) * 1.4) : Math.abs(p.x) > 0.58 && p.down ? 0.07 : 0;
+    p.m.position.set(p.x, (p.y || 0) + Math.abs(s) * 0.055 + Math.max(0, -c) * 0.38 - foso + (p.lift || 0), p.z);
+    if (p.vuela < 1) { const k = p.vuela * p.vuela * (3 - 2 * p.vuela); p.m.position.set(p.x * k, lerp(1.0, p.m.position.y, k) + Math.sin(p.vuela * Math.PI) * 0.1, lerp(-20, p.z, k)); p.m.visible = p.vuela > 0; } else p.m.visible = true; });
 }
 // Física sencilla en el plano: bola contra pinos y pinos entre sí
 function physics(dt) {
@@ -340,10 +272,12 @@ function physics(dt) {
     if (Math.abs(p.x) > 0.9) { p.x = Math.sign(p.x) * 0.9; p.vx *= -0.5; knock(p); }
     if (p.z < -19.75) { p.z = -19.75; p.vz = 0; knock(p); }
     if (Math.abs(p.x) > LW / 2 + 0.02 && !p.down) knock(p);
-    if (p.down) { p.tilt = Math.min(Math.PI / 2, p.tilt + dt * 6); p.spin += sp * dt * 3; }
+    if (p.down) { p.spin += sp * dt * 3;
+      if (p.y > 0 || p.vy > 0) { p.vy -= 9.8 * dt; p.y += p.vy * dt; p.tilt += p.vt * dt; if (p.y <= 0) { p.y = 0; p.vy = p.vy < -1.2 ? -p.vy * 0.3 : 0; p.vt *= 0.5; } }
+      else { const H = Math.PI / 2, q = H + Math.PI * Math.max(0, Math.round((p.tilt - H) / Math.PI)); p.tilt += clamp(q - p.tilt, -dt * 7, dt * 7); } }
   });
 }
-function knock(p) { if (p.down) return; p.down = true; const sp = Math.hypot(p.vx, p.vz) || 1; p.ax.set(p.vz / sp, 0, -p.vx / sp); if (p.ax.lengthSq() < 0.1) p.ax.set(1, 0, 0); }
+function knock(p) { if (p.down) return; p.down = true; const sp = Math.hypot(p.vx, p.vz) || 1; p.ax.set(p.vz / sp, 0, -p.vx / sp); if (p.ax.lengthSq() < 0.1) p.ax.set(1, 0, 0); p.vy = Math.min(2.3, sp * 0.42 * (0.6 + Math.random() * 0.8)); p.vt = 4 + Math.min(9, sp * 1.6) * Math.random(); p.y = p.y || 0.001; }
 
 // ---------- Puntaje ----------
 function scores(rolls = G.rolls) {
@@ -366,22 +300,17 @@ function marks(f, rolls = G.rolls) {
   if (f < 9) { if (r[0] === 10) return ['', 'X']; return [r[0] === undefined ? '' : r[0] === 0 ? '-' : r[0], r[1] === undefined ? '' : r[0] + r[1] === 10 ? '/' : r[1] === 0 ? '-' : r[1]]; }
   const o = []; r.forEach((x, k) => { const prev = k > 0 ? r[k - 1] : null; if (x === 10 && (k === 0 || prev === 10 || (k === 2 && r[0] + r[1] === 10))) o.push('X'); else if (k > 0 && prev !== 10 && prev + x === 10 && !(k === 2 && r[0] + r[1] === 10 && r[0] !== 10)) o.push('/'); else o.push(x === 0 ? '-' : x); }); while (o.length < 3) o.push(''); return o;
 }
+const suma = (p) => scores(p.rolls).filter((x) => x !== null).pop() || 0;
 function drawScore() {
-  const sc = scores(), tot = sc.filter((x) => x !== null).pop() || 0;
-  $('frames').innerHTML = Array.from({ length: 10 }, (_, f) => { const m = marks(f); return `<div class="f${f === G.frame && G.state !== 'end' ? ' cur' : ''}${f === 9 ? ' ten' : ''}"><i>${f + 1}</i><div class="r">${m.join(' ')}</div><div class="t">${sc[f] ?? ''}</div></div>`; }).join('') + `<div id="tot">TOTAL<b>${tot}</b></div>`;
-  const tots = PL.slice(0, G.np || 1).map((p) => { const s2 = scores(p.rolls); return s2.filter((x) => x !== null).pop() || 0; });
-  $('plist').innerHTML = (G.np || 1) > 1 ? PL.slice(0, G.np).map((p, k) => `<span class="${k === G.cur ? 'cur' : ''}"><i style="background:${p.color}"></i>${p.name} <b>${tots[k]}</b></span>`).join('') : '';
-  const { g } = boardTex.userData, w = 1024, h = 256; g.fillStyle = '#100d18'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#FF6A3D'; g.beginPath(); g.arc(34, 38, 10, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = '800 30px Manrope,Inter,sans-serif'; g.textBaseline = 'middle'; g.fillText(PL[G.cur] ? PL[G.cur].name : 'Tú', 54, 40); if ((G.np || 1) > 1) { g.font = '700 22px Manrope,Inter,sans-serif'; g.textAlign = 'right'; g.fillText(PL.slice(0, G.np).map((p, k) => p.name.replace('Jugador ', 'J') + ' ' + tots[k]).join('   '), 1004, 40); g.textAlign = 'left'; }
-  for (let f = 0; f < 10; f++) { const x = 20 + f * 88, y = 80; g.fillStyle = f === G.frame ? '#3a2219' : '#1a1626'; g.fillRect(x, y, 84, 150); g.strokeStyle = f === G.frame ? '#FF6A3D' : '#2e2840'; g.lineWidth = 3; g.strokeRect(x, y, 84, 150);
-    g.fillStyle = '#9aa3ad'; g.font = '700 18px Manrope,Inter'; g.textAlign = 'center'; g.fillText(String(f + 1), x + 42, y + 18); g.fillStyle = '#fff'; g.font = '800 26px Manrope,Inter'; g.fillText(marks(f).join(' '), x + 42, y + 58); if (sc[f] !== null) { g.font = '900 38px Manrope,Inter'; g.fillText(String(sc[f]), x + 42, y + 112); } g.textAlign = 'left'; }
-  g.fillStyle = '#9aa3ad'; g.font = '700 18px Manrope'; g.fillText('TOTAL', 912, 98); g.fillStyle = '#fff'; g.font = '900 52px Manrope'; g.fillText(String(tot), 912, 160); boardTex.needsUpdate = true;
+  $('score').innerHTML = PL.slice(0, G.np || 1).map((p, k) => { const yo = k === G.cur; return `<div class="fl${yo ? ' yo' : ''}"><span>${p.name.replace(/[<&]/g, '')}</span>${Array.from({ length: 10 }, (_, f) => `<i${yo && f === G.frame && G.state !== 'end' ? ' class="a"' : ''}>${marks(f, p.rolls).filter((x) => x !== '').join(' ')}</i>`).join('')}<b>${suma(p)}</b></div>`; }).join('');
+  const r = G.rolls[G.frame] || []; $('hud').textContent = (G.np > 1 && !(G.cpu && G.cur === 0) ? PL[G.cur].name + ', turno ' : 'Turno ') + (G.frame + 1) + ', ' + ['primera', 'segunda', 'tercera'][Math.min(2, r.length)] + ' bola';
 }
 
 // ---------- Interfaz ----------
 function cue(t, hot) { $('cue').textContent = t; $('cue').classList.toggle('hot', !!hot); $('cue').classList.add('on'); clearTimeout(cue.h); cue.h = setTimeout(() => $('cue').classList.remove('on'), 2600); }
 function big(t, s, ms) { $('bigT').textContent = t; $('bigS').textContent = s; $('big').classList.add('on'); clearTimeout(big.h); big.h = setTimeout(() => $('big').classList.remove('on'), ms || 2200); }
 function meter(p, txt1, txt2, title) { $('mbar').style.width = (clamp(p, 0, 1) * 100).toFixed(0) + '%'; $('mv1').textContent = txt1; $('mv2').textContent = txt2 || ''; if (title) $('mt').textContent = title; }
+function enJuego(v) { ['hud', 'score', 'meter'].forEach((x) => $(x).classList.toggle('hide', !v)); document.body.classList.toggle('juega', v); $('credit').classList.toggle('hide', v); $('cue').classList.remove('on'); }
 
 // ---------- Cámara del celular: apuntar con el cuerpo y lanzar con el brazo ----------
 // 1) Al empezar el turno se toma tu medida estando quieto (alto del tronco, ancho de hombros, dónde estás).
@@ -429,7 +358,7 @@ MVLink.onPose((l, ts, d, slot) => {
     const { vy, vx } = vel(k), up = -vy;   // hacia arriba = positivo
     if (up > CAMS.peak) CAMS.peak = up;
     G.power = clamp(CAMS.peak / 6, G.power, 1);
-    meter(G.power, 'Brazo: ' + Math.round(G.power * 100) + ' %', '', 'FUERZA DEL BRAZO');
+    meter(G.power, Math.round(G.power * 100) + ' %', '', 'Fuerza del brazo');
     // suelta: la mano ya pasó la cadera subiendo, o la velocidad empezó a bajar después de un buen impulso
     const passed = w.y < -0.05 && up > 1.2, fading = CAMS.peak > 2.2 && up < CAMS.peak * 0.55 && w.y < 0.15;
     if (passed || fading) {
@@ -454,21 +383,19 @@ function stickDraw() {
 
 // ---------- Flujo del turno ----------
 function newRoll() {
-  G.state = 'aim'; G.t = 0; G.cel = 0; G.power = 0; G.meterOn = false; G.hitT = 0; G.relT = null; camReset(); CAMS.aimS = 0; G.aimX = 0; ball2.live = false; ball2.gut = false; ball2.y = BR;
+  G.state = 'aim'; G.t = 0; G.cel = 0; G.power = 0; G.meterOn = false; G.hitT = 0; G.relT = null; $('mv3').textContent = ''; camReset(); CAMS.aimS = 0; G.aimX = 0; ball2.live = false; ball2.gut = false; ball2.y = BR;
   MVHand.pauseEnabled = true; drawScore();
   const f = G.frame + 1, r = G.rolls[G.frame].length + 1;
   if (PL[G.cur] && PL[G.cur].cpu) { cpuTurn(); return; }
-  cue(useCamera() ? 'Muévete para apuntar · lleva el brazo atrás y lanza' : 'Turno ' + f + ' · bola ' + r + ' · ← → apunta y OK para lanzar');
-  meter(0, '—', '', useCamera() ? 'FUERZA DEL BRAZO' : 'FUERZA');
-  $('keys').classList.toggle('on', !useCamera());
+  cue(useCamera() ? 'Muévete para apuntar, lleva el brazo atrás y suelta' : TOUCH ? 'Arrastra para apuntar y desliza hacia arriba para lanzar' : '← → apunta, ↑ ↓ da efecto y OK lanza');
+  meter(0, '', efecto(G.spin), useCamera() ? 'Fuerza del brazo' : 'Fuerza');
 }
 // La máquina apunta, se balancea y lanza (con algo de error, para que se le pueda ganar)
 function cpuTurn() {
-  cue('Turno de MiVibra'); meter(0, '—', '', 'MIVIBRA'); $('keys').classList.remove('on');
-  const left = G.standing ?? 10, aim = left === 10 ? -0.06 + (Math.random() - 0.5) * 0.18 : (PINS.filter((p) => !p.down && !p.gone).reduce((a, p) => a + p.x, 0) / Math.max(1, left)) - 0.18 + (Math.random() - 0.5) * 0.16;
-  const t0 = performance.now();
-  const go = () => { if (G.paused) return setTimeout(go, 300); if (G.state !== 'aim') return;
-    G.aimX = clamp(aim, -0.42, 0.42); startSwing(); setTimeout(() => { if (G.state === 'swing') release(rnd(0.62, 0.95), rnd(-0.35, 0.35)); }, 950); };
+  cue('Turno de MiVibra'); meter(0, '', '', 'Fuerza');
+  const ERR = [2.1, 1, 0.45][EL.nivel], left = G.standing ?? 10, aim = left === 10 ? -0.06 + (Math.random() - 0.5) * 0.18 * ERR : (PINS.filter((p) => !p.down && !p.gone).reduce((a, p) => a + p.x, 0) / Math.max(1, left)) - 0.18 + (Math.random() - 0.5) * 0.16 * ERR;
+    const go = () => { if (G.paused) return setTimeout(go, 300); if (G.state !== 'aim') return;
+    G.aimX = clamp(aim, -0.42, 0.42); startSwing(); setTimeout(() => { if (G.state === 'swing') release(rnd(0.62, 0.95), rnd(-0.35, 0.35) * ERR); }, 950); };
   setTimeout(go, 1500);
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -477,142 +404,170 @@ function release(power, hook) {
   if (G.state !== 'aim' && G.state !== 'swing') return;
   if (G.state === 'aim') { G.state = 'swing'; G.t = 1.2; }
   G.relT = G.t; G.speed = lerp(4.5, 9.5, power); G.hook = hook; G.power = power; MVHand.pauseEnabled = false;
-  meter(power, Math.round(G.speed * 3.6) + ' km/h', hook > 0.15 ? 'Efecto →' : hook < -0.15 ? 'Efecto ←' : 'Recta', 'LANZAMIENTO');
+  meter(power, Math.round(power * 100) + ' %', efecto(hook), 'Fuerza'); $('mv3').textContent = Math.round(G.speed * 3.6) + ' km/h';
 }
+const efecto = (h) => h > 0.15 ? 'Efecto a la derecha' : h < -0.15 ? 'Efecto a la izquierda' : 'Tiro recto';
 function launch() {
   G.state = 'roll'; G.t = 0; ball2.live = true; ball2.x = G.aimX + 0.18; ball2.z = 0.1; ball2.vz = -G.speed; ball2.vx = 0; ball2.hook = -G.hook * 1.0;
-  SND.thud(); SND.rollStart(); $('keys').classList.remove('on');
+  SND.thud(); SND.rollStart();
 }
+function chuzas() { let n = 0; for (let f = G.frame; f >= 0 && G.rolls[f][0] === 10; f--) n++; return n; }
 function settle() {
   const before = G.standing ?? 10, down = PINS.filter((p) => p.down && !p.gone).length, f = G.frame, r = G.rolls[f];
   r.push(down);
   const first = r.length === 1;
   let msg = null;
   if (f < 9) {
-    if (first && down === 10) msg = ['¡CHUZA!', 'Strike · 10 pinos'];
-    else if (!first && r[0] + r[1] === 10) msg = ['¡SPARE!', 'Tumbaste todos en dos bolas'];
+    if (first && down === 10) msg = ['¡Chuza!', chuzas() > 1 ? (['', '', 'Segunda', 'Tercera', 'Cuarta', 'Quinta'][chuzas()] || chuzas() + '.ª') + ' seguida' : 'Los diez de una'];
+    else if (!first && r[0] + r[1] === 10) msg = ['¡Spare!', 'Todos en dos bolas'];
     else msg = [down === 0 ? '¡Uy!' : down + (down === 1 ? ' pino' : ' pinos'), first ? 'Te quedan ' + (10 - down) : 'Total del turno: ' + (r[0] + r[1])];
-  } else msg = [down === before && before === 10 ? '¡CHUZA!' : down === before ? '¡SPARE!' : down + ' pinos', 'Turno 10'];
-  if (msg[0].startsWith('¡CHUZA') || msg[0].startsWith('¡SPARE')) { FX.confetti(msg[0].startsWith('¡CHUZA')); document.getElementById('big').classList.toggle('strike', msg[0].startsWith('¡CHUZA')); G.cel = 2.3; CEL.t = 0; CEL.style = null; SND.ding(msg[0].startsWith('¡CHUZA') ? 988 : 784); const s0 = turnSlot(); MVLink.say(msg[0], true, s0 >= 0 ? s0 : undefined); }
+  } else msg = [down === before && before === 10 ? '¡Chuza!' : down === before ? '¡Spare!' : down + (down === 1 ? ' pino' : ' pinos'), 'Último turno'];
+  $('big').classList.toggle('strike', msg[0] === '¡Chuza!'); if (msg[0] === '¡Chuza!' || msg[0] === '¡Spare!') { FX.confetti(msg[0] === '¡Chuza!'); G.cel = 2.3; CEL.t = 0; CEL.style = null; SND.ding(msg[0] === '¡Chuza!' ? 988 : 784); const s0 = turnSlot(); MVLink.say(msg[0], true, s0 >= 0 ? s0 : undefined); }
   big(msg[0], msg[1]);
   // ¿siguiente bola o siguiente turno?
   let nextFrame = false, resetAll = false;
   if (f < 9) { if (first && down === 10) { nextFrame = true; } else if (!first) nextFrame = true; }
-  else { const t = r.reduce((a, b) => a + b, 0); if (r.length === 3 || (r.length === 2 && r[0] + r[1] < 10)) { if (G.cur < G.np - 1) nextFrame = true; else { G.state = 'end'; drawScore(); setTimeout(endGame, 2400); return; } } else resetAll = (r.length === 1 && down === 10) || (r.length === 2 && (r[1] === 10 || r[0] + r[1] === 10)) || (r.length === 2 && r[0] === 10 && down === before && before === 10); }
-  G.state = 'sweep'; G.t = 0; G.sw0 = G.cel > 0 ? 1.5 : 0.35; setTimeout(() => { if (G.state === 'sweep') cue(G.swFull ? 'La máquina pone pinos nuevos…' : 'La máquina recoge los pinos caídos…'); }, Math.max(G.sw0, 1.7) * 1000); G.swFull = nextFrame || resetAll; pinsetter.rack = false;
-  setTimeout(() => {
-    if (nextFrame) { const nx = (G.cur + 1) % G.np; if (nx === 0) G.frame++; resetPins(true); G.standing = 10; if (G.np > 1) { setCur(nx); big(turnName(PL[nx]), 'Turno ' + (G.frame + 1) + ' de 10', 1800); const s1 = turnSlot(); if (s1 >= 0) MVLink.say('¡Es tu turno! Lanza la bola', true, s1); } }
+  else { const t = r.reduce((a, b) => a + b, 0); if (r.length === 3 || (r.length === 2 && r[0] + r[1] < 10)) { if (G.cur < G.np - 1) nextFrame = true; else { G.state = 'end'; drawScore(); enJuego(false); $('credit').classList.add('hide'); setTimeout(endGame, 2400); return; } } else resetAll = (r.length === 1 && down === 10) || (r.length === 2 && (r[1] === 10 || r[0] + r[1] === 10)) || (r.length === 2 && r[0] === 10 && down === before && before === 10); }
+  G.state = 'sweep'; G.t = 0; enJuego(false); $('credit').classList.add('hide'); G.sw0 = G.cel > 0 ? 2.5 : 0.9; G.swFull = nextFrame || resetAll; pinsetter.antes = undefined; if (G.cel > 0) G.cel = 2.4;
+  // cuando la máquina termina (o la saltan con OK) sigue la próxima bola
+  G.sigue = () => { G.sigue = null; maquinaQuieta(); $('big').classList.remove('on');
+    if (nextFrame) { const nx = (G.cur + 1) % G.np; if (nx === 0) G.frame++; resetPins(true); G.standing = 10; if (G.np > 1) { setCur(nx); $('big').classList.remove('strike'); big(turnName(PL[nx]), 'Turno ' + (G.frame + 1) + ' de 10', 1600); const s1 = turnSlot(); if (s1 >= 0) MVLink.say('¡Es tu turno! Lanza la bola', true, s1); } }
     else if (resetAll) { resetPins(true); G.standing = 10; }
     else { resetPins(false); G.standing = PINS.filter((p) => !p.gone).length; }
-    PINS.forEach((p) => (p.lift = 0)); deck.position.y = 2.6; bar.position.set(0, 2.6, -17.6);
-    newRoll();
-  }, (G.sw0 + 2.7) * 1000);
+    maquinaQuieta(); enJuego(true); newRoll(); };
 }
+const saltaMaquina = () => { if (G.state === 'sweep' && G.sigue && G.t > 0.5) { G.cel = 0; G.sigue(); return true; } return false; };
 function endGame(after) {
+  enJuego(false); $('credit').classList.add('hide');
   MVHand.pauseEnabled = false;
   if (!after) {
     G.state = 'end'; CEL.t = 0; CEL.style = null; let wi = 0, title, sub;
-    if (G.np > 1) { const t = PL.slice(0, G.np).map((p) => scores(p.rolls)[9] || 0); wi = t.indexOf(Math.max(...t)); setCur(wi); title = wi === 0 && G.cpu ? '¡Ganaste!' : '¡Gana ' + PL[wi].name + '!'; sub = 'Bolos · ' + t[wi] + ' puntos'; }
-    else { const tot = scores()[9] || 0; title = tot >= 120 ? '¡Juegazo!' : '¡Buen juego!'; sub = 'Bolos · ' + tot + ' puntos'; }
+    if (G.np > 1) { const t = PL.slice(0, G.np).map((p) => scores(p.rolls)[9] || 0); wi = t.indexOf(Math.max(...t)); setCur(wi); title = wi === 0 && G.cpu ? '¡Ganaste!' : '¡Gana ' + PL[wi].name + '!'; sub = t[wi] + ' puntos'; }
+    else { const tot = scores()[9] || 0; title = tot >= 120 ? '¡Juegazo!' : '¡Buen juego!'; sub = tot + ' puntos'; }
     // si ganó la máquina: tu avatar triste con lágrimas (sin fiesta ni foto)
     G.cpuWon = !!(PL[wi] && PL[wi].cpu);
-    if (G.cpuWon) { setCur(0); big('Gana MiVibra', '¡La próxima es tuya!', 2600); drawScore(); SND.play && SND.play('abucheo'); { const h = headOf(av); FXC.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } setTimeout(() => endGame(true), 3800); return; }
+    if (G.cpuWon) { setCur(0); $('big').classList.remove('strike'); big('Gana MiVibra', 'La próxima es tuya', 2600); drawScore(); SND.play && SND.play('abucheo'); { const h = headOf(av); FXC.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } setTimeout(() => endGame(true), 3800); return; }
     drawScore();
-    { const p = av ? av.scene.position : { x: 0, y: 0, z: 2 }; FXC.party([p.x, 0.3, p.z - 1.5], '¡GENIAL!', '#FFE600'); setTimeout(() => FXC.fireworks([p.x, 0.5, p.z - 6], 6, 3, 3), 900); }
+    { const p = av ? av.scene.position : { x: 0, y: 0, z: 2 }; FXC.confetti([p.x, 2.2, p.z - 1], true, 1.5); setTimeout(() => FXC.fireworks([p.x, 0.5, p.z - 6], 6, 3, 3), 900); }
     const slot = MVLink.players[PL[wi].slot] ? PL[wi].slot : MVLink.players.findIndex(Boolean);
     const foto = () => MVPhoto.take({ title, sub, slots: slot >= 0 ? [slot] : [], snap: () => portraitSnap(R, S, av), done: () => endGame(true) }); FXC.slow(0.7, 0.35);
-    setTimeout(() => { if (G.state !== 'end' || !av) return; const p = av.scene.position; CINE.campeon(av, { titulo: title, sub, kicker: 'Bolos', limita: (q) => { q.x = Math.max(-1, Math.min(1, q.x)); q.y = Math.max(q.y, 0.95); }, al2: () => FXC.confetti([p.x, 2.4, p.z], true, 2), al3: () => FXC.fireworks([p.x, 0.5, p.z - 6], 6, 3, 3), fin: () => { if (G.state === 'end') foto(); } }); }, 900);
+    setTimeout(() => { if (G.state !== 'end' || !av) return; const p = av.scene.position; CINE.campeon(av, { titulo: title, sub, kicker: 'Chuza total', limita: (q) => { q.x = Math.max(-1, Math.min(1, q.x)); q.y = Math.max(q.y, 0.95); }, al2: () => FXC.confetti([p.x, 2.4, p.z], true, 2), al3: () => FXC.fireworks([p.x, 0.5, p.z - 6], 6, 3, 3), fin: () => { if (G.state === 'end') foto(); } }); }, 900);
     return;
   }
-  if (G.np > 1) { const rk = PL.slice(0, G.np).map((p) => ({ p, t: scores(p.rolls)[9] || 0 })).sort((a, b) => b.t - a.t); drawScore();
-    rk.forEach(({ p }, i) => { if (MVLink.players[p.slot]) MVLink.say(i === 0 ? '¡Ganaste! ' + rk[0].t + ' puntos' : 'Quedaste ' + (i + 1) + '.°', i === 0, p.slot); });
-    return MVHand.menu({ kicker: 'FIN DEL JUEGO', title: '¡Gana ' + rk[0].p.name + '!', sub: rk.map((x, i) => (i + 1) + '. ' + x.p.name + ' — ' + x.t).join('   ·   '), items: [{ id: 'again', label: 'Jugar otra vez', icon: '↻' }, { id: 'menu', label: 'Cambiar jugadores', icon: '☺' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick }); }
-  const tot = scores()[9] || 0;
-  MVHand.menu({ kicker: 'FIN DEL JUEGO', title: tot + ' puntos', sub: tot >= 150 ? '¡Juegazo!' : tot >= 90 ? '¡Muy bien!' : 'Sigue practicando: ¡la próxima es mejor!', items: [{ id: 'again', label: 'Jugar otra vez', icon: '↻' }, { id: 'edit', label: 'Cambiar mi avatar', icon: '☺' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
+  const rk = PL.slice(0, G.np).map((p) => ({ p, t: scores(p.rolls)[9] || 0 })).sort((a, b) => b.t - a.t), tot = rk[0].t; drawScore(); enJuego(false);
+  if (G.np > 1) rk.forEach(({ p }, i) => { if (MVLink.players[p.slot]) MVLink.say(i === 0 ? '¡Ganaste! ' + rk[0].t + ' puntos' : 'Quedaste ' + (i + 1) + '.°', i === 0, p.slot); });
+  const yo = PL[0], gana = rk[0].p === yo;
+  panel(G.np === 1 ? tot + ' puntos' : G.cpu ? (gana ? '¡Ganaste!' : 'Gana MiVibra') : '¡Gana ' + rk[0].p.name + '!', G.np === 1 ? (tot >= 150 ? '¡Juegazo!' : tot >= 90 ? '¡Muy bien!' : 'La próxima sale mejor') : gana && G.cpu ? 'Le sacaste ' + (rk[0].t - rk[1].t) + ' puntos' : 'Por ' + (rk[0].t - rk[1].t) + ' puntos',
+    [['again', 'Otra vez'], ['menu', 'Cambiar bolera'], ['exit', 'Salir']], G.np > 1 ? '<ol>' + rk.map((x, i) => `<li class="${i ? '' : 'yo'}">${i + 1}<i style="background:${x.p.color}"></i>${x.p.name.replace(/[<&]/g, '')}<b>${x.t}</b></li>`).join('') + '</ol>' : '');
 }
-function pause() {
-  if (G.state === 'menu' || MVHand.open) return; G.paused = true;
-  MVHand.menu({ kicker: 'JUEGO EN PAUSA', title: 'Pausa', items: [{ id: 'resume', label: 'Continuar', icon: '▶' }, { id: 'again', label: 'Reiniciar juego', icon: '↻' }, { id: 'exit', label: 'Salir', icon: '☰' }], back: 'resume', onPick: menuPick });
-}
+function pause() { if (!$('menu').classList.contains('hide') || G.state === 'menu' || G.state === 'load' || CINE.activa) return; G.paused = true; panel('Pausa', $('hud').textContent, [['resume', 'Continuar'], ['again', 'Reiniciar'], ['menu', 'Cambiar bolera'], ['exit', 'Salir']]); }
 function menuPick(id) {
-  G.paused = false;
+  G.paused = false; cierra();
   if (id === 'resume') return;
-  if (id === 'play' || id === 'players') return countMenu();
-  if (id === 'friends') return countMenu();
   if (/^n[1-4]$/.test(id) || id === 'cpu' || id === 'again') { const cpu = id === 'cpu' || (id === 'again' && G.cpu), n = id === 'again' ? (G.np || 1) - (G.cpu ? 1 : 0) : id === 'cpu' ? 1 : +id[1]; SND.init(); G.state = 'load'; $('loading').style.display = ''; $('loading').textContent = n > 1 ? 'Preparando jugadores…' : 'Preparando…';
-    setPlayers(n, cpu).then(() => { $('loading').style.display = 'none'; G.frame = 0; G.standing = 10; resetPins(true); $('connect').classList.remove('on'); const ya = () => { if (n > 1) { big(turnName(PL[0]), n + ' jugadores · 10 turnos', 1800); MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < n ? (k === 0 ? 'Empiezas tú' : 'Eres ' + PL[k].name + '. Espera tu turno') : 'Esta partida es de ' + n, true, k); }); } newRoll(); };
-      if (id === 'again') return ya(); G.state = 'menu'; if (av) { av.scene.position.set(0, 0, 0.4); av.scene.rotation.y = 0.15; }
-      CINE.entrada({ c: [0, 0.6, -9], r: 6, y: 2.2, a0: 0.12, giro: 0.24, kicker: cpu ? 'Contra MiVibra' : n > 1 ? n + ' jugadores' : '1 jugador', titulo: 'Chuza total', lema: 'Diez pinos, una línea perfecta y todos callados.', jugadores: [{ av: PL[0].av, nombre: PL[0].name, color: '#FF6A3D', sub: 'Listo para ganar' }], limita: (p) => { p.x = Math.max(-2.2, Math.min(2.2, p.x)); }, sfx: () => {}, fin: ya }); }); return; }
+    try { localStorage.setItem('mv-bolos', JSON.stringify(EL)); } catch (e) {}
+    setPlayers(n, cpu).then(() => { $('loading').style.display = 'none'; G.frame = 0; G.sigue = null; G.cel = 0; G.standing = 10; resetPins(true); maquinaQuieta(); const ya = () => { enJuego(true); if (n > 1) { $('big').classList.remove('strike'); big(turnName(PL[0]), n + ' jugadores', 1600); MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < n ? (k === 0 ? 'Empiezas tú' : 'Eres ' + PL[k].name + '. Espera tu turno') : 'Esta partida es de ' + n, true, k); }); } newRoll(); };
+      if (id === 'again') return ya(); G.state = 'intro'; G.aimX = 0; if (av) { av.scene.position.set(0, 0, 0.4); av.scene.rotation.y = 0.15; }
+      CINE.entrada({ c: [0, 0.6, -9], r: 6, y: 1.7, a0: 0.12, giro: 0.24, kicker: SALAS[EL.sala][1], titulo: 'Chuza total', lema: 'Diez pinos, una línea perfecta y todos callados.', jugadores: [{ av: PL[0].av, nombre: PL[0].name, color: '#FF6900', sub: 'Listo para ganar' }], limita: (p) => { p.x = Math.max(-2.2, Math.min(2.2, p.x)); }, sfx: () => {}, fin: ya }); }); return; }
   if (id === 'menu') return startMenu();
-  if (id === 'cam') { $('connect').classList.add('on'); return startMenu(); }
   if (id === 'edit') { location.href = '../editor/' + location.search; return; }
   if (id === 'exit') { if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); }
 }
-function countMenu() {
-  G.state = 'menu'; const c = Math.max(1, MVLink.count());
-  MVHand.menu({ kicker: 'BOLOS', title: '¿Cuántos juegan?', sub: 'Lanzan por tandas. Cada uno con su celular, o se pasan uno solo.', focus: Math.min(3, c - 1),
-    items: [{ id: 'n1', label: '1 jugador', icon: '1' }, { id: 'n2', label: '2 jugadores', icon: '2' }, { id: 'n3', label: '3 jugadores', icon: '3' }, { id: 'n4', label: '4 jugadores', icon: '4' }, { id: 'back', label: 'Volver', icon: '←' }], back: 'back', onPick: (id) => id === 'back' ? startMenu() : menuPick(id) });
-}
+// ---- Pantallas: elegir bolera, pausa y resultado. Se manejan con control, dedo, ratón o la mano frente a la cámara
+const PAN = { filas: [], f: 0, c: 0, hace: null, atras: null, dib: null };
+const ICO = { atras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3l15 9-15 9z"></path></svg>' };
+const bot = (id, cls, html, ex = '') => `<button class="${cls}${PAN.filas[PAN.f][PAN.c] === id ? ' f' : ''}" data-id="${id}" ${ex}>${html}</button>`;
+function dibuja() { const m = $('menu'); PAN.dib(m); m.querySelectorAll('button').forEach((b) => { b.onclick = () => { foco(b.dataset.id); PAN.hace(b.dataset.id); }; }); }
+function foco(id) { PAN.filas.forEach((f, y) => { const x = f.indexOf(id); if (x >= 0) { PAN.f = y; PAN.c = x; } }); }
+function abre(o) { Object.assign(PAN, { f: 0, c: 0 }, o); $('menu').className = o.cls || ''; document.body.classList.add('men'); dibuja(); MVHand.botones(() => [...$('menu').querySelectorAll('button')]); }
+function cierra() { document.body.classList.remove('men'); $('menu').className = 'hide'; $('connect').classList.add('off'); MVHand.botones(null); }
+function panel(titulo, sub, acc, extra = '') { abre({ cls: 'panel', filas: [acc.map((a) => a[0])], hace: menuPick, atras: acc[0][0] === 'resume' ? 'resume' : 'exit', dib: (m) => { m.innerHTML = `<h1>${titulo.replace(/[<&]/g, '')}</h1><p>${sub.replace(/[<&]/g, '')}</p>${extra}<div class="fila">${acc.map((a, i) => bot(a[0], 'bt' + (i ? '' : ' cl'), a[1])).join('')}</div>`; } }); }
 function startMenu() {
-  G.state = 'menu';
-  MVHand.menu({ kicker: 'MIVIBRA MOVIMIENTO', title: 'Bolos', sub: MVLink.on ? 'Celular conectado: levanta la mano y desliza por la flecha.' : 'Conecta el celular para jugar con tu cuerpo, o usa el control.',
-    items: [{ id: 'cpu', label: 'Jugar contra MiVibra', icon: '▶' }, { id: 'friends', label: 'Con amigos (2 a 4, por tandas)', icon: '☺' }, { id: 'cam', label: MVLink.on ? MVLink.count() + (MVLink.count() > 1 ? ' celulares conectados ✓' : ' celular conectado ✓') : 'Conectar celulares', icon: '◉' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
+  G.state = 'menu'; G.sigue = null; G.cel = 0; G.aimX = -0.35; ball2.live = false; enJuego(false); resetPins(true); maquinaQuieta(); $('big').classList.remove('on'); $('connect').classList.remove('off');
+  PL.forEach((p, k) => { p.av.scene.visible = k === 0; }); if (PL[0] && G.cur) { G.cur = 0; av = PL[0].av; hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; }
+  const S0 = SALAS.map((_, i) => 's' + i), B0 = BOLAS.map((_, i) => 'b' + i);
+  abre({ filas: [['atras'], [...S0, ...B0], ['gente', 'nivel', 'jugar']], atras: 'exit', dib: (m) => { m.innerHTML = `<div class="velo"></div>${bot('atras', 'redondo', ICO.atras, 'aria-label="Volver a GameStore"')}<section class="pie"><div><h1>${SALAS[EL.sala][1]}</h1><div class="salas">${SALAS.map((x, i) => bot('s' + i, 'sala' + (i === EL.sala ? ' sel' : ''), `<img src="../tienda/m/bolera_${x[0]}.jpg" alt=""><span>${x[1]}</span>`)).join('')}</div></div>
+    <div><h2>Tu bola</h2><div class="bolas">${BOLAS.map((x, i) => bot('b' + i, 'bo' + (i === EL.bola ? ' sel' : ''), '', `aria-label="Bola ${x[0].toLowerCase()}" style="background:radial-gradient(circle at 34% 28%,#fff 0%,${x[1]} 26%,${x[1]} 60%,${x[2]} 100%)"`)).join('')}</div><div class="fila">${bot('gente', 'bt', GENTE[EL.gente][1])}${bot('nivel', 'bt' + (GENTE[EL.gente][0] === 'cpu' ? '' : ' hide'), NIVEL[EL.nivel])}</div></div>${bot('jugar', 'bt cl', ICO.play + 'A la línea')}</section>`; },
+    hace: (id) => { if (id === 'atras') return menuPick('exit'); if (id === 'jugar') return menuPick(GENTE[EL.gente][0]); if (id === 'exit') return menuPick('exit'); if (id === 'gente') EL.gente = (EL.gente + 1) % GENTE.length; else if (id === 'nivel') EL.nivel = (EL.nivel + 1) % 3; else if (id[0] === 'b') { EL.bola = +id[1]; pintaBola(); } else if (id[0] === 's' && +id[1] !== EL.sala) { EL.sala = +id[1]; dibuja(); requestAnimationFrame(() => setTimeout(() => { ponSala(); maquinaQuieta(); placePins(); }, 0)); return; } dibuja(); } });
+  PAN.f = 2; PAN.c = 2; dibuja(); pintaBola();
+}
+function menuKey(e) {
+  if ($('menu').classList.contains('hide')) return false; const k = e.key, F = PAN.filas, vis = (id) => { const b = $('menu').querySelector('[data-id="' + id + '"]'); return b && !b.classList.contains('hide'); };
+  if (k === 'Escape' || k === 'Backspace') { PAN.hace(PAN.atras); return true; }
+  if (k === 'Enter' || k === ' ' || e.keyCode === 23) { PAN.hace(F[PAN.f][PAN.c]); return true; }
+  if (k === 'ArrowLeft' || k === 'ArrowRight') { let c = PAN.c, d = k === 'ArrowRight' ? 1 : -1; do c += d; while (F[PAN.f][c] && !vis(F[PAN.f][c])); if (F[PAN.f][c]) { PAN.c = c; dibuja(); } return true; }
+  if (k === 'ArrowUp' || k === 'ArrowDown') { const a = $('menu').querySelector('.f'), y = PAN.f + (k === 'ArrowDown' ? 1 : -1); const fila = F[y]; if (!fila) return true;
+    // se va al botón más cercano de esa fila
+    const x0 = a ? a.getBoundingClientRect().left + a.offsetWidth / 2 : 0; let m = 0, dm = 1e9; fila.forEach((id, i) => { if (!vis(id)) return; const r = $('menu').querySelector('[data-id="' + id + '"]').getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - x0); if (d < dm) { dm = d; m = i; } }); PAN.f = F.indexOf(fila); PAN.c = m; dibuja(); return true; }
+  return false;
 }
 
 // ---------- Control remoto ----------
 addEventListener('keydown', (e) => {
-  if (MVHand.key(e)) { e.preventDefault(); return; }
-  if (e.key === 'Escape' || e.key === 'p' || e.key === 'MediaPlayPause') { pause(); e.preventDefault(); return; }
+  if (MVHand.key(e) || menuKey(e)) { e.preventDefault(); return; }
+  if ((e.key === 'Enter' || e.key === ' ' || e.keyCode === 23) && saltaMaquina()) { e.preventDefault(); return; }
+  if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'p' || e.key === 'MediaPlayPause') { pause(); e.preventDefault(); return; }
   if (G.state !== 'aim' && G.state !== 'swing') return;
   if (PL[G.cur] && PL[G.cur].cpu) { e.preventDefault(); return; }
   if (e.key === 'ArrowLeft') G.aimX = clamp(G.aimX - 0.04, -0.42, 0.42);
   if (e.key === 'ArrowRight') G.aimX = clamp(G.aimX + 0.04, -0.42, 0.42);
   if (e.key === 'ArrowUp') G.spin = clamp(G.spin + 0.25, -1, 1);
   if (e.key === 'ArrowDown') G.spin = clamp(G.spin - 0.25, -1, 1);
+  if (G.state === 'aim') $('mv2').textContent = efecto(G.spin);
   if (e.key === 'Enter' || e.key === ' ' || e.keyCode === 23) { SND.init(); if (!G.meterOn) { G.meterOn = true; G.mt = 0; startSwing(); } else { G.meterOn = false; release(G.power, G.spin); } }
   e.preventDefault();
 });
+
+// ---------- Con el dedo: arrastra para apuntar y desliza hacia arriba para lanzar (si la curvas, la bola toma efecto) ----------
+{ let t0 = null, pts = []; const el = R.domElement; $('pau').onclick = () => pause();
+  el.addEventListener('pointerdown', (e) => { if (saltaMaquina()) return; if (G.state !== 'aim' || (PL[G.cur] && PL[G.cur].cpu) || G.paused) return; SND.init(); t0 = { x: e.clientX, y: e.clientY, a: G.aimX }; pts = [[e.clientX, e.clientY, e.timeStamp]]; });
+  addEventListener('pointermove', (e) => { if (!t0 || G.state !== 'aim') return; const n = e.timeStamp; pts.push([e.clientX, e.clientY, n]); pts = pts.filter((p) => n - p[2] < 220); if (t0.y - e.clientY < innerHeight * 0.06) G.aimX = clamp(t0.a + (e.clientX - t0.x) / Math.min(innerWidth, 700) * 1.4, -0.42, 0.42); });
+  const suelta = () => { if (!t0) return; const n = pts[pts.length - 1], o = pts[0]; t0 = null; if (G.state !== 'aim' || !n || n === o) return; const dy = (o[1] - n[1]) / innerHeight, v = dy / Math.max(0.03, (n[2] - o[2]) / 1000); if (dy < 0.08 || v < 0.5) return;
+    const m = pts[pts.length >> 1], a = Math.atan2(n[0] - m[0], Math.max(1, m[1] - n[1])) - Math.atan2(m[0] - o[0], Math.max(1, o[1] - m[1])); startSwing(); const pw = clamp(v / 3.2, 0.22, 1); G.power = pw; setTimeout(() => { if (G.state === 'swing') release(pw, clamp(a * 1.3, -1, 1)); }, 420); };
+  addEventListener('pointerup', suelta); addEventListener('pointercancel', () => { t0 = null; }); }
 
 // ---------- Cámara de TV ----------
 const cp = new THREE.Vector3(), cl = new THREE.Vector3(), tP = new THREE.Vector3(), tL = new THREE.Vector3();
 const CINE = new Cine(cam);
 function camera(dt) {
   if (CINE.update(dt)) { cp.copy(cam.position); cl.copy(CINE.l); return; }
-  if ((G.cel > 0 && G.state === 'sweep' && G.t < G.sw0) || G.state === 'end' || G.state === 'menu') { const x = av ? av.scene.position.x : 0, z = av ? av.scene.position.z : 0.4; tP.set(x - 0.35, 1.25, z - 2.5); tL.set(x, 0.85, z); }
-  else if (G.state === 'roll' && ball2.z > -14) { tP.set(ball2.x * 0.4 + 0.3, 0.7, Math.min(ball2.z + 2.6, 3)); tL.set(ball2.x * 0.2, 0.2, ball2.z - 6); }
-  else if (G.state === 'sweep') { tP.set(1.25, 1.3, -15.4); tL.set(-0.1, 0.75, -18.8); }   // de lado: se ve la máquina bajar, barrer y poner los pinos
-  else if (G.state === 'roll' || G.state === 'end') { tP.set(0.55, 0.8, -15.9); tL.set(0, 0.35, -18.9); }
-  else if (G.state === 'menu' || G.state === 'load') { tP.set(1.4, 2.2, 6.6); tL.set(0, 0.5, -12); }
-  // su turno: la cámara va justo detrás y mira por su misma línea, así el personaje queda siempre en el centro
-  else { const x = av ? av.scene.position.x : 0, z = av ? av.scene.position.z : 3; tP.set(x, 1.65, z + 3.1); tL.set(x, 0.55, z - 12); }
+  const xa = av ? av.scene.position.x : 0, za = av ? av.scene.position.z : 0.4, V9 = cam.aspect < 1;
+  if (G.state === 'menu' || G.state === 'load') { if (V9) { tP.set(0.6, 2.0, 7.4); tL.set(0.1, 0.2, -8); } else { tP.set(2.3, 2.35, 8.2); tL.set(-0.1, 0.75, -8); } }
+  // primero el golpe con el letrero, luego la reacción del jugador y al final la máquina
+  else if (G.state === 'end' || G.state === 'intro' || (G.state === 'sweep' && G.sw0 > 2 && G.t > 0.95 && G.t < G.sw0 - 0.1)) { tP.set(xa - (V9 ? 0.1 : 0.45), 1.1, za + (V9 ? 3.6 : 2.9)); tL.set(xa - (V9 ? 0 : 0.62), V9 ? 1.05 : 0.82, za); }
+  else if (G.state === 'roll' && ball2.z > -13.4) { tP.set(ball2.x * 0.4 + 0.3, 0.7, Math.min(ball2.z + 2.6, 3)); tL.set(ball2.x * 0.2, 0.25, ball2.z - 6); }
+  else if (G.state === 'sweep' && G.t > G.sw0 - 0.1) { const u = G.t - G.sw0, q = ss(1.2, 2.6, u); if (V9) { tP.set(0.35, 1.1, -14.6); tL.set(0, 0.7, -18.7); } else { tP.set(lerp(0.95, -0.45, q), lerp(0.98, 0.9, q), lerp(-15.35, -15.2, q)); tL.set(0, 0.84, -18.7); } }
+  else if (G.state === 'roll' || G.state === 'settling' || G.state === 'sweep') { tP.set(0.55, 0.62, V9 ? -14.4 : -14.95); tL.set(0, 0.5, -18.5); }
+  // su turno: el jugador a un lado y su línea despejada hasta los pinos
+  else { tP.set(xa + (V9 ? 0.75 : 1.15), V9 ? 1.75 : 1.45, za + (V9 ? 4.0 : 3.5)); tL.set(xa * 0.6 + (V9 ? 0.15 : 0.28), V9 ? 0.3 : 0.66, za - 11); }
   const aiming = G.state === 'aim' || G.state === 'swing';
-  const k = 1 - Math.exp(-dt * (G.state === 'roll' ? 6 : aiming ? 7 : 3)); cp.lerp(tP, k); cl.lerp(tL, k); cam.position.copy(cp);
+  const k = 1 - Math.exp(-dt * (G.state === 'sweep' && G.t - G.sw0 < 0.1 && G.t > 0.95 ? 9 : G.state === 'roll' ? 6 : aiming ? 7 : 3)); cp.lerp(tP, k); cl.lerp(tL, k); cam.position.copy(cp);
   cam.lookAt(cl);
 }
-cp.set(1.4, 2.2, 6.6); cl.set(0, 0.5, -12);
+cp.set(2.3, 2.35, 8.2); cl.set(-0.1, 0.75, -8);
 
 // ---------- Bucle ----------
 let last = performance.now();
 const tmp = new THREE.Vector3();
-function loop(now) {
-  requestAnimationFrame(loop);
+function loop(now, uno) {
+  if (uno !== true) requestAnimationFrame(loop); if (window.__para && uno !== true) return;
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (G.paused) dt = 0;
   const rdt = dt; dt = FXC.time(dt);
   G.t += dt;
   if (av) {
     const ax = G.state === 'aim' || G.state === 'swing' || G.state === 'menu' ? G.aimX : (av.scene.position.x);
-    let z = 3.2, p = Object.assign({}, P_HOLD, { sp: Math.sin(now / 450) * 0.03 });
+    let z = G.state === 'menu' || G.state === 'load' ? 1.1 : G.state === 'intro' ? 0.4 : 2.3, p = Object.assign({}, P_HOLD, { sp: Math.sin(now / 450) * 0.03 });
     if (G.state === 'swing') {
       const t = G.t;
-      if (G.relT === undefined || G.relT === null) { p = mix(P_HOLD, P_BACK, ss(0, 0.9, t)); z = lerp(3.2, 1.6, ss(0, 1.2, t)); }
-      else { const u = t - G.relT; p = u < 0.35 ? mix(P_BACK, P_REL, ss(0, 0.35, u)) : mix(P_REL, P_FOLLOW, ss(0.35, 0.9, u)); z = lerp(1.6, 0.35, ss(0, 0.35, u)); if (u > 0.33 && !ball2.live && G.state === 'swing') launch(); }
-      if (G.meterOn) { G.mt += dt; G.power = 0.5 - 0.5 * Math.cos(G.mt * 3.2); meter(G.power, Math.round(lerp(4.5, 9.5, G.power) * 3.6) + ' km/h', G.spin ? (G.spin > 0 ? 'Efecto →' : 'Efecto ←') : 'Recta', 'FUERZA'); }
-      else if (useCamera() && G.relT == null) meter(G.power, 'Lanza hacia adelante', '', 'FUERZA DEL BRAZO');
+      if (G.relT === undefined || G.relT === null) { p = mix(P_HOLD, P_BACK, ss(0, 0.9, t)); z = lerp(2.3, 1.35, ss(0, 1.2, t)); }
+      else { const u = t - G.relT; p = u < 0.35 ? mix(P_BACK, P_REL, ss(0, 0.35, u)) : mix(P_REL, P_FOLLOW, ss(0.35, 0.9, u)); z = lerp(1.35, 0.35, ss(0, 0.35, u)); if (u > 0.33 && !ball2.live && G.state === 'swing') launch(); }
+      if (G.meterOn) { G.mt += dt; G.power = 0.5 - 0.5 * Math.cos(G.mt * 3.2); meter(G.power, Math.round(G.power * 100) + ' %', efecto(G.spin), 'Fuerza'); }
+      else if (useCamera() && G.relT == null) meter(G.power, '', 'Lanza hacia adelante', 'Fuerza del brazo');
     } else if (G.state === 'roll' || G.state === 'sweep') { p = P_FOLLOW; z = 0.35; }
     av.scene.position.set(ax, 0, z);
     // celebrando (chuza, spare o fin del juego): el avatar se voltea hacia ti y celebra contigo (o baila solo)
-    G.cel = Math.max(0, (G.cel || 0) - dt); const celeb = G.cel > 0 || G.state === 'end' || G.state === 'menu';
+    G.cel = Math.max(0, (G.cel || 0) - dt); const celeb = G.cel > 0 || G.state === 'end' || G.state === 'intro';
     av.scene.rotation.y = lerp(av.scene.rotation.y, celeb ? 0.15 : Math.PI, 1 - Math.exp(-dt * 5));
     if (G.state === 'end' && G.cpuWon) { if (av.anim) { av.anim.play('Idle', { fade: 0.3 }); av.anim.update(dt); } sad(av, dt, CEL); CEL.tt = (CEL.tt || 0) - dt; if (CEL.tt <= 0) { CEL.tt = 0.11; const h = headOf(av), f = new THREE.Vector3(0, 0, 1).applyQuaternion(av.scene.getWorldQuaternion(new THREE.Quaternion())); FXC.tears([h.x, h.y, h.z], [f.x, f.y, f.z]); CEL.bu = (CEL.bu || 0.8) - 0.11; if (CEL.bu <= 0) { CEL.bu = 1.8; FXC.pop(h.x, h.y + 0.5, h.z, '¡SNIF!', '#5ec8ff', 0.55); } } }
     else if (celeb) { if (av.anim) { av.anim.play('Idle', { fade: 0.3 }); av.anim.update(dt); } celebrate(av, dt, myEJ(), CEL, facesCam(av.scene, cam)); }
@@ -627,31 +582,31 @@ function loop(now) {
   if (G.state === 'swing' && G.relT !== undefined && G.relT !== null && !ball2.live && G.t - G.relT > 0.6) launch();
   // bola: en la mano hasta lanzarla
   if (!ball2.live && av && (G.state === 'aim' || G.state === 'swing' || G.state === 'menu')) { av.scene.updateMatrixWorld(true); av.humanoid.getRawBoneNode('rightHand').getWorldPosition(tmp); ball.position.copy(tmp); ball.position.y -= 0.06; ball.visible = true; }
+  else if (!ball2.live && G.state !== 'roll') ball.visible = false;
   if (ball2.live || G.state === 'roll') {
     const sub = 4; for (let i = 0; i < sub; i++) physics(dt / sub);
-    ball.position.set(ball2.x, ball2.y, ball2.z); ball.rotation.x -= ball2.vz * dt / BR; ball.visible = ball2.z > -19.8;
+    ball.position.set(ball2.x, ball2.y, ball2.z); ball.rotation.x -= ball2.vz * dt / BR; ball.visible = ball2.z > -19.5;
     if (ball2.live && ball.visible) { const fire = (G.power || 0) > 0.85; FX.trail(ball2.x, ball2.y, ball2.z + 0.08, fire); if (fire || Q > 0) FX.trail(ball2.x, ball2.y, ball2.z + 0.16, fire); }
     if (SND.roll) SND.rollSet(ball2.live ? 0.55 : 0);
     placePins();
     const moving = PINS.some((p) => !p.gone && Math.hypot(p.vx, p.vz) > 0.03);
     if (G.state === 'roll' && !ball2.live && (!moving || G.t > 7)) { G.state = 'settling'; setTimeout(settle, 700); }
     if (G.state === 'roll' && G.t > 9) { ball2.live = false; }
-  } else { if (G.state === 'sweep' && G.t > G.sw0) pinsetter(G.t - G.sw0, G.swFull); placePins(); }
+  } else { if (G.state === 'settling' || (G.state === 'sweep' && G.t < G.sw0)) for (let i = 0; i < 4; i++) physics(dt / 4); if (G.state === 'sweep' && G.t > G.sw0 && G.sigue) { const u = G.t - G.sw0; pinsetter(u, G.swFull); for (let i = 0; i < 2; i++) physics(dt / 2); if (u >= DURA[G.swFull ? 1 : 0]) G.sigue(); } placePins(); }
   // trayectoria prevista
   aim.visible = G.state === 'aim';
-  if (aim.visible) { const pos = aimGeo.attributes.position, hk = -(G.spin || 0); for (let j = 0; j <= NSEG; j++) { const d = 0.4 + j / NSEG * 17.6, x = G.aimX + 0.18 + hk * 0.45 * Math.pow(Math.max(0, d - 7) / 11, 2) * 0.5, z = 0.15 - d, w = 0.08 + j / NSEG * 0.05; pos.setXYZ(j * 2, x - w, 0.005, z); pos.setXYZ(j * 2 + 1, x + w, 0.005, z); } pos.needsUpdate = true; aimGeo.computeBoundingSphere(); }
+  if (aim.visible) { const pos = aimGeo.attributes.position, hk = -(G.spin || 0); for (let j = 0; j <= NSEG; j++) { const d = 0.4 + j / NSEG * 17.6, x = G.aimX + 0.18 + hk * 0.45 * Math.pow(Math.max(0, d - 7) / 11, 2) * 0.5, z = 0.15 - d, w = 0.07 + j / NSEG * 0.12; pos.setXYZ(j * 2, x - w, 0.005, z); pos.setXYZ(j * 2 + 1, x + w, 0.005, z); } pos.needsUpdate = true; aimGeo.computeBoundingSphere(); }
   if ((now | 0) % 3 === 0) stickDraw();
   camera(rdt || 0.016);
-  neonTick(now); SOFA.tick(now / 1000);
   FXC.render(R, S, cam, rdt);
 }
 
 // ---------- Inicio ----------
-MVLink.open((txt, ok) => { $('cst').textContent = txt; $('cst').classList.toggle('ok', !!ok); if (MVLink.code) { $('code').textContent = MVLink.code; if (!$('qr').src) $('qr').src = MVLink.qr(5); } if (ok && G.state === 'menu') { MVHand.close(); startMenu(); } });
-resetPins(true); G.standing = 10; drawScore();
+MVLink.open((txt, ok) => { $('cst').textContent = txt.replace(/…? ?\(.*\)$/, ''); $('cst').classList.toggle('ok', !!ok); if (MVLink.code) { $('code').textContent = MVLink.code; if (!$('qr').src && MVLink.qr) $('qr').src = MVLink.qr(5); } });
+resetPins(true); G.standing = 10; maquinaQuieta();
 requestAnimationFrame(loop);
 loadAvatar().then(() => { $('loading').style.display = 'none'; startMenu(); }).catch((e) => { console.error(e); $('loading').textContent = 'No se pudo cargar el avatar'; });
-window.MVB = { G, PL, end: () => endGame(), pick: (id) => { MVHand.close(); menuPick(id); }, EJ, pinsetter, knockSome: (n) => PINS.slice(0, n).forEach((p) => { p.down = true; p.tilt = 1.5; p.x += (Math.random() - 0.5) * 0.3; }), setPlayers, ball2, PINS, settle: () => settle(), release: (p, h) => { startSwing(); release(p, h); }, scores };
+window.MVB = { G, PL, end: () => endGame(), pick: (id) => { MVHand.close(); menuPick(id); }, EJ, EL, cam, CINE, R, S, SALA: () => SALA, pinsetter, paso: (dt) => loop(last + dt * 1000, true), hace: (id) => PAN.hace(id), knockSome: (n) => PINS.slice(0, n).forEach((p) => { p.down = true; p.tilt = 1.5; p.x += (Math.random() - 0.5) * 0.3; }), setPlayers, ball2, PINS, settle: () => settle(), release: (p, h) => { startSwing(); release(p, h); }, scores };
 </script>
 </body>
 </html>

@@ -2,7 +2,14 @@
 (function () {
   'use strict';
   // LG y Samsung: las imágenes esperan a estar cerca de la pantalla y se guardan reducidas (imgweb.js)
-  function IMGH(h) { return MV.imgHtml ? MV.imgHtml(h) : h; }
+  function IMGH(h) {
+    if (MV.imgHtml) h = MV.imgHtml(h);
+    if (!POOL.size) return h;
+    return h.replace(/<img[^>]*? loading="lazy" decoding="async"[^>]*>/g, function (m) {
+      var s = / src="([^"]+)"/.exec(m); if (!s || !POOL.has(s[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'"))) return m;
+      return m.replace(' loading="lazy" decoding="async"', ' decoding="sync"');
+    });
+  }
   var MV = window.MV, D = window.MVD, S = MV.S, P = S.prefs, IC = D.ICON, esc = MV.esc, A = MV.A;
 
   var view = { name: 'boot', arg: null };
@@ -217,7 +224,54 @@
   // ---------- Render ----------
   var VIEWS = {};
   MV.VIEWS = VIEWS;
+  // Carátulas ya vistas: se guardan vivas en memoria. Al volver a una sección salen pintadas desde el primer cuadro,
+  // sin volver a "cargar". Las que fallaron no se piden otra vez por 20 minutos (cada intento frenaba a las demás).
+  var POOL = new Map(), POOLMAX = 320, BADIMG = {};
+  function poolOn() { return !(MV.device && (MV.device.webtv || MV.device.tv)); }
+  document.addEventListener('load', function (e) {
+    var t = e.target; if (!t || t.tagName !== 'IMG' || !poolOn()) return;
+    var u = t.getAttribute('src'); if (!u || !/^https?:/.test(u) || !t.naturalWidth) return;
+    var o = POOL.get(u); if (o) { POOL.delete(u); POOL.set(u, o); return; }
+    var im = new Image(); if (t.referrerPolicy) im.referrerPolicy = t.referrerPolicy; im.src = u; POOL.set(u, im);
+    var max = MV.lowMem ? 60 : MV.lite ? 140 : POOLMAX;
+    while (POOL.size > max) POOL.delete(POOL.keys().next().value);
+  }, true);
+  document.addEventListener('error', function (e) {
+    var t = e.target; if (!t || t.tagName !== 'IMG' || navigator.onLine === false) return;
+    var u = t.getAttribute('src'); if (u && /^https?:/.test(u)) BADIMG[u] = Date.now();
+  }, true);
+  MV.imgBad = function (u) { var b = BADIMG[u]; return !!b && Date.now() - b < 20 * 60000; };
   var navLastView = '';
+  var seenView = {};
+  // Celular: de las filas que quedan abajo se pintan solo las primeras tarjetas; el resto se completa enseguida, fila por
+  // fila, en los ratos libres (abrir Películas pintaba de una vez cientos de tarjetas que aún no se ven)
+  var RESTS = [];
+  function slimRows(h) {
+    RESTS = [];
+    if (!poolOn() || h.indexOf('<section class="row">') < 0) return h;
+    var n = 0;
+    return h.replace(/<section class="row">[\s\S]*?<\/section>/g, function (sec) {
+      if (++n <= 2) return sec;
+      var a = sec.indexOf('<div class="strip">'), z = sec.lastIndexOf('</div></section>'); if (a < 0 || z < 0) return sec;
+      a += 19; var c = sec.slice(a, z).split('<button class="card '); if (c.length < 8 || c[0]) return sec;
+      var rest = '<button class="card ' + c.slice(5).join('<button class="card ');
+      RESTS.push(rest);
+      return sec.slice(0, a) + '<button class="card ' + c.slice(1, 5).join('<button class="card ') + '<i class="rest" data-rest="' + (RESTS.length - 1) + '"></i>' + sec.slice(z);
+    });
+  }
+  function fillRests(list) {
+    if (!list.length) return;
+    var mine = list, idle = window.requestIdleCallback || function (f) { return setTimeout(f, 40); };
+    var put = function (el) { var i = +el.getAttribute('data-rest'); if (mine !== RESTS || !el.parentNode || mine[i] == null) return; var h = mine[i]; mine[i] = null; el.insertAdjacentHTML('beforebegin', IMGH(h)); el.remove(); };
+    var io = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); put(e.target); } }); }, { rootMargin: '500px 600px' }) : null;
+    if (io) [].forEach.call(document.querySelectorAll('i.rest'), function (el) { io.observe(el); });
+    setTimeout(function step() {
+      if (mine !== RESTS) { if (io) io.disconnect(); return; }
+      var el = document.querySelector('i.rest'); if (!el) { if (io) io.disconnect(); return; }
+      if (Date.now() - (MV._lastTouch || 0) < 250) return setTimeout(step, 200);
+      put(el); idle(step, { timeout: 400 });
+    }, 450);
+  }
   function render(keepFocus) {
     // Dónde está el usuario (perfil, pantalla y si hay un video de YouTube abierto), por si Android cierra la página
     if (S.pid && view.name !== 'profiles' && view.name !== 'boot') { try { MV.save('lastSpot', { pid: S.pid, v: view.name, a: typeof view.arg === 'string' ? view.arg : null, yt: !!(MV.ytPlayer && MV.ytPlayer.isOpen && MV.ytPlayer.isOpen()), at: Date.now() }); } catch (e) {} }
@@ -228,6 +282,7 @@
     var oldSide = document.querySelector('.side'), sideX = oldSide ? oldSide.scrollLeft : 0;
     var full = view.name === 'profiles' || view.name === 'profileEdit' || view.name === 'boot' || view.name === 'login';
     var body = (VIEWS[view.name] || VIEWS.home)(view.arg);
+    if (!keepFocus && !still) body = slimRows(body); else RESTS = [];
     if (full) {
       app.innerHTML = IMGH('<div class="who-screen view-in">' + body + '</div>');
     } else {
@@ -243,8 +298,10 @@
       // Arriba quedan solo Avisos, Descubrir y Buscar; Utilidades, Favoritos, Mi lista, Descargas e Historial pasan al menú del perfil
       var quick = '<div class="qbar">' + MV.updBell() + q('search', IC.search, 'Buscar') +
         (p ? '<button class="qprof f' + (view.name === 'settings' ? ' on' : '') + '" data-act="' + (MV.isKids() ? 'go' : 'profMenu') + '" data-arg="profiles" data-fid="q-prof" aria-label="Perfil y ajustes"><img class="avatar" src="' + esc(MV.avatarOf(p.avatar)) + '" alt=""><span>' + esc(p.name) + '</span></button>' : '') + '</div>';
-      app.innerHTML = IMGH('<div class="shell">' + side + '<main class="main">' + quick + '<div class="view-in' + (still ? ' still' : '') + '">' + body + '</div></main></div>');
+      app.innerHTML = IMGH('<div class="shell">' + side + '<main class="main">' + quick + '<div class="view-in' + (still || (seenView[view.name] && poolOn()) ? ' still' : '') + '">' + body + '</div></main></div>');
     }
+    if (!S.loading) seenView[view.name] = 1;
+    fillRests(RESTS);
     if (VIEWS[view.name] && VIEWS[view.name].after) VIEWS[view.name].after(view.arg);
     if (MV.headMode) MV.headMode();
     if (!full) {
@@ -351,6 +408,8 @@
     var src = isLogo && MV.logoUrl ? MV.logoUrl(img) : img;
     // LG/Samsung: las carátulas que no son de TMDB llegan a tamaño completo; se piden reducidas (si falla, la original)
     if (!big && !isLogo && MV.device && MV.device.webtv && /^https?:\/\//.test(img) && !/image\.tmdb\.org|wsrv\.nl/.test(img)) src = 'https://wsrv.nl/?url=' + encodeURIComponent(img.replace(/^https?:\/\//, '')) + '&w=' + (MV.lite ? 160 : 220) + '&q=72&output=webp';
+    if (src !== img && MV.imgBad(src)) src = img;
+    if (MV.imgBad(src)) return mono;
     return '<img class="' + (isLogo ? 'logo' : '') + '"' + (it.st ? ' referrerpolicy="no-referrer"' : '') + (src !== img ? ' data-o="' + esc(img) + '"' : '') + ' loading="lazy" decoding="async" src="' + esc(src) + '" alt="" onerror="if(this.dataset.o){this.src=this.dataset.o;this.removeAttribute(\'data-o\');return}this.outerHTML=\'' + mono.replace(/'/g, "\\'").replace(/"/g, '&quot;') + '\'">';
   }
   function card(it, kind, i) {

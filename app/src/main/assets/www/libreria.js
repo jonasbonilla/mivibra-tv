@@ -457,7 +457,7 @@
   }
   function localForm() {
     LOCAL_PICK = [];
-    MV.modal('<h2>Subir libros del celular</h2><p class="muted">Elige los archivos (EPUB, PDF o CBZ). Se suben a tu almacenamiento de Firebase y se publican en la Librería con su portada e información buscada sola. Sube solo libros que puedas compartir (por ejemplo, de dominio público).</p>' +
+    MV.modal('<h2>Subir libros del celular</h2><p class="muted">Elige los archivos (EPUB, PDF o CBZ). Se suben a tu Firebase Storage (si no lo tienes activo, usa «carpeta en la nube» o «Telegram») y se publican en la Librería con su portada e información buscada sola. Sube solo libros que puedas compartir (por ejemplo, de dominio público).</p>' +
       '<div class="btns" style="justify-content:flex-start"><button class="btn ghost f" data-act="lbLocalPick">Elegir archivos</button></div><p id="lbloc-n" class="muted" style="margin:6px 0 0">Ningún archivo elegido</p>' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Categoría (opcional)</label><input class="in f" id="lbfd-cat" value="' + esc(FDC.cat || '') + '">' +
       '<label class="muted" style="display:block;margin:10px 0 4px;font-size:13px">Créditos y licencia</label><input class="in f" id="lbfd-cred" value="Dominio público">' +
@@ -488,7 +488,7 @@
           return new Promise(function (res, rej) {
             var ref = st.ref(path), task = ref.put(blob, { contentType: ct, customMetadata: { by: uid } });
             task.on('state_changed', function (sn) { if (sn.totalBytes) msg('Subiendo ' + k + ' de ' + files.length + ': ' + f.name + ' · ' + Math.round(sn.bytesTransferred * 100 / sn.totalBytes) + '%'); },
-              function (e) { rej(new Error(/unauthorized|permission/i.test(e.code || e.message || '') ? 'Firebase no dejó subir: publica las reglas de Storage (storage.rules del repositorio, con tu correo)' : (e.message || 'No se pudo subir'))); },
+              function (e) { rej(new Error(/bucket|project-not-found|retry-limit|unknown|404/i.test(e.code || e.message || '') ? 'Tu Firebase no tiene Storage activo. Publica los libros desde una carpeta en la nube o desde tu canal de Telegram: no lo necesitan.' : /unauthorized|permission/i.test(e.code || e.message || '') ? 'Firebase no dejó subir: publica las reglas de Storage (storage.rules del repositorio, con tu correo)' : (e.message || 'No se pudo subir'))); },
               function () { ref.getDownloadURL().then(function (u) { up.push({ url: u, title: f.name }); res(); }, rej); });
           });
         }).then(next);

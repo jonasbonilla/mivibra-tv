@@ -76,7 +76,7 @@
           if (P) return;
           let slot = typeof want === 'number' && want >= 0 && want < 4 && !this.players[want] ? want : this.players.findIndex((p) => !p);
           if (slot < 0) { try { c.send({ t: 'full' }); } catch (e) {} setTimeout(() => c.close(), 500); return; }
-          P = { conn: c, slot, lm: null, ts: 0, rx: 0, paused: false, color: COLORS[slot] }; this.players[slot] = P;
+          P = { conn: c, slot, lm: null, ts: 0, rx: 0, paused: false, color: COLORS[slot] }; this.players[slot] = P; this.saveCode();
           try { c.send({ t: 'slot', n: slot + 1, color: COLORS[slot], game: document.title.split('·')[0].trim() }); } catch (e) {}
           this.on = true; this.status(this.count() === 1 ? '¡Celular conectado! Levanta la mano para usar el menú' : this.count() + ' celulares conectados', true);
           if (this.onChange) this.onChange();

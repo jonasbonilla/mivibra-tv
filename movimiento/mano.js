@@ -198,6 +198,7 @@ html:not(.q0) .mvh-dim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6p
 .mvh-opt.hov .mvh-rail{display:block}
 .mvh-rail i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(255,106,61,.35),#FF6A3D);border-radius:99px}
 .mvh-rail span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:17px;font-weight:800}
+.mvh-opt.ch{height:52px;margin-top:9px;font-size:19px}
 .mvh-rail b{font-size:21px;color:#FFB13D}
 .mvh-help{margin-top:14px;font-size:13px;color:#C9CED6;line-height:1.45}
 .mvh-cur{position:fixed;z-index:60;left:0;top:0;width:72px;height:72px;margin:-36px 0 0 -36px;display:none;pointer-events:none;filter:drop-shadow(0 0 12px rgba(255,106,61,.85)) drop-shadow(0 6px 10px rgba(0,0,0,.5))}
@@ -238,7 +239,7 @@ html:not(.q0) .mvh-dim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6p
       build();
       this.cb = opt.onPick; this.backId = opt.back || null;
       box.innerHTML = (opt.kicker ? '<small>' + opt.kicker + '</small>' : '') + '<h2>' + opt.title + '</h2>' + (opt.sub ? '<p class="sub">' + opt.sub + '</p>' : '') +
-        opt.items.map((it, i) => '<div class="mvh-opt" data-i="' + i + '"><span class="ic">' + (it.icon || '›') + '</span>' + it.label + '<div class="mvh-rail"><i></i><span>Desliza <b>›››</b></span></div></div>').join('') +
+        opt.items.map((it, i) => '<div class="mvh-opt' + (opt.items.length > 6 ? ' ch' : '') + '" data-i="' + i + '"><span class="ic">' + (it.icon || '›') + '</span>' + it.label + '<div class="mvh-rail"><i></i><span>Desliza <b>›››</b></span></div></div>').join('') +
         '<div class="mvh-help">' + (opt.help || 'Con la cámara: levanta la mano, pásala por una opción y desliza por la flecha.<br>Con el control: flechas y OK.') + '</div>';
       this.items = opt.items; this.hov = -1; this.prog = 0; this.kbd = opt.focus || 0; this.pickT = 0;
       box.classList.add('on'); dim.classList.toggle('on', opt.dim !== false); this.open = true; this.paint();

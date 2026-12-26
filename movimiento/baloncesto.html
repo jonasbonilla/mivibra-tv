@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Baloncesto · MiVibra Movimiento</title>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script src="../mano.js"></script>
+<script src="../net.js"></script>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
+<script type="module">
+import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara, coliseo, ARO } from '../mundos.js';
+
+// Baloncesto: el lanzamiento sale de tus brazos (o de una barra con el control). La bola tiene física de verdad con el aro y el tablero.
+const V = (x, y, z) => new THREE.Vector3(x, y, z), BR = 0.15, GRAV = 9.4, C = V(ARO.x, ARO.y, ARO.z);
+const G = { m: 'duelo', turn: 0, fase: 'nada', sc: [0, 0], t: 0, barra: null, bolas: [], racha: [0, 0] };
+let protoN, protoO;
+
+function haceBola(oro) {
+  const t = E.canvasTex(256, 128, (g, w, h) => { g.fillStyle = oro ? '#ffc62e' : '#e0702c'; g.fillRect(0, 0, w, h); g.strokeStyle = oro ? '#8a5200' : '#3a1a0c'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); [0, 0.25, 0.5, 0.75, 1].forEach((q) => { g.moveTo(w * q, 0); g.lineTo(w * q, h); }); g.stroke(); });
+  return new THREE.Mesh(new THREE.SphereGeometry(BR, 20, 14), new THREE.MeshToonMaterial({ map: t, emissive: oro ? '#7a4a00' : '#000000' }));
+}
+const dist = (p) => Math.hypot(p.x - C.x, p.z - C.z);
+/** Fuerza ideal y ancho de la zona verde según la distancia y la dificultad */
+const ideal = (d) => clamp(0.42 + (d - 2.5) * 0.055, 0.40, 0.78);
+const ancho = () => [0.13, 0.095, 0.065][ctx.lvl];
+
+const ctx = await startGame({
+  id: 'baloncesto', title: 'Baloncesto', kicker: 'MIVIBRA MOVIMIENTO · COLISEO', loading: 'Abriendo el coliseo…', fov: 52,
+  sub: 'Lanza con tus brazos: la fuerza y la dirección salen de ti.', startSound: 'silbato',
+  how: 'Lleva las manos al pecho y súbelas como si lanzaras. En defensa, salta con los brazos arriba.',
+  modes: [{ id: 'duelo', label: 'Uno contra uno', icon: '▶' }, { id: 'triples', label: 'Concurso de triples', icon: '③' }, { id: 'lluvia', label: 'Lluvia de balones', icon: '☂' }, { id: 'letras', label: 'Repite el tiro', icon: 'M' }, { id: 'dos', label: '2 jugadores: a 21', icon: '⚔', two: true }, { id: 'triples2', label: '2 jugadores: triples', icon: '⚔', two: true }],
+  orbit: { c: [0, 1.6, -7], r: 7.5, y: 3.4 },
+  onSound(c) { c.amb('estadio-ambiente', 0.3); },
+  async scene(c) { prepara(c); G.esc = await coliseo(c.S, { sponsors: c.sponsors }); protoN = haceBola(false); protoO = haceBola(true); return { tick: (t) => { G.esc.tick(t); red(t); } }; },
+  setup(c) { G.barra = null; c.P.forEach((p, k) => { if (c.sombras) p.av.scene.traverse((o) => { if (o.isMesh && o.name !== 'linea' && o.name !== 'cara') { o.castShadow = true; o.receiveShadow = true; } }); if (c.sombras && p.av.blob) p.av.blob.material.opacity *= 0.4; p.av.scene.position.set(k ? 1.6 : -1.2, 0, k ? -7.4 : -5.2); p.av.scene.rotation.y = k ? 0 : Math.PI; }); },
+  start(c, m) {
+    G.bolas.forEach((b) => c.S.remove(b.m)); G.bolas = []; (G.extra || []).forEach((o) => c.S.remove(o)); G.extra = []; G.mano = null; G.fase = 'nada'; G.carga = null; G.sc = [0, 0]; G.racha = [0, 0]; G.turn = 0; G.def = -1; G.rel = null; G.tiros = 0;
+    G.m = m === 'dos' ? 'duelo' : m === 'triples2' ? 'triples' : m; G.id = (G.id || 0) + 1; c.ui.touch([{ label: 'Lanzar', key: 'Enter', ok: 1 }]);
+    if (G.m === 'duelo') iniDuelo(); else if (G.m === 'triples') iniTriples(0); else if (G.m === 'lluvia') iniLluvia(); else iniLetras();
+  },
+  update(c, dt) {
+    mueve(dt); G.bolas.slice().forEach((b) => fisica(b, dt));
+    if (G.reloj !== undefined && G.corre) { G.reloj -= dt; if (G.reloj <= 0) { G.reloj = 0; G.corre = false; finReloj(); } hud(); }
+    if (G.m === 'lluvia') pasoLluvia(dt);
+    const k = G.turn, p = c.P[k]; if (G.fase !== 'apunta') return;
+    G.t += dt;
+    if (p.cpu) { if (G.t > G.cpuT && !G.cpuHecho) { G.cpuHecho = true; lanza(k, ideal(dist(p.av.scene.position)) + errorCpu(), rnd(-0.05, 0.05)); } return; }
+    if (c.camOf(k)) { const B = c.body(k), L = B.wr.l, R = B.wr.r, y = (L.y + R.y) / 2, up = Math.max(L.y, R.y), vy = (L.vy + R.vy) / 2, v1 = Math.max(L.vy, R.vy);
+      // manos abajo = armado; al pasar por encima de la cabeza rápido = lanzamiento
+      if (y < 0.35) { G.armado = true; G.pico = 0; } if (G.armado) { G.pico = Math.max(G.pico || 0, vy, v1 * 0.75); if (up > 0.75 && G.pico > 1.8 && vy < G.pico * 0.8) { G.armado = false; const f = clamp((G.pico - 1.8) / 8.5, 0, 1), id = ideal(dist(p.av.scene.position)); // la ayuda acerca tu fuerza a la ideal (más en fácil)
+            lanza(k, lerp(f, id, [0.72, 0.55, 0.38][c.lvl]), clamp((L.x + R.x) / 2 * 0.10, -0.16, 0.16)); } }
+      G.barra = { v: clamp((up + 1.4) / 2.4, 0, 1), cam: true }; pintaBarra(); }
+    else if (G.carga !== null) { G.carga += dt * [0.62, 0.78, 0.95][c.lvl]; const u = G.carga % 2, v = u < 1 ? u : 2 - u; G.barra = { v }; pintaBarra(); }
+  },
+  pose(c, k, av, dt) { posa(c, k, av, dt); },
+  camera(c) { return camara(c); },
+  key(c, key, ok) { const k = 0; if (!ok) { if (G.m === 'lluvia') return; return; } accion(k); },
+  touch(c, t, k) {
+    if (t.s === 'tap') return accion(k);
+    if (t.s === 'swipe' && t.dy < -0.06) { if (defiende(k)) return salta(k); if (G.fase === 'apunta' && G.turn === k && !c.P[k].cpu) { const f = clamp(t.sp / 4, 0, 1), id = ideal(dist(c.P[k].av.scene.position)); G.carga = null; lanza(k, lerp(f, id, 0.5), clamp(t.dx * 0.5, -0.2, 0.2)); } }
+    if (t.s === 'move' && G.m === 'lluvia') G.meta = clamp((t.x - 0.5) * 8, -3.4, 3.4);
+  },
+  partyWord: () => '¡CANASTA!',
+  photoSub: () => (G.m === 'triples' || G.m === 'duelo' ? G.sc[0] + ' – ' + G.sc[1] : G.sc[0] + ' puntos'),
+});
+
+function red(t) { const r = G.esc && G.esc.red; if (!r) return; const e = Math.max(0, 1 - (t - (G.redT || -9)) * 2.2); r.scale.set(1 + Math.sin(t * 26) * 0.10 * e, 1 + Math.sin(t * 21) * 0.24 * e, 1 + Math.cos(t * 26) * 0.10 * e); }
+// ---------- Mover a los jugadores hasta su puesto ----------
+const ir = (k, x, z, mira) => { G.ir = G.ir || []; G.ir[k] = { x, z, mira }; };
+function mueve(dt) {
+  ctx.P.forEach((p, k) => { const q = (G.ir || [])[k], s = p.av.scene; if (!q) return; const dx = q.x - s.position.x, dz = q.z - s.position.z, d = Math.hypot(dx, dz), v = Math.min(d, dt * (G.m === 'lluvia' ? 5.2 : 4.4));
+    q.d = d; let r; if (d > 0.04) { s.position.x += dx / d * v; s.position.z += dz / d * v; } if (d > 0.35 && !q.lado) r = Math.atan2(dx, dz); else { const m = q.mira || C; r = Math.atan2(m.x - s.position.x, m.z - s.position.z); }
+    let a = r - s.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); s.rotation.y += a * (1 - Math.exp(-dt * 10)); });
+  if (G.mano && G.mano.k !== undefined && G.salto) { /* la bola sigue en la mano */ }
+}
+const llego = (k) => !(G.ir && G.ir[k]) || G.ir[k].d < 0.12;
+
+// ---------- Bola ----------
+function lanza(k, f, dx) {
+  if (G.fase !== 'apunta' || G.turn !== k) return; const oro = G.mano && G.mano.oro, s = ctx.P[k].av.scene.position, d = dist(s), id = ideal(d), w = ancho() * (ctx.P[k].cpu ? 1 : 1);
+  G.fase = 'vuela'; G.carga = null; G.barra = null; ctx.ui.meter(null); G.sueltaT = ctx.t; G.sueltaK = k; if (G.mano) { ctx.S.remove(G.mano.m); G.mano = null; }
+  const err = f - id, bien = Math.abs(err) <= w; let largo, lado;
+  if (bien) { const q = Math.abs(err) / w; largo = rnd(-0.05, 0.05) * q; lado = dx * 0.35 + rnd(-0.04, 0.04) * q; } else { const e = (Math.abs(err) - w); largo = Math.sign(err) * (0.12 + e * 2.6); lado = dx + rnd(-0.10, 0.10); }
+  const dir = V(C.x - s.x, 0, C.z - s.z).normalize(), lat = V(-dir.z, 0, dir.x), a = ctx.at(k, 0, 1.62, 0.22); a.y += 0.12;
+  const b = C.clone().addScaledVector(dir, largo).addScaledVector(lat, lado); b.y += 0.02;
+  let tapon = false; if (G.def >= 0 && G.tapaT !== undefined && Math.abs(ctx.t - G.tapaT) < [0.42, 0.34, 0.26][ctx.lvl]) tapon = true; else if (G.def >= 0 && ctx.P[G.def].cpu && Math.random() < [0.08, 0.17, 0.27][ctx.lvl] * (d > 5.5 ? 0.6 : 1)) { tapon = true; salta(G.def); }
+  const cima = Math.max(b.y, a.y) + 0.55 + d * 0.10, v0 = Math.sqrt(2 * GRAV * (cima - a.y)), T = v0 / GRAV + Math.sqrt(2 * (cima - b.y) / GRAV);
+  const m = (oro ? protoO : protoN).clone(); m.castShadow = !!ctx.sombras; m.position.copy(a); ctx.S.add(m); const B = { m, p: a.clone(), v: V((b.x - a.x) / T, v0, (b.z - a.z) / T), k, oro, d, bien, t: 0, toco: 0, val: valor(d), id: G.id };
+  if (tapon) { B.tapon = true; } G.bolas.push(B); ctx.sfx.play('swing'); G.ult = B; if (bien) ctx.FX.pop(a.x, a.y + 0.5, a.z, '¡Buena mano!', '#7CFF4D', 0.45);
+}
+const valor = (d) => (d > 5.9 ? 3 : 2);
+function fisica(b, dt) {
+  b.t += dt; const n = 5, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    const y0 = b.p.y; b.v.y -= GRAV * h; b.p.addScaledVector(b.v, h);
+    if (b.tapon && b.t > 0.10) { b.tapon = false; b.fallo = true; const q = G.def >= 0 ? ctx.P[G.def].av.scene.position : b.p; b.v.set(rnd(-2.5, 2.5), 2.4, 3.2); ctx.sfx.play('golpe'); ctx.FX.pop(b.p.x, b.p.y + 0.3, b.p.z, '¡TAPÓN!', '#00E5FF', 0.9); ctx.FX.shake(0.35); }
+    // aro: punto más cercano del círculo
+    const dx = b.p.x - C.x, dz = b.p.z - C.z, r = Math.hypot(dx, dz) || 1e-6, ax = C.x + dx / r * ARO.r, az = C.z + dz / r * ARO.r, nx = b.p.x - ax, ny = b.p.y - C.y, nz = b.p.z - az, q = Math.hypot(nx, ny, nz), lim = BR * 0.82 + 0.02;
+    if (q < lim && q > 1e-5) { const ux = nx / q, uy = ny / q, uz = nz / q, vn = b.v.x * ux + b.v.y * uy + b.v.z * uz; b.p.x = ax + ux * lim; b.p.y = C.y + uy * lim; b.p.z = az + uz * lim; if (vn < 0) { const j = -(1 + 0.52) * vn; b.v.x += ux * j; b.v.y += uy * j; b.v.z += uz * j; if (vn < -0.6 && !b.dentro) { ctx.sfx.play('raqueta', 0.6); if (!b.toco) ctx.FX.shake(0.12); } b.toco++; } }
+    // tablero
+    if (Math.abs(b.p.x) < 0.96 && b.p.y > 2.75 && b.p.y < 4.0 && b.p.z - BR < ARO.tz && b.p.z > ARO.tz - 0.3 && b.v.z < 0) { b.p.z = ARO.tz + BR; b.v.z *= -0.62; b.toco++; b.tabla = true; ctx.sfx.play('golpe', 0.5); }
+    // ¿entró?
+    if (!b.dentro && !b.fallo && y0 > C.y && b.p.y <= C.y && b.v.y < 0 && Math.hypot(b.p.x - C.x, b.p.z - C.z) < ARO.r - 0.04) { b.dentro = true; b.v.x *= 0.25; b.v.z *= 0.25; b.v.y *= 0.55; G.redT = performance.now() / 1000; entro(b); }
+    if (b.p.y < BR) { b.p.y = BR; if (b.v.y < -0.5) { b.v.y *= -0.66; if (b.t < 4) ctx.sfx.play('golpe', Math.min(0.5, Math.abs(b.v.y) * 0.12)); } else b.v.y = 0; b.v.x *= 0.86; b.v.z *= 0.86; if (!b.dentro && !b.res && !b.libre) { b.res = true; fallo(b); } }
+  }
+  b.m.position.copy(b.p); b.m.rotation.x -= dt * 6; b.m.rotation.z += b.v.x * dt * 2; if (!b.dentro && !b.res && !b.libre && b.t < 1.6) ctx.FX.trail(b.p, b.oro ? '#ffd23f' : '#ffb37a', 0.09);
+  if (b.t > (b.dentro || b.res ? 2.6 : 6) || b.p.z < -20) { if (!b.dentro && !b.res && !b.libre) { b.res = true; fallo(b); } if (b.t > 2.6) { ctx.S.remove(b.m); G.bolas = G.bolas.filter((x) => x !== b); } }
+}
+function entro(b) {
+  const k = b.k, limpia = !b.toco; G.racha[k]++; ctx.sfx.play(limpia ? 'perfecto' : 'ok'); ctx.FX.ring(C.x, C.y - 0.2, C.z, limpia ? '#7CFF4D' : '#FFE600', 0.6, false); ctx.FX.confetti([C.x, C.y + 0.3, C.z + 0.4], false, limpia ? 1 : 0.6);
+  const pts = G.m === 'triples' ? (b.oro ? 2 : 1) : G.m === 'lluvia' ? (b.oro ? 5 : 2) : b.val; if (G.m !== 'letras') G.sc[k] += pts;
+  ctx.FX.pop(C.x, C.y + 0.75, C.z + 0.3, limpia ? '¡LIMPIA! +' + pts : b.tabla ? '¡DE TABLERO! +' + pts : '+' + pts, limpia ? '#7CFF4D' : '#FFE600', 0.9);
+  if (G.racha[k] >= 3 && !ctx.P[k].cpu) ctx.ui.cue('¡' + G.racha[k] + ' seguidas!', true, 1400); if (!ctx.P[k].cpu) ctx.crowd(G.racha[k] >= 3 || b.val === 3 ? 'ole' : 'aplausos'); hud(); tras(b, true);
+}
+function fallo(b) { G.racha[b.k] = 0; if (!ctx.P[b.k].cpu && G.m === 'duelo') ctx.crowd('abucheo'); tras(b, false); }
+const luego = (ms, f) => { const id = G.id; setTimeout(function va() { if (id !== G.id || ctx.state !== 'play') return; if (ctx.paused) return setTimeout(va, 200); f(); }, ms); };
+function tras(b, ok) { if (b.id !== G.id || b.hecho) return; b.hecho = true; if (G.m === 'duelo') trasDuelo(b, ok); else if (G.m === 'triples') { /* el ritmo lo lleva el carrito */ } else if (G.m === 'letras') trasLetras(b, ok); }
+function toma(k, oro) { const m = (oro ? protoO : protoN).clone(); m.castShadow = !!ctx.sombras; ctx.S.add(m); G.mano = { m, k, oro }; G.turn = k; G.fase = 'llega'; G.carga = null; G.armado = false; }
+function apunta(k, cpuT) { G.fase = 'apunta'; G.t = 0; G.cpuHecho = false; G.cpuT = cpuT || rnd(1.3, 2.1); G.tapaT = undefined; const c = ctx, p = c.P[k]; if (p.cpu) return; if (!c.camOf(k)) G.carga = 0; const d = dist(p.av.scene.position); G.barra = { v: 0 }; pintaBarra();
+  if (G.tiros++ < 2) c.ui.cue(c.camOf(k) ? 'Baja las manos y lanza hacia arriba' : c.TOUCH ? 'Toca «Lanzar» cuando la barra esté en lo verde' : 'Oprime OK cuando la barra esté en lo verde', true, 2600); c.say(k, '¡Lanza!', true); }
+const errorCpu = () => { const p = [0.42, 0.56, 0.72][ctx.lvl]; return Math.random() < p ? rnd(-1, 1) * ancho() * 0.9 : (Math.random() < 0.5 ? -1 : 1) * (ancho() + rnd(0.02, 0.13)); };
+function accion(k) {
+  if (defiende(k)) return salta(k); if (G.fase === 'apunta' && !ctx.P[G.turn].cpu && ctx.P[G.turn].slot !== undefined && G.carga !== null && (G.turn === k || !ctx.modeInfo.two || k === 0) && G.t > 0.15) lanza(G.turn, G.barra ? G.barra.v : 0.5, rnd(-0.03, 0.03));
+}
+const defiende = (k) => G.def === k && !ctx.P[k].cpu && (G.fase === 'apunta' || G.fase === 'vuela');
+function salta(k) { G.saltos = G.saltos || []; if (ctx.t - (G.saltos[k] ?? -9) < 0.9) return; G.saltos[k] = ctx.t; if (G.def === k) G.tapaT = ctx.t; ctx.sfx.play('salto'); if (G.def === k && G.ult && G.fase === 'vuela' && !G.ult.fallo && G.ult.t < 0.16) G.ult.tapon = true; }
+
+// ---------- Barra de fuerza con la zona verde ----------
+const bEl = document.createElement('div'); bEl.style.cssText = 'position:fixed;left:26px;top:50%;transform:translateY(-50%);width:78px;padding:14px 0 10px;border-radius:26px;background:rgba(13,12,11,.88);z-index:5;display:none;flex-direction:column;align-items:center;gap:8px;font:700 14px "DM Sans",sans-serif'; bEl.innerHTML = '<div style="position:relative;width:30px;height:min(290px,46vh);border-radius:15px;background:#3a3f55;overflow:hidden"><i id="bz" style="position:absolute;left:0;right:0;background:#2fd06f"></i><i id="bv" style="position:absolute;left:0;right:0;bottom:0;background:#ff6900"></i><i id="bl" style="position:absolute;left:0;right:0;height:5px;background:#fff"></i></div><span>Fuerza</span>'; document.body.appendChild(bEl);
+const bz = document.getElementById('bz'), bv = document.getElementById('bv'), bl = document.getElementById('bl');
+function pintaBarra() {
+  const b = G.barra; if (!b || b.cam) { bEl.style.display = 'none'; return; } const id = ideal(dist(ctx.P[G.turn].av.scene.position)), w = ancho(); bEl.style.display = 'flex'; bz.style.bottom = (id - w) * 100 + '%'; bz.style.height = w * 200 + '%'; bv.style.height = Math.max(0, Math.min(b.v, id - w)) * 100 + '%'; bl.style.bottom = 'calc(' + b.v * 100 + '% - 2px)';
+}
+function hud() {
+  const c = ctx, r = G.reloj !== undefined ? Math.ceil(G.reloj) + ' s' : ''; if (G.fase !== 'apunta') bEl.style.display = 'none';
+  let h = ''; if (G.m === 'duelo') h = c.ui.pl(0, G.sc[0]) + `<span class="tag">A ${META} puntos</span>` + c.ui.pl(1, G.sc[1]); else if (G.m === 'triples') h = c.ui.pl(0, G.sc[0]) + `<span class="tag">${r}</span>` + c.ui.pl(1, G.sc[1]); else if (G.m === 'lluvia') h = c.ui.pl(0, G.sc[0]) + `<span class="tag">${r} · meta ${G.obj}</span>`;
+  else { const L = (k) => 'MIVIBRA'.split('').map((x, i) => `<b style="opacity:${i < G.let[k] ? 1 : 0.25};color:${i < G.let[k] ? '#ff6b6b' : '#fff'};font-size:20px;letter-spacing:2px">${x}</b>`).join(''); h = `<span class="pl"><i style="background:${c.P[0].color}"></i>${c.P[0].name}</span>${L(0)}<span class="tag">Repite el tiro</span>${L(1)}<span class="pl"><i style="background:${c.P[1].color}"></i>${c.P[1].name}</span>`; }
+  if (h !== hud.h) { hud.h = h; c.ui.score(h); } const mk = [G.m === 'letras' ? 'MIVIBRA'.slice(0, G.let[0]) || '-' : G.sc[0], G.m === 'letras' ? 'MIVIBRA'.slice(0, G.let[1]) || '-' : G.m === 'lluvia' ? G.obj : G.sc[1], r.replace(' s', ''), c.P[0].name, G.m === 'lluvia' ? 'Meta' : c.P[1].name], q = mk.join('|'); if (q !== hud.q) { hud.q = q; G.esc.marcador(...mk.map(String)); }
+}
+
+const gana = (k) => (ctx.P[k].name === 'Tú' ? '¡Ganaste!' : '¡Gana ' + ctx.P[k].name + '!');
+/** Fin: el que gana queda solo en el centro para celebrar */
+function fin(w, t, sub) { const g = Math.max(0, w), a = ctx.P[g].av.scene, b = ctx.P[1 - g].av.scene; if (G.mano) { ctx.S.remove(G.mano.m); G.mano = null; } G.ir = []; a.position.set(0, 0, -6.2); a.rotation.y = 0; b.position.set(2.7, 0, -7.4); b.rotation.y = -0.35; bEl.style.display = 'none'; if (G.marca) ctx.S.remove(G.marca); ctx.end(w, t, sub); }
+
+// ---------- Uno contra uno ----------
+const META = 21, PUESTOS = [[-2.6, -7.2], [2.6, -7.2], [0, -6.4], [-3.4, -8.8], [3.4, -8.8], [-1.6, -5.2], [1.8, -5.0], [0, -4.4], [-4.8, -6.8], [4.8, -6.8], [-3.4, -5.2], [3.4, -5.2]];
+function iniDuelo() { G.reloj = undefined; G.turn = 1; hud(); ctx.ui.big('¡A 21!', 'De cerca vale 2, de lejos vale 3', 1600); luego(1300, () => jugada(0)); }
+function jugada(k) {
+  const q = PUESTOS[Math.floor(rnd(0, PUESTOS.length))], dir = V(C.x - q[0], 0, C.z - q[1]).normalize(), o = 1 - k; toma(k); G.def = o; ir(k, q[0], q[1]); ir(o, q[0] + dir.x * 1.25 - dir.z * 0.42, q[1] + dir.z * 1.25 + dir.x * 0.42, V(q[0], 0, q[1])); hud();
+  esperaPuesto(k, () => { apunta(k); const c = ctx; if (!c.P[o].cpu) { c.ui.cue(c.P[o].name + ': ' + (c.camOf(o) ? 'salta con los brazos arriba cuando lance' : c.TOUCH ? 'toca para saltar cuando lance' : 'oprime OK para saltar cuando lance'), true, 2200); c.say(o, '¡Defiende! Salta', true); } });
+}
+function esperaPuesto(k, f) { const id = G.id, t0 = performance.now(); (function w() { if (id !== G.id || ctx.state !== 'play') return; if ((llego(k) && !ctx.paused) || performance.now() - t0 > 9000) return f(); setTimeout(w, 60); })(); }
+function trasDuelo(b, ok) {
+  G.def = -1; hud(); if (G.sc[b.k] >= META) { const k = b.k; return luego(900, () => fin(k, ctx.P[k].cpu ? 'Gana MiVibra' : gana(k), G.sc[0] + ' – ' + G.sc[1])); }
+  luego(ok ? 1000 : 700, () => jugada(1 - b.k));
+}
+// ---------- Concurso de triples ----------
+const CARROS = [[-5.4, -9.4], [-4.6, -6.3], [0, -4.0], [4.6, -6.3], [5.4, -9.4]];
+function iniTriples(k) {
+  (G.extra || []).forEach((o) => ctx.S.remove(o)); G.extra = []; G.turn = k; G.carro = 0; G.n = 0; G.rk = []; CARROS.forEach(([x, z], i) => { const g = new THREE.Group(), dir = V(C.x - x, 0, C.z - z).normalize(), m = E.mat('#e9ecf2'); for (const y of [0.62, 0.72]) [-0.13, 0.13].forEach((q) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.7, 6), m); b.rotation.x = Math.PI / 2; b.position.set(q, y - 0.05, 0); g.add(b); }); [-0.8, 0.8].forEach((q) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.68, 0.05), E.mat('#ff6900')); b.position.set(0, 0.34, q); g.add(b); });
+    const B = []; for (let j = 0; j < 5; j++) { const s = (j === 4 ? protoO : protoN).clone(); s.position.set(0, 0.83, -0.66 + j * 0.33); g.add(s); B.push(s); } g.position.set(x - dir.z * 0.85 * 1, 0, z + dir.x * 0.85); g.rotation.y = Math.atan2(dir.x, dir.z); ctx.S.add(g); G.extra.push(g); G.rk.push(B); });
+  G.def = -1; ir(k, CARROS[0][0], CARROS[0][1]); ir(1 - k, 6.4, -2.4); G.reloj = 60; G.corre = false; hud();
+  if (ctx.P[k].cpu) return triplesCpu(k);
+  ctx.ui.big(ctx.P[k].name, '25 balones, 60 segundos. El dorado vale doble', 2000); luego(2100, () => { G.corre = true; ctx.sfx.play('silbato'); sigTriple(k); });
+}
+function sigTriple(k) {
+  if (!G.corre && G.reloj <= 0) return; if (G.n >= 5) { G.n = 0; G.carro++; if (G.carro >= 5) { G.corre = false; return luego(1700, finReloj); } ir(k, CARROS[G.carro][0], CARROS[G.carro][1]); }
+  const j = G.n++, s = G.rk[G.carro][j]; if (s) s.visible = false; toma(k, j === 4); esperaPuesto(k, () => { if (!G.corre) return; apunta(k); G.espera = setInterval(() => { if (G.fase !== 'vuela') return; clearInterval(G.espera); luego(420, () => { if (G.corre) sigTriple(k); }); }, 40); });
+}
+function triplesCpu(k) { const obj = Math.round([rnd(6, 10), rnd(10, 16), rnd(16, 23)][ctx.lvl]); ctx.ui.cue('Turno de MiVibra', false, 2000); let n = 0; const paso = () => { if (n >= 9) { G.sc[k] = obj; hud(); return luego(1200, finTriples); } n++; const c = CARROS[Math.min(4, Math.floor(n / 2))]; ir(k, c[0], c[1]); toma(k, n % 5 === 0); G.sc[k] = Math.round(obj * (n - 1) / 9); hud(); esperaPuesto(k, () => { G.fase = 'apunta'; G.cpuHecho = true; G.t = 0; const s0 = G.sc[k]; lanza(k, ideal(dist(ctx.P[k].av.scene.position)) + errorCpu(), 0); G.ult.hecho = true; G.ult.k = k; luego(520, paso); }); }; G.reloj = 60; luego(900, paso); }
+function finTriples() { const [a, b] = G.sc, w = a === b ? 0 : a > b ? 0 : 1; fin(w, a === b ? '¡Empate!' : ctx.P[w].cpu ? 'Gana MiVibra' : gana(w), a + ' – ' + b + ' puntos'); }
+// ---------- Lluvia de balones ----------
+function iniLluvia() { G.reloj = 60; G.obj = [16, 26, 38][ctx.lvl]; G.corre = false; G.caen = []; G.prox = 0; G.meta = 0; G.turn = 0; G.tengo = false; ir(0, 0, -7.6); ir(1, 6.4, -2.4); hud(); ctx.ui.big('Lluvia de balones', 'Llega a ' + G.obj + ' puntos', 1900); luego(1900, () => { G.corre = true; ctx.ui.cue(ctx.camOf(0) ? 'Muévete de lado para atrapar y lanza hacia arriba' : ctx.TOUCH ? 'Mueve el dedo para atrapar; toca para lanzar' : '← → para atrapar · OK para lanzar', true, 3200); ctx.ui.keys('← → moverte · OK lanzar'); }); }
+function pasoLluvia(dt) {
+  if (!G.corre) return; const c = ctx, s = c.P[0].av.scene.position; if (c.camOf(0)) G.meta = clamp(c.body(0).x * 1.25, -3.4, 3.4); else { if (c.held.has('ArrowLeft')) G.meta = clamp(G.meta - dt * 5, -3.4, 3.4); if (c.held.has('ArrowRight')) G.meta = clamp(G.meta + dt * 5, -3.4, 3.4); }
+  G.ir[0] = { x: G.meta, z: -7.6, lado: 1, d: 0 };
+  G.prox -= dt; if (G.prox <= 0) { G.prox = [1.45, 1.15, 0.9][c.lvl] * (0.65 + G.reloj / 170); const oro = Math.random() < 0.2, m = (oro ? protoO : protoN).clone(); m.castShadow = !!c.sombras; const x = clamp((G.tengo ? 0 : s.x) + rnd(-2.6, 2.6), -3.3, 3.3); m.position.set(x, 6.4, -7.45); c.S.add(m); const so = E.blob(c.S, x, -7.45, 0.3, 0.4); G.caen.push({ m, oro, v: 0, so }); }
+  G.caen = G.caen.filter((b) => { b.v += 3.0 * dt; b.m.position.y -= (0.9 + b.v) * dt; b.m.rotation.x += dt * 3; const d = Math.abs(b.m.position.x - s.x);
+    if (!G.tengo && b.m.position.y < 2.0 && b.m.position.y > 0.7 && d < 0.62) { c.S.remove(b.m); c.S.remove(b.so); G.tengo = true; G.sc[0] += 1; c.sfx.play('guante', 0.5); c.FX.pop(s.x, 2.1, s.z, '¡Atrapado! +1', '#00E5FF', 0.45); toma(0, b.oro); apunta(0); hud(); return false; }
+    if (b.m.position.y < BR) { c.S.remove(b.so); c.S.remove(b.m); c.sfx.play('golpe', 0.3); return false; } return true; });
+  if (G.tengo && G.fase === 'vuela') { G.tengo = false; }
+}
+// ---------- MIVIBRA: repite el lanzamiento ----------
+function iniLetras() { G.reloj = undefined; G.let = [0, 0]; G.reto = null; hud(); ctx.ui.big('MIVIBRA', 'Si el otro encesta y tú no, ganas una letra. Con 7 pierdes', 2400); luego(2300, () => turnoLetras(0, null)); }
+function turnoLetras(k, reto) { G.def = -1; G.reto = reto; const q = reto ? reto.q : PUESTOS[Math.floor(rnd(0, PUESTOS.length))]; G.q = q; if (!G.marca) { G.marca = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 36), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9, depthWrite: false })); G.marca.rotation.x = -Math.PI / 2; G.marca.renderOrder = 3; } G.marca.position.set(q[0], 0.03, q[1]); ctx.S.add(G.marca); G.extra.push(G.marca);
+  toma(k); ir(k, q[0], q[1]); ir(1 - k, q[0] > 0 ? q[0] - 2.4 : q[0] + 2.4, q[1] + 1.2); hud(); ctx.ui.cue(reto ? ctx.P[k].name + ': repite ese tiro' : ctx.P[k].name + ' escoge el tiro', !ctx.P[k].cpu, 1800); esperaPuesto(k, () => apunta(k)); }
+function trasLetras(b, ok) {
+  const k = b.k, o = 1 - k; if (!G.reto) return luego(1000, () => (ok ? turnoLetras(o, { q: G.q, d: b.d }) : turnoLetras(o, null)));
+  if (!ok) { const n = b.d > 5.9 ? 2 : 1; G.let[k] = Math.min(7, G.let[k] + n); ctx.ui.big('MIVIBRA'.slice(0, G.let[k]), ctx.P[k].name + (n > 1 ? ' suma 2 letras' : ' suma una letra'), 1500); ctx.sfx.play('error'); hud(); if (G.let[k] >= 7) return luego(1500, () => fin(o, ctx.P[o].cpu ? 'Gana MiVibra' : gana(o), ctx.P[k].name + ' completó MIVIBRA')); }
+  luego(ok ? 1000 : 1500, () => turnoLetras(ok ? k : o, null));
+}
+function finReloj() {
+  clearInterval(G.espera); if (G.finY === G.id + '-' + G.turn) return; G.finY = G.id + '-' + G.turn; ctx.sfx.play('silbato'); if (G.mano) { ctx.S.remove(G.mano.m); G.mano = null; } G.fase = 'nada'; bEl.style.display = 'none';
+  if (G.m === 'lluvia') { G.caen.forEach((b) => { ctx.S.remove(b.m); ctx.S.remove(b.so); }); G.caen = []; return luego(1400, () => { let rec = 0; try { rec = +localStorage.getItem('mv-lluvia') || 0; if (G.sc[0] > rec) localStorage.setItem('mv-lluvia', G.sc[0]); } catch (e) {} const g = G.sc[0] >= G.obj; fin(g ? 0 : 1, G.sc[0] + ' puntos', G.sc[0] > rec ? '¡Récord nuevo!' : g ? '¡Lo lograste! Meta: ' + G.obj : 'La meta era ' + G.obj); }); }
+  if (G.m === 'triples') { const k = G.turn; luego(1500, () => { ctx.ui.big(ctx.P[k].name + ': ' + G.sc[k], '', 1500); luego(1600, () => (k === 0 ? iniTriples(1) : finTriples())); }); }
+}
+
+// ---------- Poses ----------
+function posa(c, k, av, dt) {
+  const s = av.scene, q = (G.ir || [])[k], corre = q && q.d > 0.3 && !q.lado && c.state === 'play', tira = c.t - (G.sueltaK === k ? G.sueltaT : -9), con = G.mano && G.mano.k === k, sal = (G.saltos || [])[k], ts = sal !== undefined ? (c.t - sal) / 0.62 : 9;
+  if (c.state !== 'play') { c.clip(k, 'Idle'); s.position.y = 0; return; }
+  c.clip(k, corre ? 'Run' : 'Idle');
+  let y = 0; if (tira < 0.62) y = Math.sin(clamp(tira / 0.62, 0, 1) * Math.PI) * 0.30; if (ts < 1) y = Math.sin(ts * Math.PI) * 0.42; s.position.y = y;
+  const cam = c.camOf(k), def = G.def === k, V3 = (x, yy, z) => c.at(k, x, yy, z), carga = con && G.fase === 'apunta' && G.barra && !cam ? G.barra.v : 0;
+  if (cam && !corre) { if (def && c.body(k)) { const B = c.body(k); if (B.take('jump') || (B.armsUp && !G.brazosArriba)) salta(k); G.brazosArriba = B.armsUp; } c.mirror(k, { arms: 1, spine: 0.7, head: 0.8, legs: q && q.lado ? 0 : 0.8 }); }
+  else if (tira < 0.55) { const u = clamp(tira / 0.16, 0, 1); c.reach(k, 'right', V3(-0.10, 1.35 + u * 0.75, 0.30), 1); c.reach(k, 'left', V3(0.16, 1.35 + u * 0.55, 0.28), 1); c.rot(k, 'spine', -0.08, 0, 0, 0.6); }
+  else if (con && !corre) { // bola al pecho; al cargar baja y flexiona
+    const baja = Math.sin(carga * Math.PI) * 0.14, h = av.humanoid.getNormalizedBoneNode('hips'); if (h) h.position.y -= baja; ['left', 'right'].forEach((l) => { c.rot(k, l + 'UpperLeg', -baja * 4.2, 0, 0, 0.9); c.rot(k, l + 'LowerLeg', baja * 8, 0, 0, 0.9); c.rot(k, l + 'Foot', -baja * 3.8, 0, 0, 0.9); });
+    const yy = 1.02 + carga * 0.22; c.reach(k, 'right', V3(-0.15, yy, 0.36), 1); c.reach(k, 'left', V3(0.15, yy, 0.36), 1); }
+  else if (def || ts < 1) { const e = ts < 1 ? 1 : 0.35 + Math.sin(c.t * 5 + k) * 0.08; c.reach(k, 'right', V3(-0.42, 1.15 + e * 0.75, 0.22), 1); c.reach(k, 'left', V3(0.42, 1.15 + e * 0.75, 0.22), 1); }
+  else if (G.m === 'lluvia' && k === 0) { c.reach(k, 'right', V3(-0.32, 1.45, 0.34), 1); c.reach(k, 'left', V3(0.32, 1.45, 0.34), 1); }
+  if (con) { const m = G.mano.m; if (corre) { const f = Math.abs(Math.sin(c.t * 7.5)); m.position.copy(V3(-0.42, BR + f * 0.72, 0.34)); c.reach(k, 'right', V3(-0.42, 0.55 + f * 0.42, 0.32), 1); if (f < 0.12 && c.t - (G.bote || 0) > 0.25) { G.bote = c.t; c.sfx.play('golpe', 0.35); } }
+    else if (cam) { const a = c.hand(k, 'left'), b = c.hand(k, 'right'); m.position.copy(a.add(b).multiplyScalar(0.5)); const o = V3(0, 0, 0.12).sub(V3(0, 0, 0)); m.position.add(o); }
+    else m.position.copy(V3(0, 1.04 + carga * 0.22 + 0.02, 0.44)); }
+}
+// ---------- Cámara ----------
+function camara(c) {
+  const k = G.turn, s = c.P[k].av.scene.position, d = V(C.x - s.x, 0, C.z - s.z).normalize(), l = V(-d.z, 0, d.x), hum = !c.P[k].cpu || c.P.every((p) => p.cpu);
+  if (G.m === 'lluvia') return [V(s.x * 0.45, 2.55, -2.9), V(s.x * 0.35, 1.95, -9), 5];
+  const b = G.fase === 'vuela' && G.ult && G.ult.t < 1.5 ? G.ult.p : null;
+  if (!hum && G.m === 'duelo') { const o = c.P[1 - k].av.scene.position; return [V(o.x, 0, o.z).addScaledVector(d, 2.0).addScaledVector(l, s.x > 0 ? -1.5 : 1.5).add(V(0, 2.0, 0)), V((s.x + o.x) / 2, 1.25 + (b ? Math.min(1.2, (b.y - 1.2) * 0.35) : 0), (s.z + o.z) / 2), 4]; }
+  const lado = s.x > 1.5 ? 1 : s.x < -1.5 ? -1 : -1, dd = Math.hypot(C.x - s.x, C.z - s.z), at = 3.5; return [V(s.x, 1.9, s.z).addScaledVector(d, -at).addScaledVector(l, lado * -1.15), V(lerp(s.x, C.x, 0.62), 1.62 + (dd < 4.5 ? 0.35 : 0), lerp(s.z, C.z, 0.62)), 4];
+}
+window.BAL = G;
+</script>
+</body>
+</html>

@@ -2470,6 +2470,7 @@ private fun playNowPublic(ctx: android.content.Context, t: Triple<String, String
 // ---------------- MiVibra Movimiento: deportes con tu cuerpo (el celular hace de cámara o de mando) ----------------
 private const val MOVE_BASE = "https://simank19.github.io/mivibra-tv/movimiento/"
 private val MOVE = listOf(
+    Triple("Baloncesto", "Nuevo · 4 minijuegos", "baloncesto/"),
     Triple("Baile", "Tus canciones", "baile/"), Triple("Carrera loca", "Poderes y trampas", "carrera/"), Triple("Tiro con arco", "Con viento", "arco/"),
     Triple("Boxeo", "3 asaltos", "boxeo/"), Triple("200 m con vallas", "Hasta 4 corredores", "vallas/"), Triple("100 m planos", "Hasta 4 corredores", "planos/"),
     Triple("Salto largo", "3 intentos", "salto/"), Triple("Fútbol", "Penales en el estadio", "futbol/"), Triple("Fútbol americano", "Reto del mariscal", "americano/"),

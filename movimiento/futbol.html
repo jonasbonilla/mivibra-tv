@@ -59,6 +59,7 @@ small{display:block;font-size:11px;letter-spacing:.2em;font-weight:800;color:#D6
 import * as THREE from 'three';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
+import { prepara, futbol } from '../mundos.js';
 import { Espejo, celebrate, facesCam, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
 import { createFX } from '../fx.js';
 import { makeSound } from '../sonido.js';
@@ -75,14 +76,14 @@ R.setPixelRatio(Math.min(devicePixelRatio, Q === 2 ? 1.75 : 1, (Q === 0 ? 960 : 
 R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = Q > 0; R.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(R.domElement);
 const S = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 400);
+const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 900);
 const FXC = createFX(THREE, S, cam, Q);   // efectos divertidos (fx.js)
 addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 
 // ---------- Estadio, arco y balón (medidas reales: arco de 7,32 × 2,44 m, penal a 11 m) ----------
 const GZ = -11, GW = 7.32, GH = 2.44;
 const BEACH = { M: (c, o) => E.mat(c, o), update: () => {} };   // escenario de las maquetas: estadio lleno
-{ const fans = E.stadium(S, { goalZ: GZ, Q, sponsors: await E.loadSponsors() }); BEACH.update = (t) => fans.tick(t); }
+{ prepara({ Q, R }); const fans = await futbol(S, { goalZ: GZ, arco: false, sponsors: await E.loadSponsors() }); BEACH.update = (t) => fans.tick(t); }
 const M = BEACH.M;
 const postM = M('#ffffff');
 [-1, 1].forEach((s) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GH, 10), postM); p.position.set(s * GW / 2, GH / 2, GZ); p.castShadow = Q > 0; S.add(p); });

@@ -47,8 +47,8 @@ def pesos(v,modo='todo'):
     for i,(n,y0) in enumerate(ys):
         nxt=sm(ys[i+1][1]-.035,ys[i+1][1]+.035,y) if i+1<len(ys) else np.zeros(len(v)); T[:,B[n]]+=prev*(1-nxt) if i else (1-nxt); prev=nxt if i==0 else prev*nxt
     # brazos
-    arm=sm(.085,.225,ax)*sm(.74,.86,y)*(y<1.06)
-    if modo=='tronco': arm=sm(.085,.235,ax)*sm(.72,.86,y)
+    ya=y+np.maximum(0,ax-.150)*1.6; arm=sm(.105,.215,ax)*sm(.815,.905,ya)*(y<1.06)
+    if modo=='tronco': arm=sm(.100,.225,ax)*sm(.805,.905,ya)
     e=sm(.332,.392,ax); h=sm(.515,.56,ax)
     for s,sd in ((1,'left'),(-1,'right')):
         on=arm*(x*s>0); W[:,B[sd+'UpperArm']]+=on*(1-e); W[:,B[sd+'LowerArm']]+=on*e*(1-h); W[:,B[sd+'Hand']]+=on*h

@@ -13,6 +13,7 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara, valle } from '../mundos.js';
 
 // Tiro con arco: 6 flechas cada uno a la diana de 30 m, con viento. Tensa, apunta y suelta.
 const TZ = -30, TY = 1.6, TS = 1.25, FACE = 0.62 * TS, SPOT = new THREE.Vector3(-0.1, 0, 3), GRAV = 9.8;
@@ -32,35 +33,26 @@ const ctx = await startGame({
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
   orbit: { c: [0, 1.6, -12], r: 16, y: 5 },
   onSound(c) { c.amb('aves', 0.18); c.amb('estadio-ambiente', 0.08); },
-  async scene({ S }) { const r = E.seeded(7);
-    E.sky(S, '#3b9bff', '#e3f6ff'); E.lights(S, { ground: '#5aa04a' }); E.clouds(S, 9, 220, 60, r);
-    const g = new THREE.PlaneGeometry(300, 300, 60, 60); g.rotateX(-Math.PI / 2); const P = g.attributes.position;
-    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, z < -60 ? (Math.sin(x * 0.04) + 1) * Math.min(12, (-60 - z) * 0.25) : 0); } g.computeVertexNormals();
-    S.add(new THREE.Mesh(g, E.mat('#5cc94f')));
-    const lanes = E.canvasTex(256, 256, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#6fd65a' : '#62cc4d'; c.fillRect(i * w / 8, 0, w / 8, h); } });
-    E.plane(S, 26, 70, new THREE.MeshToonMaterial({ map: lanes }), 0.005).position.z = -30;
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(26, 0.12), new THREE.MeshBasicMaterial({ color: '#ffffff' })); line.rotation.x = -Math.PI / 2; line.position.set(0, 0.01, 3.6); S.add(line);
+  async scene(c0) { const S = c0.S; prepara(c0); await valle(S, { dianas: false });
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.1), new THREE.MeshBasicMaterial({ color: '#ffffff' })); line.rotation.x = -Math.PI / 2; line.position.set(0, 0.03, 3.6); S.add(line);
     const face = E.canvasTex(256, 256, (c) => { const cols = ['#ffffff', '#ffffff', '#1b1b2a', '#1b1b2a', '#3a86ff', '#3a86ff', '#ff2e4d', '#ff2e4d', '#ffd166', '#ffd166']; for (let i = 0; i < 10; i++) { c.fillStyle = cols[i]; c.beginPath(); c.arc(128, 128, 124 - i * 12.2, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1.5; c.stroke(); } c.strokeStyle = '#1b1b2a'; c.beginPath(); c.moveTo(122, 128); c.lineTo(134, 128); c.moveTo(128, 122); c.lineTo(128, 134); c.stroke(); });
     const target = (x, z, s) => { const t = new THREE.Group(); t.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.5), E.mat('#e8c46a')));
       const f = new THREE.Mesh(new THREE.CircleGeometry(0.62, 48), new THREE.MeshBasicMaterial({ map: face })); f.position.z = 0.26; t.add(f);
       [-0.5, 0.5].forEach((lx) => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.08), E.mat('#8a5a33')); leg.position.set(lx, -0.85, -0.25); leg.rotation.x = 0.25; t.add(leg); });
       t.position.set(x, TY, z); t.scale.setScalar(s); S.add(t); E.blob(S, x, z, 0.9 * s, 0.25); return t; };
-    target(0, TZ, TS); target(-7, -45, 1.1); target(7, -55, 1.1);
+    target(0, TZ, TS); target(-5.6, -34, 1.1); target(6, -40, 1.1);
     const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 6), E.mat('#ffffff')); fp.position.set(6, 2.5, -14); S.add(fp);
     flagM = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9, 8, 1), new THREE.MeshBasicMaterial({ color: '#ff2e4d', side: THREE.DoubleSide })); flagM.position.set(6, 4.5, -14); flagM.geometry.translate(0.8, 0, 0); S.add(flagM);
-    const tp = []; for (let i = 0; i < 40; i++) { const s = i % 2 ? -1 : 1; tp.push([s * (16 + r() * 20), 0, -10 - r() * 60, 0.9 + r() * 0.8]); } E.trees(S, tp, 'round', r);
-    const spots = E.stands(S, { x: 15, z: -4, ry: -Math.PI / 2, w: 12, rows: 4, color: '#3a86ff', rnd: r, fill: 0.85 }).concat(E.stands(S, { x: -15, z: -4, ry: Math.PI / 2, w: 12, rows: 4, color: '#ff4d6d', rnd: r, fill: 0.85 }));
-    const fans = E.crowd(S, spots, { rnd: r });
     // arco y cuerda (se mueven con las manos del avatar)
     bow = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 24, 2.2), E.mat('#6b3a1f')); S.add(bow);
     string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffffff' })); string.frustumCulled = false; S.add(string);
     arrowProto = makeArrow('#ff2e4d');
     dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 }), 26); dots.frustumCulled = false; S.add(dots);
-    return { tick: (t) => { fans.tick(t); const p = flagM.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3 - t * 6) * 0.12 * (0.3 + Math.abs(G.wind))); p.needsUpdate = true; flagM.rotation.y = G.wind >= 0 ? 0 : Math.PI; } };
+    return { tick: (t) => { const p = flagM.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3 - t * 6) * 0.12 * (0.3 + Math.abs(G.wind))); p.needsUpdate = true; flagM.rotation.y = G.wind >= 0 ? 0 : Math.PI; } };
   },
-  setup(c) { c.P.forEach((p, k) => { p.av.scene.position.set(k ? -2.6 : SPOT.x, 0, k ? 5 : SPOT.z); p.av.scene.rotation.y = Math.PI / 2; }); },
+  setup(c) { if (c.sombras) c.P.forEach((p) => { p.av.scene.traverse((o) => { if (o.isMesh && o.name !== 'linea' && o.name !== 'cara') { o.castShadow = true; o.receiveShadow = true; } }); if (p.av.blob) p.av.blob.material.opacity *= 0.4; }); c.P.forEach((p, k) => { p.av.scene.position.set(k ? -2.6 : SPOT.x, 0, k ? 5 : SPOT.z); p.av.scene.rotation.y = Math.PI / 2; }); },
   frame(c, dt) { if (c.state !== 'play') return;
-    c.P.forEach((p, k) => { const me = k === G.turn, sc = p.av.scene, tx = me ? SPOT.x : -2.6, tz = me ? SPOT.z : 5.4; sc.position.x = lerp(sc.position.x, tx, 1 - Math.exp(-dt * 4)); sc.position.z = lerp(sc.position.z, tz, 1 - Math.exp(-dt * 4)); sc.rotation.y = me ? Math.PI / 2 : Math.PI * 0.85; }); },
+    c.P.forEach((p, k) => { const me = k === G.turn, sc = p.av.scene, tx = me ? SPOT.x : -3.4, tz = me ? SPOT.z : 1.4; sc.position.x = lerp(sc.position.x, tx, 1 - Math.exp(-dt * 4)); sc.position.z = lerp(sc.position.z, tz, 1 - Math.exp(-dt * 4)); sc.rotation.y = me ? Math.PI / 2 : Math.PI * 0.85; }); },
   start(c) { G.turn = 0; G.n = [0, 0]; G.sc = [[], []]; G.stuck.forEach((a) => c.S.remove(a)); G.stuck = []; nextShot(); },
   update(c, dt) {
     const k = G.turn, p = c.P[k];

@@ -13,6 +13,7 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara, ring } from '../mundos.js';
 
 // Boxeo de caricatura: 3 asaltos de 45 s. Golpea, cúbrete y esquiva. Gana por K.O. o por más energía al final.
 const FL = 1.01, ZA = [0.62, -0.62], ROUND_T = 45, ROUNDS = 3;
@@ -27,27 +28,8 @@ const ctx = await startGame({
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }],
   orbit: { c: [0, 1.8, 0], r: 6.5, y: 3.6 }, floorY: (p) => (Math.abs(p.x) < 3.5 && Math.abs(p.z) < 3.5 ? FL : 0),
   onSound(c) { c.amb('estadio-ambiente', 0.15); },
-  async scene({ S }) {
-    const r = E.seeded(5);
-    S.background = new THREE.Color('#0d0a1e');
-    E.lights(S, { sky: '#fff2e0', ground: '#2a1a40', hemi: 1.3, sunI: 2.4, dir: [0, 14, 3] });
-    E.plane(S, 60, 60, '#1a1430', -0.02);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(7.4, 1, 7.4), E.mat('#d62246')); base.position.y = 0.5; S.add(base);
-    const can = E.canvasTex(512, 512, (c, w, h) => { c.fillStyle = '#e9edf5'; c.fillRect(0, 0, w, h); c.fillStyle = '#3a86ff'; c.beginPath(); c.arc(w / 2, h / 2, 120, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(w / 2, h / 2, 90, 0, 7); c.fill(); c.fillStyle = '#FF2EA8'; c.font = '900 64px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MiVibra', w / 2, h / 2); });
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshToonMaterial({ map: can })); top.rotation.x = -Math.PI / 2; top.position.y = FL; S.add(top);
-    const cols = ['#ff4d6d', '#ffffff', '#3a86ff'], C = [[-3.4, -3.4], [3.4, -3.4], [3.4, 3.4], [-3.4, 3.4]];
-    C.forEach((p, i) => { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.6, 8), E.mat(i % 2 ? '#3a86ff' : '#ff4d6d')); post.position.set(p[0], 1.8, p[1]); S.add(post); });
-    for (let rr = 0; rr < 3; rr++) for (let i = 0; i < 4; i++) { const a = C[i], b = C[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), E.mat(cols[rr])); rope.rotation.z = Math.PI / 2; rope.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); rope.position.set((a[0] + b[0]) / 2, 1.3 + rr * 0.32, (a[1] + b[1]) / 2); S.add(rope); }
-    const beamM = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
-    [[-2.5, -2.5], [2.5, 2.5], [2.5, -2.5], [-2.5, 2.5]].forEach((p) => { const b = new THREE.Mesh(new THREE.ConeGeometry(2.4, 9, 16, 1, true), beamM); b.position.set(p[0] * 0.6, 5.5, p[1] * 0.6); S.add(b); const l = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 0.4, 10), E.mat('#2b2b45', { emissive: '#fff3c4', emissiveIntensity: 0.6 })); l.position.set(p[0] * 0.6, 10, p[1] * 0.6); S.add(l); });
-    const spots = []; for (let ring = 0; ring < 7; ring++) { const R = 7 + ring * 0.7; for (let a2 = 0; a2 < Math.PI * 2; a2 += 0.62 / R) { if (r() > 0.88) continue; spots.push([Math.cos(a2) * R, ring * 0.45, Math.sin(a2) * R, -a2 - Math.PI / 2]); } }
-    const stepsG = []; for (let ring = 0; ring < 7; ring++) { const g = new THREE.CylinderGeometry(7.4 + ring * 0.7, 7.4 + ring * 0.7, 0.45 * (ring + 1), 40, 1, true); g.translate(0, 0.45 * (ring + 1) / 2 - 0.45, 0); stepsG.push(g); }
-    S.add(new THREE.Mesh(E.mergeGeometries(stepsG), new THREE.MeshToonMaterial({ color: '#2a2148', side: THREE.DoubleSide })));
-    const fans = E.crowdFlat(S, spots, { rnd: r, fog: '#0d0a1e', fogAmt: 0.035 });
-    return { tick: (t) => fans.tick(t) };
-  },
-  setup(c) {
+  async scene(c) { prepara(c); return ring(c.S, { sponsors: c.sponsors, piso: FL }); },
+  setup(c) { if (c.sombras) c.P.forEach((p) => { p.av.scene.traverse((o) => { if (o.isMesh && o.name !== 'linea' && o.name !== 'cara') { o.castShadow = true; o.receiveShadow = true; } }); if (p.av.blob) p.av.blob.material.opacity *= 0.4; });
     c.P.forEach((p, k) => { p.av.scene.position.set(0, FL, ZA[k]); p.av.scene.rotation.y = k ? 0 : Math.PI;
       ['left', 'right'].forEach((s) => { const g = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), E.mat(gloveCol[k])); g.scale.set(1, 1.1, 1.25); c.hold(k, s, g); }); });
   },

@@ -13,6 +13,7 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara, tenis } from '../mundos.js';
 
 // Tenis en cancha: muerte súbita a 7 puntos (con 2 de ventaja). Tu avatar corre solo hacia la pelota; tú das el golpe y eliges el lado.
 const HW = 4.11, HL = 11.89, NET = 0.95, GR = 9.8, ZP = [11.6, -11.6];
@@ -27,25 +28,12 @@ const ctx = await startGame({
   orbit: { c: [0, 1, 0], r: 18, y: 8 },
   onSound(c) { c.amb('estadio-ambiente', 0.12); },
   async scene(c0) {
-    const S = c0.S, r = E.seeded(71);
-    E.sky(S, '#3d9bff', '#d6f1ff'); E.lights(S); E.clouds(S, 7, 200, 70, r);
-    E.plane(S, 120, 120, '#3fae6b', -0.02); E.plane(S, 22, 38, '#2f9e5b', -0.01);
-    const L = E.canvasTex(512, 1024, (c, w, h) => { c.fillStyle = '#2d6fd6'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 6; const sx = w / 11, sy = h / 23.8;
-      c.strokeRect(3, 3, w - 6, h - 6); c.beginPath(); c.moveTo(1.37 * sx, 0); c.lineTo(1.37 * sx, h); c.moveTo(w - 1.37 * sx, 0); c.lineTo(w - 1.37 * sx, h);
-      c.moveTo(1.37 * sx, h / 2 - 6.4 * sy); c.lineTo(w - 1.37 * sx, h / 2 - 6.4 * sy); c.moveTo(1.37 * sx, h / 2 + 6.4 * sy); c.lineTo(w - 1.37 * sx, h / 2 + 6.4 * sy); c.moveTo(w / 2, h / 2 - 6.4 * sy); c.lineTo(w / 2, h / 2 + 6.4 * sy); c.stroke(); });
-    E.plane(S, 11, 23.8, new THREE.MeshToonMaterial({ map: L }));
-    const net = E.canvasTex(256, 32, (c, w, h) => { c.strokeStyle = 'rgba(20,20,30,.9)'; c.lineWidth = 1.5; for (let x = 0; x < w; x += 6) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let y = 0; y < h; y += 6) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } c.fillStyle = '#fff'; c.fillRect(0, 0, w, 4); });
-    const nm = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 1), new THREE.MeshBasicMaterial({ map: net, transparent: true, side: THREE.DoubleSide })); nm.position.set(0, 0.5, 0); S.add(nm);
-    [-6.4, 6.4].forEach((x) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.07, 8), E.mat('#1b1b2a')); p.position.set(x, 0.53, 0); S.add(p); });
-    const fans = E.bowl(S, { w: 24, d: 40, gap: 1, rows: 8, rnd: r, color: '#24446e' });
-    const um = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), E.mat('#1b1b2a')); um.position.set(7.4, 1.1, 0); S.add(um);
-    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.6), E.mat('#2d6fd6')); chair.position.set(7.4, 2.2, 0); S.add(chair);
-    E.boards(S, 13, 30, r, c0.sponsors);
+    const S = c0.S; prepara(c0); const fans = await tenis(S, { sponsors: c0.sponsors });
     ballM = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 2), E.mat('#d8ff3a')); S.add(ballM);
     shadow = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3 })); shadow.rotation.x = -Math.PI / 2; S.add(shadow);
     return { tick: (t) => fans.tick(t) };
   },
-  setup(c) {
+  setup(c) { if (c.sombras) c.P.forEach((p) => { p.av.scene.traverse((o) => { if (o.isMesh && o.name !== 'linea' && o.name !== 'cara') { o.castShadow = true; o.receiveShadow = true; } }); if (p.av.blob) p.av.blob.material.opacity *= 0.4; });
     c.P.forEach((p, k) => { const g = new THREE.Group(); const head = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 6, 16), E.mat(k ? '#3a86ff' : '#ff4d6d')); head.scale.set(1, 1.25, 1); head.position.y = 0.38;
       const str = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide })); str.scale.set(1, 1.25, 1); str.position.y = 0.38;
       const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 6), E.mat('#1b1b2a')); hd.position.y = 0.12; g.add(head, str, hd); c.hold(k, 'right', g); rk[k] = g; });

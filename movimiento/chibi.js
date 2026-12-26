@@ -146,9 +146,20 @@ export async function buildChibi(rec, opts = {}) {
   // proporciones chibi: cabeza, manos y pies grandes
   const hueso = (n, k) => { if (av.bones[n]) av.bones[n].scale.setScalar(k); }; hueso('head', opts.tamCabeza || 1.24); ['left', 'right'].forEach((l) => { hueso(l + 'Hand', r.manos === 'guantes' ? 1.12 : 1.22); hueso(l + 'Foot', 1.08); });
   if (opts.escala) av.scene.scale.setScalar(opts.escala);
+  // Brazos de dibujo animado: al subirlos se estiran un poco y rodean la cabeza (que es grande) en vez de meterse en el pelo
+  const BR = ['left', 'right'].map((l) => { const u = av.bones[l + 'UpperArm'], c = av.bones[l + 'LowerArm'], h = av.bones[l + 'Hand']; return u && c && h ? { u, c, h, pc: c.position.clone(), ph: h.position.clone(), s: l === 'left' ? 1 : -1 } : null; }).filter(Boolean);
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), eje = new THREE.Vector3(), W0 = new THREE.Matrix4();
+  const brazos = () => {
+    if (opts.sinBrazos) return; BR.forEach((b) => { b.c.position.copy(b.pc); b.h.position.copy(b.ph); }); av.scene.updateMatrixWorld(true); W0.copy(av.scene.matrixWorld).invert(); const cab = av.bones.head; if (!cab) return; cab.getWorldPosition(v3).applyMatrix4(W0);
+    BR.forEach((b) => { b.u.getWorldPosition(v1).applyMatrix4(W0); b.h.getWorldPosition(v2).applyMatrix4(W0); const sube = Math.min(1, Math.max(0, (v2.y - v1.y) / 0.30)); if (sube <= 0) return;
+      const k = 1 + 0.42 * sube; b.c.position.copy(b.pc).multiplyScalar(k); b.h.position.copy(b.ph).multiplyScalar(k);
+      const L = v2.distanceTo(v1) * k, dx = (v2.x - v1.x) * k + v1.x - v3.x, dz = v2.z - v3.z, falta = 0.47 * sube * Math.max(0, 1 - Math.max(0, Math.abs(dz) - 0.16) / 0.26) - dx * b.s; if (falta <= 0 || L < 0.1) return;
+      // gira todo el brazo hacia afuera alrededor del eje que mira al frente del avatar
+      av.scene.getWorldQuaternion(qa); eje.set(0, 0, 1).applyQuaternion(qa); qb.setFromAxisAngle(eje, -b.s * Math.min(1.1, falta / L)); b.u.parent.getWorldQuaternion(qc); b.u.quaternion.premultiply(qc.clone().invert().multiply(qb).multiply(qc)); });
+  };
   // parpadeo
   const abierta = cm.map; let cerrada = null, sig = 1.5 + Math.random() * 3, antes = 0; const upd = av.update;
-  av.update = (dt) => { upd(dt); const t = performance.now() / 1000, d = Math.min(0.1, t - (antes || t)); antes = t; sig -= d; const c = sig < 0; if (sig < -0.13) sig = 2.2 + Math.random() * 3.6; if (c && !cerrada) cerrada = pinta(true); const w = c ? cerrada : abierta; if (cm.map !== w) cm.map = w; };
+  av.update = (dt) => { upd(dt); brazos(); const t = performance.now() / 1000, d = Math.min(0.1, t - (antes || t)); antes = t; sig -= d; const c = sig < 0; if (sig < -0.13) sig = 2.2 + Math.random() * 3.6; if (c && !cerrada) cerrada = pinta(true); const w = c ? cerrada : abierta; if (cm.map !== w) cm.map = w; };
   av.setColor = () => {}; const quita = av.dispose; av.dispose = () => { tex.forEach((t) => t.dispose()); av.scene.traverse((o) => { if (o.material) { if (o.material.dispose) o.material.dispose(); } }); base.forEach((o) => o.geometry.dispose()); };
   return av;
 }

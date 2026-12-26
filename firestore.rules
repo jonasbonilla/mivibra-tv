@@ -15,6 +15,10 @@ service cloud.firestore {
       allow read: if allowed();
       allow write: if admin();
     }
+    // Logos y marcas de MiVibra Movimiento: los juegos los leen sin iniciar sesión (solo el superadministrador los cambia, por la regla de arriba)
+    match /app/patrocinadores {
+      allow get: if true;
+    }
     // Perfiles, favoritos, historial y "continuar viendo" de cada usuario
     match /mivibra/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid && allowed();

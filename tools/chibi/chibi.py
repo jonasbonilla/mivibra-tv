@@ -3,7 +3,7 @@
 import numpy as np, json, struct, sys, os
 from skimage.measure import marching_cubes
 import fast_simplification as fs
-OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'piezas'); SRC='/home/claude/mivibra-tv/movimiento/cuerpos/muneco.glb'
+OUT=os.environ.get('SALIDA') or os.path.join(os.path.dirname(os.path.abspath(__file__)),'piezas'); PRE=os.environ.get('PRE',''); SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','movimiento','cuerpos','muneco.glb')
 V=lambda *a:np.array(a,float)
 ln=lambda p:np.sqrt((p*p).sum(-1))
 def sph(p,c,r): return ln(p-V(*c))-r
@@ -88,20 +88,20 @@ class Glb:
         j['buffers']=[{'byteLength':len(s.b)}]; t=json.dumps(j,separators=(',',':')).encode(); t+=b' '*(-len(t)%4); open(p,'wb').write(struct.pack('<III',0x46546C67,2,28+len(t)+len(s.b))+struct.pack('<II',len(t),0x4E4F534A)+t+struct.pack('<II',len(s.b),0x004E4942)+bytes(s.b)); print(p,os.path.getsize(p)//1024,'KB')
 # ------------ cabeza
 def craneo(p):
-    q=mir(p); d=ell(q,(0,1.335,-.045),(.268,.250,.258)); d=su(d,ell(q,(0,1.215,.000),(.228,.150,.205)),.09); d=su(d,ell(q,(0,1.105,.075),(.085,.052,.085)),.10); d=su(d,ell(q,(.128,1.175,.098),(.092,.075,.085)),.07); return d
+    q=mir(p); d=ell(q,(0,1.335,-.045),(.268,.250,.258)); d=su(d,ell(q,(0,1.215,.000),(.216,.146,.200)),.09); d=su(d,ell(q,(0,1.098,.086),(.062,.044,.075)),.10); d=su(d,ell(q,(.122,1.182,.094),(.092,.074,.086)),.075); return d
 def cabeza(p):
     q=mir(p); d=craneo(p)
-    d=ss(d,ell(q,(.108,1.262,.262),(.075,.070,.045)),.05)                      # cuencas suaves
-    d=su(d,ell(q,(0,1.196,.214),(.015,.013,.022)),.028)                          # naricita
+    d=ss(d,ell(q,(.102,1.246,.272),(.090,.085,.045)),.055)                      # cuencas suaves
+    d=su(d,ell(q,(0,1.176,.216),(.012,.010,.018)),.026)                          # naricita
     o=ell(q,(.262,1.222,-.038),(.026,.056,.042)); o=ss(o,ell(q,(.288,1.226,-.026),(.018,.036,.024)),.012); d=su(d,o,.018)
     return su(d,rc(p,(0,.985,-.045),(0,1.12,-.04),.060,.062),.03)
 def mano(q):
-    a=np.stack([q[...,0],q[...,1]-.922,q[...,2]-Z0],-1); d=ell(a,(.592,-.002,.002),(.050,.031,.043))
+    a=np.stack([q[...,0],q[...,1]-.922,q[...,2]-Z0],-1); d=ell(a,(.592,-.002,.002),(.053,.035,.046))
     for z,l,r in ((.031,.047,.0145),(.011,.054,.0152),(-.010,.050,.0148),(-.029,.040,.0135)): 
         f=np.minimum(rc(a,(.625,.0,z),(.625+l*.55,-.004,z*1.08),r*1.04,r),rc(a,(.625+l*.55,-.004,z*1.08),(.625+l,-.017,z*1.08),r,r*.93)); d=su(d,f,.010)
     t=np.minimum(rc(a,(.572,-.006,.034),(.604,-.012,.062),.0175,.016),rc(a,(.604,-.012,.062),(.632,-.016,.069),.016,.0145)); return su(d,t,.014)
-def brazo(q): d=su(rc(q,(.12,.922,Z0),(.362,.922,Z0),.045,.038),rc(q,(.362,.922,Z0),(.55,.922,Z0),.038,.030),.02); return su(d,mano(q),.02)
-def pierna(q): return su(rc(q,(.092,.50,-.047),(.107,.299,-.052),.068,.052),rc(q,(.107,.299,-.052),(.119,.075,-.075),.052,.040),.025)
+def brazo(q): d=su(rc(q,(.12,.922,Z0),(.362,.922,Z0),.050,.043),rc(q,(.362,.922,Z0),(.55,.922,Z0),.043,.036),.02); return su(d,mano(q),.02)
+def pierna(q): return su(rc(q,(.092,.50,-.047),(.107,.299,-.052),.070,.058),rc(q,(.107,.299,-.052),(.119,.075,-.075),.058,.045),.025)
 def torso(q,e=0):
     d=ell(q,(0,.865,-.046),(.150+e,.125+e,.108+e)); d=su(d,ell(q,(0,.665,-.046),(.133+e,.135+e,.104+e)),.09); return d
 def cuerpo(p): q=mir(p); return U(su(su(torso(q),brazo(q),.035),rc(p,(0,.95,-.046),(0,1.03,-.045),.066,.058),.03),pierna(q))
@@ -121,8 +121,8 @@ def corte(d,g,r=.006): return -su(-d,-g,r)      # intersección suave
 def tubo(d,hueco,plano,r=.005): return corte(ss(d,hueco,.004),plano,r)
 def camiseta(p):
     q=mir(p); y=q[...,1]; b=torso(q,.020); b=su(b,ell(q,(0,.60,-.046),(.156,.09,.126)),.06); m=rc(q,(.13,.925,Z0),(.285,.915,Z0),.072,.069); d=su(b,m,.035)+arruga(p)
-    h=su(torso(q,.004),rc(q,(.1,.922,Z0),(.5,.922,Z0),.053,.050),.03); d=tubo(d,h+np.where(y>.70,.02*sm(.70,.80,y)*0,0),np.maximum(.562-y,q[...,0]-.290)); d=ss(d,rc(p,(0,.965,-.04),(0,1.10,-.03),.079,.088),.008)
-    c=tor(p,(0,1.006,-.040),.080,.0125,1,1,.98); return su(d,c,.006)
+    h=su(torso(q,.004),rc(q,(.1,.922,Z0),(.5,.922,Z0),.053,.050),.03); d=tubo(d,h+np.where(y>.70,.02*sm(.70,.80,y)*0,0),np.maximum(.562-y,q[...,0]-.290)); d=ss(d,rc(p,(0,.965,-.04),(0,1.10,-.03),.070,.082),.008)
+    c=tor(p,(0,.999,-.040),.074,.0125,1,1.04,1.0); return su(d,c,.010)
 def sin_mangas(p):
     q=mir(p); y=q[...,1]; b=torso(q,.020); b=su(b,ell(q,(0,.60,-.046),(.156,.09,.126)),.06)+arruga(p); d=tubo(b,torso(q,.004),.562-y); d=ss(d,rc(q,(.148,.925,Z0),(.4,.95,Z0),.066,.09),.010); return su(ss(d,rc(p,(0,.94,-.03),(0,1.10,-.02),.088,.10),.008),0*d+9,.001)
 def chaqueta(p):
@@ -143,12 +143,12 @@ def falda(p):
     y=p[...,1]; th=np.arctan2(p[...,0],p[...,2]+.046); R=np.sqrt((p[...,0]/1.06)**2+((p[...,2]+.046)/.92)**2); r=.128+.30*sm(.62,.36,y)*.34+.010*np.cos(th*18)*sm(.60,.40,y); d=np.maximum(np.abs(R-r)-.006,np.maximum(.375-y,y-.612)); return su(d,tor(p,(0,.606,-.046),.127,.014,1,1,.82),.008)
 def tenis_(p):
     q=mir(p); a=.10; c=np.stack([(q[...,0]-.121)*np.cos(a)-(q[...,2]-.0)*np.sin(a),q[...,1],(q[...,0]-.121)*np.sin(a)+(q[...,2]-.0)*np.cos(a)],-1); z=c[...,2]
-    up=su(ell(c,(0,.060,.062),(.062,.052,.098)),ell(c,(0,.066,-.070),(.055,.066,.075)),.05); up=su(up,rc(c,(0,.09,-.072),(0,.135,-.070),.056,.054),.02); up=ss(up,rc(c,(0,.128,-.068),(0,.22,-.066),.043,.047),.006); up=su(up,box(c,(0,.112,.006),(.028,.034,.011),.010)*1.0,.012)
-    w=.062+.006*np.cos(z*9); s=np.maximum(np.sqrt((c[...,0]/(.066-.10*np.maximum(z-.09,0)))**2+((z-.004)/.158)**2)-1,0*z)*0; so=box(c,(0,.022,-.004),(.064,.022,.150),.0); R=np.sqrt((c[...,0]/.070)**2+((z+.002)/.160)**2); sol=np.maximum((R-1)*.068,np.abs(c[...,1]-.021)-.017)-.004
+    up=su(ell(c,(0,.062,.070),(.071,.058,.104)),ell(c,(0,.066,-.070),(.062,.068,.078)),.05); up=su(up,rc(c,(0,.09,-.072),(0,.135,-.070),.065,.064),.02); up=ss(up,rc(c,(0,.128,-.068),(0,.22,-.066),.052,.056),.006); up=su(up,box(c,(0,.112,.006),(.028,.034,.011),.010)*1.0,.012)
+    w=.062+.006*np.cos(z*9); s=np.maximum(np.sqrt((c[...,0]/(.066-.10*np.maximum(z-.09,0)))**2+((z-.004)/.158)**2)-1,0*z)*0; so=box(c,(0,.022,-.004),(.064,.022,.150),.0); R=(np.abs(c[...,0]/(.080+.004*np.sin(z*14)))**2.4+np.abs((z-.004)/.172)**2.4)**(1/2.4); sol=np.maximum((R-1)*.078,np.abs(c[...,1]-.022)-.019)-.004
     lac=9+0*z
-    for i in range(4): zz=.050-.021*i; yy=.104+.0085*i; lac=np.minimum(lac,rc(c,(-.030,yy-.006,zz),(0,yy+.006,zz-.003),.0052,.0055)); lac=np.minimum(lac,rc(c,(0,yy+.006,zz-.003),(.030,yy-.006,zz),.0055,.0052))
+    for i in range(4): zz=.050-.021*i; yy=.110+.0085*i; lac=np.minimum(lac,rc(c,(-.030,yy-.006,zz),(0,yy+.006,zz-.003),.0052,.0055)); lac=np.minimum(lac,rc(c,(0,yy+.006,zz-.003),(.030,yy-.006,zz),.0055,.0052))
     return su(U(su(up,sol,.004)),lac,.003)
-def medias(p): q=mir(p); d=rc(q,(.113,.215,-.060),(.119,.075,-.075),.0505,.046)+.0016*np.sin(q[...,1]*260); return np.maximum(d,q[...,1]-.222)-.002
+def medias(p): q=mir(p); d=rc(q,(.111,.225,-.058),(.119,.075,-.075),.0590,.052)+.0014*np.sin(q[...,1]*230); d=np.maximum(d,q[...,1]-.226)-.002; w=np.maximum(np.abs(rc(q,(.111,.225,-.058),(.119,.075,-.075),.0665,.060)),np.abs(q[...,1]-.205)-.022)-.006; return su(d,w,.006)
 # ------------ pelo
 CL=.0
 def linea(p,alto=1.40,pat=.0):   # frontera del pelo: frente alta, baja por detrás de la oreja
@@ -158,17 +158,24 @@ def mechon(d,p,pts,rad,k=.012): return su(d,bez(p,pts,rad),k)
 def flequillo(d,p,L,k=.010):
     for a,c,b,r in L: d=mechon(d,p,(a,c,b),r,k)
     return d
+def fleco(d,p,L,z0=.13,y0=1.52,k=.011):   # flequillo de mechones en punta: (x en la frente, x de la punta, alto de la punta, grosor)
+    for x0,x1,yy,r in L: d=mechon(d,p,((x0*.55,y0,z0),(x0*1.08,1.462,.262-.5*x0*x0),(x1,yy,.236-1.0*x1*x1)),(r*.95,r*1.05,r*.72,.005),k)
+    return d
 def h_corto(p):
-    d=gorro(p,.024,1.41); R=np.random.RandomState(4)
-    for x0,x1,yy,r in ((-.17,-.215,1.305,.040),(-.10,-.150,1.315,.046),(-.02,-.062,1.330,.048),(.06,.045,1.330,.048),(.13,.145,1.315,.044),(.185,.225,1.300,.038)): d=mechon(d,p,((x0*.7,1.50,.13),(x0*1.1,1.45,.245),(x1,yy,.232)),(r*.9,r,r*.75,.007),.012)
-    W=V(.03,1.585,-.13); o=V(0,1.33,-.045)
-    for i in range(13):   # capas que nacen del remolino y siguen la cabeza
-        t=i/13*2*np.pi+.2; dr=V(np.sin(t),0,np.cos(t)); fr=dr[2]>.35; L=.30 if fr else .37+.05*R.rand()
+    d=gorro(p,.030,1.41); o=V(0,1.335,-.045)
+    d=fleco(d,p,((-.17,-.232,1.265,.046),(-.095,-.150,1.290,.054),(-.01,-.050,1.318,.056),(.075,.062,1.302,.054),(.160,.200,1.270,.048)))
+    # corona: mechones grandes que salen del remolino y levantan la punta
+    for t,l,sal,r in ((.55,1.15,.050,.070),(1.35,1.50,.062,.078),(2.05,1.85,.066,.082),(2.75,2.02,.060,.084),(3.5,2.02,.060,.084),(4.2,1.85,.066,.082),(4.95,1.50,.062,.078),(5.75,1.15,.050,.070)):
         P=[]
-        for k,sal in ((0,.0),(.45,.030),(.8,.040),(1,.062)):
-            q=W+dr*L*k+V(0,-.02*k-.42*(L*k)**2*2.2,0); u=(q-o)/np.linalg.norm(q-o); P.append(o+u*(.262+sal*(.8+.4*R.rand())))
-        d=mechon(d,p,tuple(tuple(x) for x in P[1:]) if False else (tuple(P[0]),tuple(P[2]),tuple(P[3])),(.050,.070,.012),.016)
-    for s in (-1,1): d=mechon(d,p,((s*.235,1.36,.035),(s*.272,1.29,.045),(s*.262,1.205,.040)),(.034,.028,.006),.012)
+        for k,e in ((.10,.030),(.60,.034),(1.,sal)):
+            u=l*k; c=V(np.sin(t)*np.sin(u),np.cos(u),np.cos(t)*np.sin(u)); w=V(0,np.cos(-.32),np.sin(-.32)); c=V(c[0],c[1]*np.cos(.32)-c[2]*np.sin(.32)*-1*0+c[1]*0,c[2]-np.sin(.32)*c[1]); c/=np.linalg.norm(c); P.append(tuple(o+c*V(.268,.250,.258)*1.0+c*e))
+        d=mechon(d,p,P,(r*.62,r*.80,.005),.014)
+    for s in (-1,1): d=mechon(d,p,((s*.232,1.37,.050),(s*.282,1.28,.062),(s*.262,1.170,.058)),(.040,.034,.005),.012)
+    return d
+def h_bajo(p):   # lo que asoma debajo de una gorra
+    d=gorro(p,.026,1.40); d=fleco(d,p,((-.17,-.225,1.275,.040),(-.085,-.125,1.305,.044),(.0,-.030,1.318,.044),(.085,.080,1.305,.044),(.165,.210,1.275,.040)),.16,1.47)
+    for s in (-1,1): d=mechon(d,p,((s*.240,1.36,.035),(s*.285,1.26,.045),(s*.262,1.160,.045)),(.042,.036,.005),.012)
+    for x in (-.17,-.06,.06,.17): d=mechon(d,p,((x*.9,1.30,-.255+.6*x*x),(x*1.05,1.20,-.300+.9*x*x),(x*1.15,1.085,-.262+.8*x*x)),(.055,.050,.006),.014)
     return d
 def h_copete(p):
     d=corte(craneo(p)-.011,linea(p,1.415)-p[...,1],.006)
@@ -211,7 +218,7 @@ def h_trenzas(p):
     for x0,x1,yy,r in ((-.15,-.215,1.29,.040),(-.075,-.115,1.325,.046),(0,0,1.335,.046),(.075,.115,1.325,.046),(.15,.215,1.29,.040)): d=mechon(d,p,((x0*.5,1.53,.11),(x0,1.46,.255),(x1,yy,.228)),(r,r,r*.8,.010),.011)
     for i in range(7): t=i/6; c=(.255+.045*np.sin(t*2),1.225-.40*t,-.075+.05*t); d=su(d,ell(q,c,(.050-.012*t,.044,.046-.010*t)),.006)
     return su(d,ell(q,(.292,.79,-.022),(.026,.040,.024)),.008)
-PELO=[('corto',h_corto),('copete',h_copete),('afro',h_afro),('rizado',h_rizado),('bob',h_bob),('largo',h_largo),('cola',h_cola),('monos',h_monos),('cresta',h_cresta),('trenzas',h_trenzas)]
+PELO=[('corto',h_corto),('bajo',h_bajo),('copete',h_copete),('afro',h_afro),('rizado',h_rizado),('bob',h_bob),('largo',h_largo),('cola',h_cola),('monos',h_monos),('cresta',h_cresta),('trenzas',h_trenzas)]
 # ------------ accesorios de cabeza y manos
 def gorra(p):
     d=np.maximum(craneo(p)-.040,1.395-.10*sm(.05,-.2,p[...,2])-p[...,1]); d=ss(d,craneo(p)-.028,.004); v=np.stack([p[...,0],p[...,1]-1.408+.55*np.maximum(p[...,2]-.20,0)**1.5+.55*p[...,0]**2,p[...,2]],-1); R=np.sqrt((v[...,0]/.225)**2+((v[...,2]-.165)/.235)**2); vi=np.maximum(np.maximum((R-1)*.2,np.abs(v[...,1])-.0115),.12-v[...,2])-.004; return U(su(d,vi,.008),sph(p,(0,1.628,-.045),.016))
@@ -231,17 +238,17 @@ if __name__=='__main__':
     sel=sys.argv[1:]
     if not sel or 'cuerpo' in sel:
         G=Glb(); G.add('piel',g(lambda p:U(cuerpo(p)),((-.74,.03,-.26),(.74,1.08,.16)),9000)); G.add('cabeza',g(cabeza,HD,7000,H*.8),'cabeza'); G.add('cara',cara(),'cabeza')
-        G.save(OUT+'/base.glb')
+        G.save(OUT+'/'+PRE+'base.glb')
     if not sel or 'ropa' in sel:
         G=Glb()
         for n,f,b,c in (('camiseta',camiseta,((-.34,.52,-.26),(.34,1.06,.16)),6500),('sin_mangas',sin_mangas,((-.24,.52,-.26),(.24,1.06,.16)),4500),('chaqueta',chaqueta,((-.56,.50,-.28),(.56,1.10,.18)),10500),('sudadera',sudadera,((-.56,.50,-.30),(.56,1.12,.18)),10500)): G.add(n,g(f,b,c,H*.75),'tronco')
-        for n,f,b,c in (('corto',corto,((-.26,.30,-.24),(.26,.66,.14)),4500),('largo',largo,((-.24,.10,-.24),(.24,.66,.14)),7000),('falda',falda,((-.28,.35,-.30),(.28,.65,.20)),6000),('medias',medias,((-.2,.03,-.16),(.2,.25,.02)),1800),('tenis',tenis_,((-.24,-.01,-.20),(.24,.17,.20)),9000)): G.add(n,g(f,b,c,H*.65))
-        G.save(OUT+'/ropa.glb')
+        for n,f,b,c in (('corto',corto,((-.26,.30,-.24),(.26,.66,.14)),4500),('largo',largo,((-.24,.10,-.24),(.24,.66,.14)),7000),('falda',falda,((-.28,.35,-.30),(.28,.65,.20)),6000),('medias',medias,((-.22,.03,-.17),(.22,.25,.04)),2400),('tenis',tenis_,((-.25,-.01,-.21),(.25,.18,.22)),9000)): G.add(n,g(f,b,c,H*.65))
+        G.save(OUT+'/'+PRE+'ropa.glb')
     if not sel or 'pelo' in sel:
         G=Glb()
         for n,f in PELO: G.add(n,g(f,HG,9000 if n!='rizado' else 11000,H*1.05),'cabeza')
-        G.save(OUT+'/pelo.glb')
+        G.save(OUT+'/'+PRE+'pelo.glb')
     if not sel or 'acc' in sel:
         G=Glb()
         for n,f,c in (('gorra',gorra,5000),('gorro',gorro_lana,6500),('banda',banda,3000),('audifonos',audifonos,4500),('gafas',gafas,4000),('lentes',lentes,700),('visor',visor,2500),('corona',corona,4500)): G.add(n,g(f,HG if n!='gorra' else (HG[0],(HG[1][0],HG[1][1],.44)),c,H*.62),'cabeza')
-        G.add('guantes',g(guantes,((-.76,.80,-.20),(.76,1.06,.10)),6500,H*.8)); G.add('munequeras',g(munequeras,((-.56,.85,-.14),(.56,1.0,.04)),1600,H*.7)); G.save(OUT+'/acc.glb')
+        G.add('guantes',g(guantes,((-.76,.80,-.20),(.76,1.06,.10)),6500,H*.8)); G.add('munequeras',g(munequeras,((-.56,.85,-.14),(.56,1.0,.04)),1600,H*.7)); G.save(OUT+'/'+PRE+'acc.glb')

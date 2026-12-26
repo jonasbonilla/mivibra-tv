@@ -6,12 +6,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadAnims, Animator } from '/movimiento/anim.js';
 import { reachArm } from '/movimiento/espejo.js';
 import * as E from '/movimiento/estilo.js';
-import * as CH from './chibi.js';
+import * as CH from '/movimiento/chibi.js';
 let MU = {}; try { MU = await import('./mundos.js'); } catch (e) { console.log('mundos:', e.message); }
 const A = await loadAnims(); window.CLIPS = Object.keys(A);
-const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); window._r = r; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.prepend(r.domElement);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); window._r = r; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.toneMappingExposure = 1; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.prepend(r.domElement);
 const pm = new THREE.PMREMGenerator(r); window.roomEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture; window.skyEnv = (S2) => pm.fromScene(S2, 0.01, 0.1, 1000).texture;
-window.mk = async (rec, q) => { const a = await CH.construir(rec, q); a.anim = new Animator(a, A); return a; };
+window.mk = async (rec, q) => { const a = await CH.buildChibi(Object.assign({v:2},rec), { lite: q === 0 }); a.anim = new Animator(a, A); return a; };
 window.pose = (a, clip, t) => { a.anim.play(clip, { fade: 0 }); a.anim.fade = 1; a.anim.prev = null; a.anim.setTime(t); a.anim.update(0.0001); a.update(0); };
 Object.assign(window, { THREE, E, MU, CH, reachArm });
 window.shot = (S, cam, w, h, bg) => { r.setPixelRatio(1); r.setSize(w, h); r.setClearColor(bg || '#000', bg ? 1 : 0); cam.aspect = w / h; cam.updateProjectionMatrix(); r.render(S, cam); return r.info.render.calls + ' piezas, ' + r.info.render.triangles + ' triángulos'; };

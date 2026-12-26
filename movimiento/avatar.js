@@ -370,7 +370,7 @@ export function setEyeStyle(st) { makeFace.style = st; }
 makeFace.style = 'pintada';   // elegido: ojos almendrados con delineado, cejas arqueadas y labios (cara pintada)
 // En los juegos los personajes miden ~1,4 (el muñeco mide 1,5 con su cabeza grande)
 export async function build(recipe, opts = {}) {
-  return buildMuneco(fixMuneco(recipe), { lite: !!opts.lite, escala: 0.93 });
+  return buildMuneco(fixMuneco(recipe), { lite: !!opts.lite, escala: 0.93, tamCabeza: 1.15 });
 }
 export async function buildLegacy(recipe, opts = {}) {
   if (recipe && recipe.anime) return buildAnime(recipe, { lite: !!opts.lite, escala: 0.81 });

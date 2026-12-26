@@ -263,7 +263,7 @@ export function boards(scene, w, d, rnd, sponsors = SPONSORS, sides = [1, 1, 1, 
   const n = sponsors.length;
   const tex = canvasTex(256 * n, 64, (c, W, H) => {
     sponsors.forEach((s, i) => { const x = i * 256; c.fillStyle = s.bg; c.fillRect(x, 0, 256, H);
-      if (s.img) c.drawImage(s.img, x + 16, 6, 224, 52);
+      if (s.img && s.img.width) { const k = Math.min(224 / s.img.width, 52 / s.img.height), a = s.img.width * k, b = s.img.height * k; c.drawImage(s.img, x + 128 - a / 2, 32 - b / 2, a, b); }
       else { c.fillStyle = s.fg; c.font = '900 30px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s.name, x + 128, H / 2 + 2, 236); }
       c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + 254, 0, 2, H); });
   });
@@ -277,9 +277,20 @@ export function boards(scene, w, d, rnd, sponsors = SPONSORS, sides = [1, 1, 1, 
 }
 
 // Patrocinadores: el administrador los configura (lista de {name,bg,fg,img}); se leen de la app o de patrocinadores.json
+const conLogo = (list) => Promise.all(list.map((s) => s.logo ? new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { s.img = i; ok(); }; i.onerror = ok; i.src = s.logo; }) : 0)).then(() => list);
+const enTiempo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tarda')), ms))]);
+// Las que sube el administrador en MiVibra Movimiento › Logos y marcas (documento app/patrocinadores, de lectura pública)
+async function deLaNube() {
+  const t = await (await fetch('https://simank19.github.io/mivibra-tv/panel/config.js')).text(), f = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)).firebase;
+  const r = await fetch('https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(f.projectId) + '/databases/(default)/documents/app/patrocinadores?key=' + encodeURIComponent(f.apiKey)); if (!r.ok) return null;
+  const l = JSON.parse((await r.json()).fields.json.stringValue).filter((s) => s && s.name).slice(0, 24); try { localStorage.setItem('mv-marcas', JSON.stringify(l)); } catch (e) {} return l;
+}
 export async function loadSponsors() {
-  try { if (window.MV_SPONSORS) return window.MV_SPONSORS; const r = await fetch(new URL('./patrocinadores.json', import.meta.url)); if (!r.ok) return SPONSORS;
-    const list = await r.json(); await Promise.all(list.map((s) => s.logo ? new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { s.img = i; ok(); }; i.onerror = ok; i.src = s.logo; }) : 0)); return list.length ? list : SPONSORS; } catch (e) { return SPONSORS; }
+  try { if (window.MV_SPONSORS) return window.MV_SPONSORS;
+    let list = null; try { list = await enTiempo(deLaNube(), 3500); } catch (e) {}
+    if (!list) try { list = JSON.parse(localStorage.getItem('mv-marcas')); } catch (e) {}
+    if (!list || !list.length) { const r = await fetch(new URL('./patrocinadores.json', import.meta.url)); list = r.ok ? await r.json() : []; }
+    return list.length ? await conLogo(list) : SPONSORS; } catch (e) { return SPONSORS; }
 }
 
 // Estadio de fútbol de las maquetas: pasto a franjas, líneas, gradas llenas y vallas de patrocinadores.

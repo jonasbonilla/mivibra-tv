@@ -54,7 +54,7 @@ small{display:block;font-size:11px;letter-spacing:.2em;font-weight:800;color:#D6
 <div id="connect" class="ui glass"><small>JUEGA CON TU BRAZO · HASTA 2</small><img id="qr" alt="Código QR para conectar el celular"><div class="code" id="code">······</div><div class="st" id="cst">Preparando…</div><div id="pls"></div><i>Ponlo de pie a 2–3 m. Mueve la mano con la que juegas: la raqueta la sigue.</i></div>
 <div id="keys" class="ui glass">← → mover la raqueta · ↑ remate · OK sacar · Atrás: pausa</div>
 <div id="loading" class="ui glass">Preparando la mesa…</div>
-<div id="credit">Avatares con piezas CC0 de Quaternius · sonidos generados por MiVibra</div>
+<div id="credit">Avatares MiVibra · sonidos generados por MiVibra</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script src="../mano.js"></script>
@@ -389,7 +389,7 @@ const cP = new THREE.Vector3(0, 2.5, 3.9), cL = new THREE.Vector3(0, 0.7, -0.8),
 function camera(dt) {
   if (G.state === 'end' && G.win >= 0 && SIDES[G.win].av) { const wv = G.cpuWon ? 0 : G.win, p = SIDES[wv].av.scene.position, d = wv === 0 ? -1 : 1; tP.set(p.x + 0.5, 1.6, p.z + d * 3.2); tL.set(p.x - 0.3, 0.9, p.z); }
   else if (G.state === 'menu' || G.state === 'load') { const a = performance.now() / 6000; tP.set(Math.sin(a) * 3.6, 2.4, Math.cos(a) * 3.6); tL.set(0, 0.7, 0); }
-  else { tP.set(PADS[0].x * 0.2, 2.55, PZ + 2.25); tL.set(B.live ? B.p.x * 0.2 : 0, 0.6, -0.7); }
+  else { tP.set(PADS[0].x * 0.2 + 0.55, 2.75, PZ + 2.3); tL.set(B.live ? B.p.x * 0.2 : 0, 0.6, -0.7); }
   const k = 1 - Math.exp(-dt * 3); cP.lerp(tP, k); cL.lerp(tL, k); cam.position.copy(cP); cam.lookAt(cL);
 }
 

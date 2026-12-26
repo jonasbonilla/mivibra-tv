@@ -26,6 +26,7 @@
       const q = [f.x.f(p[0], ts), f.y.f(p[1], ts), p[2]]; f.last = q; f.lastT = ts; return q;
     });
   }
+  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' };
   const MVLink = {
     peer: null, code: '', url: '', on: false, lm: null, ts: 0, rx: 0, paused: false,
     players: [null, null, null, null],   // hasta 4 celulares: cada uno es un jugador
@@ -42,11 +43,11 @@
       if (status) this.status = status;
       addCamButton();
       if (this.peer) return;
-      if (!window.Peer) { this.status('No se pudo cargar la conexión. Revisa internet.', false); return; }
       this.tries = this.tries || 0;
       this.code = this.code || this.savedCode() || String(Math.floor(100000 + Math.random() * 900000));
-      const peer = new Peer('mivibra-mv-' + this.code); this.peer = peer;
-      this.url = new URL('../camara/?c=' + this.code, location.href).href;
+      this.url = new URL('../camara/?c=' + this.code, location.href).href; this.pideRed(); this.respaldo();
+      if (!window.Peer) { this.status('Esperando el celular…', false); if (this.onChange) this.onChange(); return; }
+      const peer = new Peer('mivibra-mv-' + this.code, { config: ICE }); this.peer = peer; this.conRed(peer);
       this.status(this.tries ? 'Reconectando…' : 'Esperando el celular…', false);
       peer.on('open', () => { this.tries = 0; this.saveCode(); this.status(this.count() ? this.count() + ' celulares conectados' : 'Esperando el celular… (si ya estaba conectado, vuelve solo)', this.count() > 0); if (this.onChange) this.onChange(); });
       peer.on('error', (e) => {
@@ -59,7 +60,10 @@
       });
       peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
       addEventListener('pagehide', () => { try { peer.destroy(); } catch (e) {} });
-      peer.on('connection', (c) => {
+      peer.on('connection', (c) => this.entra(c));
+    },
+    /** Un celular que llega (directo por el Wi-Fi o por el camino de respaldo) */
+    entra(c) {
         // canal aparte (confiable, binario) para mandar una canción desde el celular
         if (c.label === 'cancion') { let parts = [], meta = null;
           c.on('data', (d) => { if (!d) return; if (d.t === 'song-start') { meta = d; parts = []; this.songProgress && this.songProgress(0, d.name); }
@@ -80,7 +84,17 @@
         c.on('open', () => { setTimeout(() => join(), 900); });
         c.on('data', (d) => { if (!P) { if (d && d.t === 'hi') join(d.slot); else join(); } if (P) this.data(d, P); });
         c.on('close', () => { if (P && this.players[P.slot] === P) this.players[P.slot] = null; this.on = this.count() > 0; this.lm = this.on ? this.lm : null; this.status(this.on ? this.count() + ' celulares conectados' : 'Se desconectó el celular', this.on); if (this.onChange) this.onChange(); });
-      });
+    },
+    // La app le dice al juego la dirección del TV en el Wi-Fi. El navegador la esconde (xxxx.local) y muchos celulares no saben
+    // resolverla: se manda también la de verdad y así el celular llega directo.
+    lan: '', pideRed() { if (this.pidio || window.parent === window) return; this.pidio = true; addEventListener('message', (e) => { const d = e.data; if (e.source === window.parent && d && d.mv === 'lan' && /^(10|172|192)\.\d+\.\d+\.\d+$/.test(d.ip || '')) this.lan = d.ip; }); try { window.parent.postMessage({ mv: 'lan' }, '*'); } catch (e) {} },
+    conRed(peer) { try { const sk = peer.socket, o = sk.send.bind(sk), RX = /[0-9a-f-]{30,40}\.local/ig;
+      sk.send = (m) => { o(m); try { const p = m && m.payload; if (this.lan && m.type === 'CANDIDATE' && p.candidate) { const c = p.candidate.toJSON ? p.candidate.toJSON() : p.candidate; if (RX.test(c.candidate)) o(Object.assign({}, m, { payload: Object.assign({}, p, { candidate: Object.assign({}, c, { candidate: c.candidate.replace(RX, this.lan) }) }) })); RX.lastIndex = 0; } } catch (e) {} }; } catch (e) {} },
+    respaldo() {
+      if (this.relCode === this.code) return; this.relCode = this.code; const code = this.code; if (this.rel) { this.rel.close(); this.rel = null; }
+      const ya = () => { if (this.relCode === code && window.MVEnlace) this.rel = MVEnlace.espera(code, (c) => this.entra(c)); };
+      if (window.MVEnlace) return ya(); const s = document.createElement('script'); s.src = /github\.io$|^localhost$/.test(location.hostname) ? new URL('../enlace.js', location.href).href : 'https://simank19.github.io/mivibra-tv/movimiento/enlace.js'; s.onload = ya; document.head.appendChild(s);
+      if (!this.oyeRel) { this.oyeRel = true; addEventListener('pagehide', () => { if (this.rel) this.rel.close(); this.rel = null; this.relCode = ''; }); }
     },
     /** Código QR nítido a cualquier tamaño: vectorial y con el borde blanco de 4 cuadros que exigen los lectores */
     qr() { try { const q = qrcode(0, 'M'); q.addData(this.url); q.make(); const n = q.getModuleCount(), b = 4, t = n + b * 2; let d = '';

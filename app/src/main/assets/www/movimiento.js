@@ -112,6 +112,7 @@
     } else if (d.mv === 'avatar-get') {
       getAvatar().then(function (v) { if (v) { var copy = v.vrm.slice(0); reply({ mv: 'avatar', vrm: copy, name: v.name }, [copy]); } else reply({ mv: 'avatar', vrm: null }); });
     } else if (d.mv === 'podcast-ep' && d.audio && MV.podcastIncoming) { MV.podcastIncoming(d);
+    } else if (d.mv === 'lan') { var ip = ''; try { ip = window.Android && Android.lanIp ? Android.lanIp() : ''; } catch (x) {} reply({ mv: 'lan', ip: ip });
     } else if (d.mv === 'close') MV.mvFrame.close();
     else if (/^online-/.test(d.mv || '') && MV.onlineFromGame) MV.onlineFromGame(d, reply);
   });

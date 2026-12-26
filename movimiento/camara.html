@@ -97,6 +97,7 @@ button{font:inherit;cursor:pointer}
   <p id="err"></p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="../enlace.js"></script>
 <script type="module">
 const $ = (id) => document.getElementById(id);
 // nariz, hombros, codos, muñecas, caderas, rodillas, tobillos, orejas (giro de cabeza), índices y pulgares (giro de la mano), puntas de los pies
@@ -146,7 +147,7 @@ async function camera() {
 }
 // Si abres el enlace otra vez, la pestaña vieja suelta la cámara y el TV para que la nueva pueda entrar
 const AVISA = window.BroadcastChannel ? new BroadcastChannel('mv-camara') : null;
-if (AVISA) AVISA.onmessage = () => { suelta(); $('vid').srcObject = null; paused = true; clearInterval(retry); retry = 1; try { peer && peer.destroy(); } catch (e) {} conn = null; status('En pausa', false, 'La cámara se abrió en otra pestaña'); msg('Puedes cerrar esta pestaña'); };
+if (AVISA) AVISA.onmessage = () => { suelta(); $('vid').srcObject = null; paused = true; muerta = true; if (bus) { clearInterval(bus.iv); clearTimeout(bus.tr); if (bus.rel) bus.rel.close(); bus = null; } try { const c = conn; conn = null; c && c.close(); } catch (e) {} try { peer && peer.destroy(); } catch (e) {} conn = null; status('En pausa', false, 'La cámara se abrió en otra pestaña'); msg('Puedes cerrar esta pestaña'); };
 // ---------- Detección del cuerpo ----------
 let VIS = null; const BUF = {};
 async function baja(q) {   // baja el modelo mostrando cuánto lleva; si la descarga se queda quieta 15 s, avisa
@@ -180,40 +181,37 @@ function onData(d) {
   if (d.t === 'full') msg('Ya hay 4 jugadores conectados', false);
   if (d.t === 'photo') photo(d);
 }
-let retry = null;
-function link() {
-  if (!peer || peer.destroyed) return;
-  if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} return; }
-  const c = peer.connect('mivibra-mv-' + code, { reliable: false, serialization: 'json' });
-  c.on('open', () => { conn = c; clearInterval(retry); retry = null; status('Conectado al TV', true, 'Código ' + code); c.send({ t: 'hi', slot: mySlot, ua: navigator.userAgent.slice(0, 60) }); });
-  c.on('data', onData);
-  c.on('close', () => { if (conn === c) { conn = null; reconnect(); } });
+// ---------- Conexión con el TV ----------
+// Se intenta directo por el Wi-Fi y, si en unos segundos no se abre, también por el camino de respaldo (enlace.js). Gana el primero.
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' };
+let bus = null, muerta = false; const D = { sala: 0, tv: 0, resp: 0, fallo: '' };   // qué alcanzó a pasar, para explicar si algo falla
+function gana(c, b) {
+  if (conn || bus !== b) { try { c.close(); } catch (e) {} return; }
+  conn = c; bus = null; clearInterval(b.iv); clearTimeout(b.tr); if (b.rel) b.rel.close(); b.cs.forEach((x) => { if (x !== c) try { x.close(); } catch (e) {} });
+  c.on('data', onData); c.on('close', () => { if (conn === c) { conn = null; reconnect(); } });
+  status('Conectado al TV', true, 'Código ' + code + (c.relevo ? ' · por internet' : '')); c.send({ t: 'hi', slot: mySlot, ua: navigator.userAgent.slice(0, 60) }); b.ok.forEach((f) => f());
+}
+function busca() {
+  if (bus) return bus; const b = bus = { cs: [], ok: [], rel: null };
+  const prueba = () => { if (bus !== b || !peer || !peer.open || b.cs.length > 5) return; const c = peer.connect('mivibra-mv-' + code, { reliable: false, serialization: 'json' }); if (!c) return; b.cs.push(c);
+    c.on('open', () => gana(c, b)); const pc = c.peerConnection; if (pc) pc.addEventListener('signalingstatechange', () => { if (pc.signalingState === 'stable') D.tv = 1; }); };
+  const nuevo = () => { if (!window.Peer) return; const p = peer = new Peer({ config: ICE });
+    p.on('open', () => { D.sala = 1; if (peer === p) prueba(); });
+    p.on('disconnected', () => { setTimeout(() => { try { if (peer === p && !p.destroyed && p.disconnected) p.reconnect(); } catch (e) {} }, 1000); });
+    p.on('error', (e) => { D.fallo = e.type; if (e.type === 'peer-unavailable') { b.cs.length = 0; return; } if (!conn && p.destroyed && peer === p) peer = null; }); };
+  if (!peer || peer.destroyed) nuevo(); else prueba();
+  b.iv = setInterval(() => { if (!peer || peer.destroyed) nuevo(); else prueba(); }, 5000);
+  b.tr = setTimeout(() => { if (bus === b && window.MVEnlace) b.rel = MVEnlace.llama(code, (c) => gana(c, b), () => { D.resp = 1; }); }, 3500);
+  return b;
 }
 // Si el TV cambia de juego, la conexión se corta un momento: el celular sigue con la cámara y se reconecta solo
-function reconnect() {
-  if (retry) return;
-  status('Cambiando de juego…', false, 'Reconectando con el TV · código ' + code); msg('Espera: me reconecto solo al siguiente juego');
-  retry = setInterval(() => { if (!conn) link(); }, 1500);
-}
+function reconnect() { if (muerta || bus) return; status('Cambiando de juego…', false, 'Reconectando con el TV · código ' + code); msg('Espera: me reconecto solo al siguiente juego'); busca(); }
 function connect(c) {
-  code = c; if (conn && conn.open) return Promise.resolve(); if (peer) try { peer.destroy(); } catch (e) {}
-  if (!window.Peer) return Promise.reject(new Error('No se pudo cargar la conexión. Revisa el internet del celular y vuelve a abrir el enlace.'));
-  return new Promise((res, rej) => {
-    const peer1 = peer = new Peer();
-    const fail = setTimeout(() => rej(new Error('No encontré el TV. Revisa el código y que el juego esté abierto.')), 15000);
-    let first = true;
-    peer.on('open', () => { if (!first) return; first = false;
-      const c0 = peer.connect('mivibra-mv-' + code, { reliable: false, serialization: 'json' });
-      c0.on('open', () => { clearTimeout(fail); conn = c0; status('Conectado al TV', true, 'Código ' + code); c0.send({ t: 'hi', slot: mySlot, ua: navigator.userAgent.slice(0, 60) }); res(); });
-      c0.on('data', onData);
-      c0.on('close', () => { if (conn === c0) { conn = null; reconnect(); } });
-    });
-    peer.on('disconnected', () => { setTimeout(() => { try { if (!peer1.destroyed) peer1.reconnect(); } catch (e) {} }, 1000); });
-    peer.on('error', (e) => {
-      if (peer !== peer1 || conn || retry) return;   // durante la reconexión los errores son normales (el juego aún está cargando)
-      clearTimeout(fail); rej(new Error(e.type === 'peer-unavailable' ? 'No encontré el TV con ese código.' : 'No se pudo conectar (' + e.type + ').'));
-    });
-  });
+  if (conn && conn.open && code === c) return Promise.resolve(); if (bus) { const b = bus; bus = null; clearInterval(b.iv); clearTimeout(b.tr); if (b.rel) b.rel.close(); }
+  code = c; D.sala = D.tv = D.resp = 0; D.fallo = '';
+  return new Promise((res, rej) => { const b = busca(), h = setTimeout(() => { if (conn) return;
+    rej(new Error((!D.sala && !D.resp ? 'El celular no pudo buscar el TV: revisa su internet o apaga el bloqueador de este sitio (el león de Brave).' : D.tv ? 'Encontré el TV, pero la red no deja que se hablen. Prueba con los dos en el mismo Wi-Fi.' : 'El TV no contestó. Cierra el juego en el TV, vuelve a abrirlo y escanea el código otra vez.') + ' (' + [D.sala, D.tv, D.resp, D.fallo || '-'].join('·') + ')')); }, 30000);
+    b.ok.push(() => { clearTimeout(h); res(); }); });
 }
 // ---------- Foto de celebración ----------
 // Cuenta 3-2-1, toma una foto con la cámara, le pone el marco de MiVibra y la guarda en el celular.
@@ -337,7 +335,7 @@ function loop(shot) {
     draw(lm, v.videoWidth, v.videoHeight);
     if (frames % 10 === 0) check(lm);
     LUZ.measure(v, lm, now);
-    if (conn && conn.open && !mando && now - lastSend > 14) {
+    if (conn && conn.open && !mando && now - lastSend > (conn.relevo ? 45 : 14) && !(conn.relevo && conn.cola() > 6000)) {
       lastSend = now;
       conn.send(lm ? { t: 'p', v: 3, ts: Math.round(at), m: facing === 'user' ? 1 : 0, a: +(v.videoWidth / v.videoHeight).toFixed(4), l: KEEP.map((i) => [+lm[i].x.toFixed(4), +lm[i].y.toFixed(4), +lm[i].visibility.toFixed(2)]), w: wl ? KEEP.map((i) => [+wl[i].x.toFixed(3), +wl[i].y.toFixed(3), +wl[i].z.toFixed(3)]) : undefined } : { t: 'p', l: null });
     }
@@ -366,7 +364,7 @@ $('go').onclick = async () => {
 };
 $('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await camera(); } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; msg('No se pudo cambiar de cámara'); camera().catch(() => {}); } };
 // ---- Subir una canción al TV (para el juego de baile) ----
-$('songBtn').onclick = () => { if (!peer || !code) return status('Primero conéctate al TV', false); $('songFile').click(); };
+$('songBtn').onclick = () => { if (conn && conn.relevo) return status('Para subir canciones se necesita la conexión directa por Wi-Fi', true); if (!peer || !code) return status('Primero conéctate al TV', false); $('songFile').click(); };
 $('songFile').onchange = () => { const f = $('songFile').files[0]; if (!f) return; if (f.size > 25e6) return status('La canción pesa mucho (máx. 25 MB)', false);
   const c = peer.connect('mivibra-mv-' + code, { reliable: true, serialization: 'binary', label: 'cancion' });
   c.on('open', async () => { const buf = await f.arrayBuffer(), CH = 64000, n = Math.ceil(buf.byteLength / CH);

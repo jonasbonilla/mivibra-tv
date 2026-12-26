@@ -1427,6 +1427,9 @@ class Bridge(private val a: MainActivity) {
 
     // ---------------- Celular como mando ----------------
 
+    /** Dirección de este equipo en el Wi-Fi (los juegos de movimiento se la pasan al celular para conectarse directo) */
+    @JavascriptInterface fun lanIp(): String = RemoteServer.localIp(a).orEmpty()
+
     @JavascriptInterface
     fun remoteStart(): String {
         val ip = RemoteServer.localIp(a)

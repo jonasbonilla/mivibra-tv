@@ -28,6 +28,7 @@ class GameWebActivity : Activity() {
     private inner class Js {
         @JavascriptInterface fun avatarGet() { co.mivibra.tv.MainActivity.runJs("MV.natAvatarGet&&MV.natAvatarGet()") }
         @JavascriptInterface fun avatarSave(json: String) { co.mivibra.tv.MainActivity.runJs("MV.natAvatarSave&&MV.natAvatarSave(" + JSONObject.quote(json) + ")") }
+        @JavascriptInterface fun lan(): String = co.mivibra.tv.RemoteServer.localIp(this@NatGameWeb).orEmpty()
         @JavascriptInterface fun close() { runOnUiThread { finish() } }
     }
     @SuppressLint("SetJavaScriptEnabled")
@@ -63,7 +64,7 @@ var org='*';
 window.__natMsg=function(k,v){var o=JSON.parse(v);if(k==='avatar'){if(o.vrm){var b=ub(o.vrm);f.contentWindow.postMessage({mv:'avatar',vrm:b,name:o.name},org,[b])}else f.contentWindow.postMessage({mv:'avatar',vrm:null},org)}
 else if(k==='avatarSaved')f.contentWindow.postMessage({mv:'avatar-saved',ok:!!o.ok,msg:o.msg||''},org)};
 window.addEventListener('message',function(e){if(e.source!==f.contentWindow)return;var d=e.data||{};if(typeof d!=='object')return;
-if(d.mv==='avatar-get')NatGame.avatarGet();else if(d.mv==='avatar-save'&&d.vrm)NatGame.avatarSave(JSON.stringify({vrm:bb(d.vrm),name:d.name||''}));else if(d.mv==='close')NatGame.close();});
+if(d.mv==='avatar-get')NatGame.avatarGet();else if(d.mv==='avatar-save'&&d.vrm)NatGame.avatarSave(JSON.stringify({vrm:bb(d.vrm),name:d.name||''}));else if(d.mv==='lan')f.contentWindow.postMessage({mv:'lan',ip:NatGame.lan()},org);else if(d.mv==='close')NatGame.close();});
 </script></body></html>"""
         web.loadDataWithBaseURL("https://appassets.androidplatform.net/", html, "text/html", "utf-8", null)
     }

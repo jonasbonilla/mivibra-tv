@@ -1,0 +1,21 @@
+name: Probar celular como cámara
+# Un TV y un celular simulados se conectan de verdad: directo, por el respaldo y sin PeerJS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'prueba-**']
+    paths: ['movimiento/mano.js', 'movimiento/enlace.js', 'movimiento/camara.html', '.github/tests/enlace.mjs', '.github/workflows/enlace-test.yml']
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Conectar
+        run: |
+          mkdir -p site/movimiento/camara site/movimiento/bolos && cp movimiento/*.js site/movimiento/ && cp movimiento/camara.html site/movimiento/camara/index.html
+          echo '<!DOCTYPE html><title>Bolos</title><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script><script src="../mano.js"></script><script>MVLink.open(function(){})</script>' > site/movimiento/bolos/pruebaenlace.html
+          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          cd .github/tests && npm init -y >/dev/null && npm i playwright@1.47.2 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          node enlace.mjs http://localhost:8080/movimiento/

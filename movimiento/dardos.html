@@ -13,6 +13,8 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara } from '../mundos.js';
+import { taberna } from '../mundos2.js';
 
 // Dardos de salón: 5 rondas de 3 dardos; gana el que sume más. Diana grande de caricatura.
 const BZ = -4.4, BY = 1.73, BR = 0.675, LINE = -1.9;   // diana (centro y radio) y línea de tiro
@@ -42,13 +44,7 @@ const ctx = await startGame({
   how: 'Levanta la mano para apuntar y lanza el dardo hacia adelante.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
   orbit: { c: [0, 1.6, -3], r: 4.5, y: 2.4 },
-  async scene({ S }) { const r = E.seeded(7);
-    S.background = new THREE.Color('#2a1a12');
-    E.lights(S, { sky: '#fff1d6', ground: '#4a2a18', hemi: 1.5, sunI: 1.6, dir: [2, 8, 6] });
-    const fl = E.canvasTex(256, 256, (c) => { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { c.fillStyle = (i + j) % 2 ? '#3b2a6b' : '#ffd166'; c.fillRect(i * 32, j * 32, 32, 32); } }, [6, 6]);
-    E.plane(S, 20, 20, new THREE.MeshToonMaterial({ map: fl }));
-    const br = E.canvasTex(512, 256, (c, w, h) => { c.fillStyle = '#c4572f'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8f3b1d'; c.lineWidth = 4; for (let y = 0; y < h; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); for (let x = (y / 32) % 2 ? 0 : 32; x < w; x += 64) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 32); c.stroke(); } } }, [3, 2]);
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(20, 6), new THREE.MeshToonMaterial({ map: br })); wall.position.set(0, 3, -4.5); S.add(wall);
+  async scene(c0) { const S = c0.S; prepara(c0); const fans = await taberna(S);
     const dt = E.canvasTex(512, 512, (c, w) => { const cx = w / 2, R = 250; c.fillStyle = '#1b1b2a'; c.beginPath(); c.arc(cx, cx, R, 0, 7); c.fill();
       for (let s = 0; s < 20; s++) { const a0 = (s - 0.5) / 20 * Math.PI * 2 - Math.PI / 2, a1 = a0 + Math.PI * 2 / 20;
         [[200, 0], [190, 1], [120, 0], [112, 1]].forEach(([rr, ring]) => { c.fillStyle = ring ? (s % 2 ? '#06d6a0' : '#ff2e4d') : (s % 2 ? '#fff4d6' : '#1b1b2a'); c.beginPath(); c.moveTo(cx, cx); c.arc(cx, cx, rr, a0, a1); c.fill(); }); }
@@ -56,19 +52,12 @@ const ctx = await startGame({
       c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; NUMS.forEach((n, s) => { const a = s / 20 * Math.PI * 2 - Math.PI / 2; c.fillText(n, cx + Math.cos(a) * 225, cx + Math.sin(a) * 225 + 9); }); });
     const board = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 48), [E.mat('#1b1b2a'), new THREE.MeshBasicMaterial({ map: dt }), E.mat('#1b1b2a')]);
     board.rotation.x = Math.PI / 2; board.position.set(0, BY, BZ); board.scale.set(1.35, 1, 1.35); S.add(board);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 0.1), E.mat('#6b3a1f')); cab.position.set(0, BY, BZ - 0.06); S.add(cab);
-    [-2, 0, 2].forEach((x) => { const l = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.3, 12, 1, true), new THREE.MeshToonMaterial({ color: '#06d6a0', side: THREE.DoubleSide })); l.position.set(x, 4.1, -2.5); S.add(l); const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff6c4' })); b.position.set(x, 3.95, -2.5); S.add(b); });
     const ln = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.01, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff' })); ln.position.set(0, 0.01, LINE + 0.25); S.add(ln);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 5), E.mat('#6b3a1f')); bar.position.set(-3.6, 0.55, -1.2); S.add(bar);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 5.2), E.mat('#ffd166')); top.position.set(-3.6, 1.12, -1.2); S.add(top);
-    const spots = []; for (let i = 0; i < 7; i++) spots.push([-2.8, 0, -2.6 + i * 0.62, Math.PI / 2 - 0.5]);
-    for (let i = 0; i < 6; i++) spots.push([2.9, 0, -2.4 + i * 0.62, -Math.PI / 2 + 0.5]);
-    const fans = E.crowd(S, spots, { rnd: r });
     // pizarra con el marcador (se redibuja)
     const chalk = document.createElement('canvas'); chalk.width = chalk.height = 256; const chT = new THREE.CanvasTexture(chalk); chT.colorSpace = THREE.SRGBColorSpace;
-    const chm = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: chT })); chm.position.set(1.75, 1.8, -4.44); S.add(chm);
+    const chm = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: chT })); chm.position.set(2.45, 1.95, -4.4); S.add(chm);
     G.chalk = (rows) => { const c = chalk.getContext('2d'); c.fillStyle = '#1e3a2a'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#8a5a33'; c.lineWidth = 14; c.strokeRect(0, 0, 256, 256); c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; rows.forEach((t, i) => { c.fillStyle = i === rows.length - 1 ? '#ffd166' : '#fff'; c.fillText(t, 22, 62 + i * 58); }); chT.needsUpdate = true; };
-    dartProto = makeDart('#06d6a0');
+    G.chalk(['DARDOS', 'MiVibra', 'HOY']); dartProto = makeDart('#06d6a0');
     aimRing = new THREE.Mesh(new THREE.RingGeometry(0.045, 0.065, 28), new THREE.MeshBasicMaterial({ color: '#FFE600', transparent: true, opacity: 0.95, depthTest: false })); aimRing.renderOrder = 8; S.add(aimRing);
     return { tick: (t) => fans.tick(t) };
   },

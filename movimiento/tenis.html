@@ -63,6 +63,8 @@ small{display:block;font-size:11px;letter-spacing:.2em;font-weight:800;color:#D6
 <script type="module">
 import * as E from '../estilo.js';
 import * as THREE from 'three';
+import { prepara, junta } from '../mundos.js';
+import { salon } from '../mundos2.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
@@ -92,14 +94,7 @@ function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeomet
 // ---------- Sala y mesa (medidas reales: 2,74 × 1,525 m, a 76 cm, red de 15,25 cm) ----------
 const TW = 1.525, TL = 2.74, TH = 0.76, NH = 0.1525, HALF = TL / 2, BR = 0.02, BRV = 0.032;
 // gimnasio de las maquetas: piso de madera, paredes de colores, gradita con público y marcador
-const GYM = (() => { const r = E.seeded(13);
-  const fl = E.canvasTex(512, 512, (c, w, h) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#e9b872' : '#dfa95f'; c.fillRect(0, i * h / 16, w, h / 16); } c.strokeStyle = '#ff4d6d'; c.lineWidth = 6; c.strokeRect(60, 60, w - 120, h - 120); }, [2, 2]);
-  E.plane(S, 30, 30, new THREE.MeshToonMaterial({ map: fl }));
-  const wall = E.canvasTex(1024, 256, (c, w, h) => { c.fillStyle = '#7cc6ff'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffd166'; c.fillRect(0, h * 0.62, w, h * 0.38); c.fillStyle = '#FF2EA8'; c.font = '900 64px sans-serif'; c.textAlign = 'center'; c.fillText('MiVibra', w / 2, h * 0.42); });
-  const wm = new THREE.Mesh(new THREE.PlaneGeometry(30, 7), new THREE.MeshBasicMaterial({ map: wall })); wm.position.set(0, 3.5, -9); S.add(wm);
-  const ws = wm.clone(); ws.rotation.y = Math.PI / 2; ws.position.set(-11, 3.5, 0); S.add(ws); const ws2 = wm.clone(); ws2.rotation.y = -Math.PI / 2; ws2.position.set(11, 3.5, 0); S.add(ws2);
-  const spots = E.stands(S, { x: 0, z: -6.5, ry: 0, w: 14, rows: Q === 0 ? 3 : 4, color: '#ff4d6d', rnd: r, fill: 0.8 }).concat(E.stands(S, { x: -6.5, z: 0, ry: Math.PI / 2, w: 10, rows: 3, color: '#3a86ff', rnd: r, fill: 0.7 }));
-  return E.crowd(S, spots, { rnd: r }); })();
+prepara({ Q, R }); const GYM = await salon(S, { sponsors: await E.loadSponsors() }); junta(S);
 // mesa
 const topTex = tex(256, 512, (g, w, h) => { g.fillStyle = '#1f7a4d'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, 6); g.fillRect(0, h - 6, w, 6); g.fillRect(0, 0, 6, h); g.fillRect(w - 6, 0, 6, h); g.fillRect(w / 2 - 2, 0, 4, h); });
 const top = new THREE.Mesh(new THREE.BoxGeometry(TW, 0.03, TL), [M('#145c39'), M('#145c39'), M('#ffffff', { map: topTex, roughness: 0.35 }), M('#145c39'), M('#145c39'), M('#145c39')]);
@@ -115,7 +110,6 @@ const net = new THREE.Mesh(new THREE.PlaneGeometry(TW + 0.3, NH), new THREE.Mesh
 S.add(new THREE.HemisphereLight('#fffaf2', '#5a4a9a', 1.5));
 const key = new THREE.DirectionalLight('#fff4e6', 1.9); key.position.set(1.5, 7, 3); key.castShadow = Q > 0; key.shadow.mapSize.set(Q === 2 ? 2048 : 1024, Q === 2 ? 2048 : 1024);
 Object.assign(key.shadow.camera, { left: -4, right: 4, top: 5, bottom: -5, near: 1, far: 20 }); key.shadow.bias = -0.0004; S.add(key);
-for (let z = -4; z <= 4; z += 4) box(3, 0.05, 0.3, new THREE.MeshBasicMaterial({ color: '#fff3e0' }), 0, 3.9, z);
 
 // ---------- Bola y raquetas ----------
 const ball = new THREE.Mesh(new THREE.SphereGeometry(BRV, 18, 12), new THREE.MeshBasicMaterial({ color: '#FFB13D', toneMapped: false })); S.add(ball);
@@ -399,7 +393,7 @@ function camera(dt) {
 // ---------- Menús con la mano (como el Kinect) ----------
 function startMenu() {
   G.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); $('keys').classList.remove('on'); const n = MVLink.count();
-  MVHand.menu({ kicker: 'MIVIBRA MOVIMIENTO', title: 'Tenis de mesa', sub: n ? (n > 1 ? '2 celulares conectados: pueden jugar uno contra otro.' : 'Celular conectado: mueve la mano y la raqueta te sigue.') : 'Conecta el celular para jugar con tu brazo, o usa el control.',
+  MVHand.menu({ inicio: true, title: 'Tenis de mesa', sub: 'Pon el celular a 2 o 3 metros y mueve la mano con la que juegas: la raqueta la sigue.',
     items: [{ id: 'cpu', label: 'Jugar contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔' }, { id: 'lvl', label: LVL[G.lvl].name + ' · a ' + G.winTo + ' puntos', icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
 }
 function pause() {

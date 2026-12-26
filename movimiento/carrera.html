@@ -13,6 +13,8 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara, publico } from '../mundos.js';
+import { islas, franjas } from '../mundos2.js';
 
 // Carrera loca: pista flotante sobre el mar con cajas de poder, trampas y turbos. 4 corredores, gana el primero en llegar.
 const PTS = [[0, 0, 12], [0, 0, -6], [5, 0.6, -22], [12, 1.4, -38], [8, 2.2, -56], [-4, 2.6, -70], [-12, 2.6, -88], [-10, 2, -108], [0, 1.2, -124], [12, 1.2, -140], [14, 2, -160], [4, 3, -178], [-8, 3, -196], [-6, 2.4, -216], [2, 2, -232]];
@@ -34,15 +36,12 @@ const ctx = await startGame({
   cpuName: (k) => ['', 'Rayito', 'Chispa', 'Turbo'][k],
   orbit: { c: [4, 1, -60], r: 40, y: 18 }, floorY: (p) => p.y,
   onSound(c) { c.amb('estadio-ambiente', 0.08); },
-  async scene({ S }) {
-    const r = E.seeded(61);
-    E.sky(S, '#38a7ff', '#bff0ff'); E.lights(S, { ground: '#6bd0ff' }); E.clouds(S, 10, 260, 50, r);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshToonMaterial({ color: '#22c3e6', emissive: '#0b7fb0', emissiveIntensity: 0.25 })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -3, -100); S.add(sea);
+  async scene(c0) {
+    const S = c0.S, r = E.seeded(61); prepara(c0); const mar = await islas(S);
     const N = 360, pos = [], uv = [], idx = [];
     for (let i = 0; i <= N; i++) { const s = i / N * LEN, a = at(s, -W / 2).p, b = at(s, W / 2).p; pos.push(a.x, a.y, a.z, b.x, b.y, b.z); uv.push(0, s / 5, 1, s / 5); if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); rg.computeVertexNormals();
-    const tt = E.canvasTex(256, 256, (c, w, h) => { const cols = ['#ff4d6d', '#ffd166', '#06d6a0', '#3a86ff', '#8338ec', '#ff7b00']; for (let i = 0; i < 6; i++) { c.fillStyle = cols[i]; c.fillRect(0, i * h / 6, w, h / 6); } c.fillStyle = 'rgba(255,255,255,.35)'; for (let x = 1; x < 4; x++) c.fillRect(x * w / 4 - 2, 0, 4, h); });
-    tt.wrapT = THREE.RepeatWrapping; S.add(new THREE.Mesh(rg, new THREE.MeshToonMaterial({ map: tt, side: THREE.DoubleSide })));
+    const tt = franjas(), pistaM = new THREE.Mesh(rg, c0.Q ? new THREE.MeshStandardMaterial({ map: tt, side: THREE.DoubleSide, roughness: 0.38 }) : new THREE.MeshLambertMaterial({ map: tt, side: THREE.DoubleSide })); pistaM.receiveShadow = c0.Q > 0; S.add(pistaM);
     const n = Math.floor(LEN / 3), posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.09, 0.9, 6), E.mat('#ffffff'), n * 2), balls = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 1), E.mat('#ff4d6d'), n * 2), d = new THREE.Object3D(); let m = 0;
     for (let i = 0; i < n; i++) [-1, 1].forEach((s) => { const q = at(i * 3, s * (W / 2 - 0.1)).p; d.position.set(q.x, q.y + 0.45, q.z); d.updateMatrix(); posts.setMatrixAt(m, d.matrix); d.position.y += 0.5; d.updateMatrix(); balls.setMatrixAt(m, d.matrix); m++; });
     S.add(posts, balls);
@@ -62,13 +61,11 @@ const ctx = await startGame({
     const fin = at(FINISH, 0); const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.4, 8, 24, Math.PI), E.mat('#FF2EA8')); arch.position.copy(fin.p); arch.rotation.y = Math.atan2(fin.t.x, fin.t.z) + Math.PI / 2; S.add(arch);
     const chk = E.canvasTex(256, 32, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 16, j * 16, 16, 16); } });
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.8), new THREE.MeshBasicMaterial({ map: chk })); fl.position.copy(fin.p).y += 0.03; fl.rotation.set(-Math.PI / 2, 0, Math.atan2(fin.t.x, fin.t.z)); S.add(fl);
-    E.trees(S, [[-14, -3, -20, 1.4], [-18, -3, -32, 1.2], [22, -3, -30, 1.5], [26, -3, -48, 1.3], [-20, -3, -60, 1.4], [-24, -3, -110, 1.4], [26, -3, -150, 1.5], [-22, -3, -200, 1.3]], 'palm', r);
-    [[-16, -26], [24, -40], [-20, -62], [-24, -112], [26, -152], [-22, -202]].forEach((p) => { const isl = new THREE.Mesh(new THREE.CylinderGeometry(5, 6, 1.4, 16), E.mat('#ffe0a0')); isl.position.set(p[0], -2.7, p[1]); S.add(isl); });
     [[0, 8, -78, '#ff4dd2'], [-8, 9, -96, '#00e5ff'], [8, 9, -170, '#ffe600']].forEach((p) => { const ring = new THREE.Mesh(new THREE.TorusGeometry(3, 0.35, 8, 28), E.mat(p[3])); ring.position.set(p[0], p[1], p[2]); S.add(ring); });
     const spots = []; for (let i = 0; i < 60; i++) { const q = at(FINISH - 6 + (i % 15) * 0.7, (i < 30 ? -1 : 1) * (W / 2 + 1.2 + Math.floor((i % 30) / 15) * 0.7)); spots.push([q.p.x, q.p.y, q.p.z, Math.atan2(-q.side.x * (i < 30 ? -1 : 1), -q.side.z * (i < 30 ? -1 : 1))]); }
-    const fans = E.crowd(S, spots, { rnd: r });
+    const fans = publico(S, spots.map((p) => [p[0], p[1] + 0.3, p[2], p[3]]), { rnd: r, tam: 1.25 });
     G.banM = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.1, 6, 12, Math.PI), E.mat('#ffe14d'));
-    return { tick: (t) => fans.tick(t) };
+    return { tick: (t) => { fans.tick(t); mar(t); } };
   },
   start(c) {
     G.phase = 'pre'; G.t = 0; G.order = []; G.bananas.forEach((b) => c.S.remove(b.m)); G.bananas = []; G.boxes.forEach((b) => { b.gone = 0; b.m.visible = true; });

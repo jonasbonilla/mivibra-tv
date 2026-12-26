@@ -13,6 +13,8 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara } from '../mundos.js';
+import { diamante } from '../mundos2.js';
 
 // Béisbol: derby de batazos. 2 entradas de 5 lanzamientos por jugador. Sencillo 1, doble 2, triple 3, jonrón 4.
 const HOME = new THREE.Vector3(0, 0, 5.5), MOUND = new THREE.Vector3(0, 0.25, -4), WALL = 29.5, PITCHES = 5, INN = 2;
@@ -27,23 +29,10 @@ const ctx = await startGame({
   orbit: { c: [0, 2, -6], r: 22, y: 9 },
   onSound(c) { c.amb('estadio-ambiente', 0.2); },
   async scene(c0) {
-    const S = c0.S, r = E.seeded(21);
-    E.sky(S, '#ff9a5a', '#ffe0b0', '#ffc38a'); E.lights(S, { sky: '#ffe6c8', sun: '#ffd2a0', dir: [-8, 8, -6], ground: '#5aa04a' }); E.clouds(S, 6, 220, 50, r);
-    const grass = E.canvasTex(256, 256, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#5fcf4a' : '#52bf3f'; c.fillRect(i * w / 8, 0, w / 8, h); } }, [6, 6]);
-    E.plane(S, 160, 160, new THREE.MeshToonMaterial({ map: grass }));
-    const dirt = new THREE.Mesh(new THREE.CircleGeometry(26, 40, Math.PI * 0.25, Math.PI * 0.5), E.mat('#d99a5b')); dirt.rotation.x = -Math.PI / 2; dirt.rotation.z = Math.PI; dirt.position.set(0, 0.01, 6); S.add(dirt);
-    const inf = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshToonMaterial({ color: '#5fcf4a' })); inf.rotation.x = -Math.PI / 2; inf.rotation.z = Math.PI / 4; inf.position.set(0, 0.02, -4); S.add(inf);
-    const mound = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 0.25, 20), E.mat('#d99a5b')); mound.position.set(0, 0.1, -4); S.add(mound);
-    const base = (x, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.45), E.mat('#ffffff')); b.position.set(x, 0.05, z); b.rotation.y = Math.PI / 4; S.add(b); };
-    const R = 9.9 * 0.9; base(0, 5.5); base(R * 0.707, 5.5 - R * 0.707); base(0, 5.5 - R * 1.414); base(-R * 0.707, 5.5 - R * 0.707);
-    const hp = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), E.mat('#d99a5b')); hp.rotation.x = -Math.PI / 2; hp.position.set(0, 0.015, 5.5); S.add(hp);
-    // líneas de foul
-    [-1, 1].forEach((sx) => { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 45), new THREE.MeshBasicMaterial({ color: '#ffffff' })); l.rotation.x = -Math.PI / 2; l.rotation.z = -sx * Math.PI / 4; l.position.set(sx * 15.9, 0.03, 5.5 - 15.9); S.add(l); });
-    fans = E.bowl(S, { w: 64, d: 60, gap: 2, rows: 10, rnd: r, color: '#2d4a7a', sides: [1, 1, 1, 1] });
+    const S = c0.S; prepara(c0); fans = await diamante(S, { sponsors: c0.sponsors });
     const sb = document.createElement('canvas'); sb.width = 512; sb.height = 160; const sbT = new THREE.CanvasTexture(sb); sbT.colorSpace = THREE.SRGBColorSpace;
-    const sbm = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.4), new THREE.MeshBasicMaterial({ map: sbT })); sbm.position.set(0, 12, -34); S.add(sbm);
-    G.board = (a, b, e) => { const c = sb.getContext('2d'); c.fillStyle = '#1b3a2a'; c.fillRect(0, 0, 512, 160); c.font = 'bold 44px monospace'; c.fillStyle = '#fff'; c.fillText('ENTRADA ' + e, 20, 60); c.fillStyle = '#ffd166'; c.fillText(a, 20, 125); sbT.needsUpdate = true; };
-    E.boards(S, 60, 52, r, c0.sponsors);
+    const sbm = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.4), new THREE.MeshBasicMaterial({ map: sbT })); sbm.position.set(0, 12, -44); S.add(sbm);
+    G.board = (a, b, e) => { const c = sb.getContext('2d'); c.fillStyle = '#1b3a2a'; c.fillRect(0, 0, 512, 160); c.font = 'bold 44px monospace'; c.fillStyle = '#fff'; c.fillText('ENTRADA ' + e, 20, 60); c.fillStyle = '#ffd166'; c.fillText(a, 20, 125); sbT.needsUpdate = true; }; G.board('BIENVENIDOS', '', 1);
     ballM = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 2), E.mat('#ffffff')); ballM.visible = false; S.add(ballM);
     // mira del lanzamiento (aro sobre el plato)
     AIM = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 6, 24), new THREE.MeshBasicMaterial({ color: '#00E5FF', transparent: true, opacity: 0.85 })); AIM.visible = false; S.add(AIM);

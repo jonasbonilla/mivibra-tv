@@ -14,6 +14,7 @@ import { SFX } from './sfx.js';
 import { makeSound } from './sonido.js';
 import { readSaved, fromApp, bodyReader } from './playa.js';
 import { Cine } from './cine.js';
+import { junta } from './mundos.js';
 
 export { THREE, E, reachArm, dance, DANCES, facesCam };
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
@@ -233,7 +234,7 @@ export async function startGame(cfg) {
 
   // ---------- Escenario ----------
   ctx.sponsors = await E.loadSponsors();
-  const env = (await cfg.scene(ctx)) || {};
+  const env = (await cfg.scene(ctx)) || {}; junta(S);
   ctx.env = env;
 
   // ---------- Fin, foto y menús ----------
@@ -279,7 +280,7 @@ export async function startGame(cfg) {
     ctx.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); ui.keys(''); ui.touch([]); ui.meter(null); $('pauseBtn').classList.remove('on');
     if (cfg.pant) return cfg.pant.menu(ctx, menuPick);
     const n = MVLink.count();
-    MVHand.menu({ kicker: cfg.kicker || 'MIVIBRA MOVIMIENTO', title: cfg.title, sub: (cfg.sub || '') + ' ' + (n ? 'Celular conectado.' : 'Conecta el celular, usa la pantalla o el control.'),
+    MVHand.menu({ inicio: true, title: cfg.title, sub: cfg.how || cfg.sub || '',
       items: MODES.concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
   }
   function pause() {

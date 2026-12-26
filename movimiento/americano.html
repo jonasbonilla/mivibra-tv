@@ -13,6 +13,8 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara } from '../mundos.js';
+import { emparrillado } from '../mundos2.js';
 
 // Fútbol americano: reto del mariscal. 5 jugadas cada uno: elige receptor y lanza antes de que llegue la defensa.
 // Pase completo 3, pase largo 5, touchdown 7. Intercepción o captura: 0.
@@ -35,22 +37,8 @@ const ctx = await startGame({
   orbit: { c: [0, 2, 0], r: 30, y: 14 },
   onSound(c) { c.amb('estadio-ambiente', 0.22); },
   async scene(c0) {
-    const S = c0.S, r = E.seeded(41);
-    E.sky(S, '#1a2b6b', '#ffb36b', '#ff8a5c'); E.lights(S, { sky: '#ffd9b0', ground: '#3b6b3a', sun: '#ffe0b8', dir: [-6, 9, 4] });
-    const f = E.canvasTex(512, 1366, (c, w, h) => { for (let i = 0; i < 20; i++) { c.fillStyle = i % 2 ? '#4fbf47' : '#45b03e'; c.fillRect(0, i * h / 20, w, h / 20); }
-      c.strokeStyle = '#fff'; c.lineWidth = 5; c.fillStyle = '#fff'; c.font = 'bold 40px sans-serif';
-      for (let i = 0; i <= 10; i++) { const y = h * (0.09 + i * 0.082); c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); const yd = Math.min(i, 10 - i) * 10; if (yd) { c.fillText(yd, 20, y - 8); c.fillText(yd, w - 70, y - 8); } }
-      c.fillStyle = '#ff4d6d'; c.fillRect(0, 0, w, h * 0.09); c.fillStyle = '#3a86ff'; c.fillRect(0, h * 0.91, w, h * 0.09); c.fillStyle = '#fff'; c.font = 'bold 70px sans-serif'; c.textAlign = 'center'; c.fillText('★ MiVibra ★', w / 2, h * 0.06); });
-    E.plane(S, 160, 180, '#3f9a38', -0.02);
-    E.plane(S, W, D, new THREE.MeshToonMaterial({ map: f }));
-    const gm = E.mat('#ffd166'), gz = -D / 2 + 0.5;
-    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3, 8), gm); up.position.set(0, 1.5, gz); S.add(up);
-    const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 5.6, 8), gm); cb.rotation.z = Math.PI / 2; cb.position.set(0, 3, gz); S.add(cb);
-    [-2.8, 2.8].forEach((x) => { const u = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6, 8), gm); u.position.set(x, 6, gz); S.add(u); });
+    const S = c0.S; prepara(c0); fans = await emparrillado(S, { sponsors: c0.sponsors, W, D });
     const los = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.18), new THREE.MeshBasicMaterial({ color: '#3a86ff' })); los.rotation.x = -Math.PI / 2; los.position.set(0, 0.02, LOS); S.add(los);
-    fans = E.bowl(S, { w: W + 8, d: D + 8, gap: 2, rows: 12, rnd: r, color: '#3b2f6b', wave: true });
-    E.boards(S, W, D, r, c0.sponsors);
-    [[-22, -30], [22, -30], [-22, 30], [22, 30]].forEach((p) => { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 22, 6), E.mat('#8892a6')); t.position.set(p[0], 11, p[1]); S.add(t); const l = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 0.6), E.mat('#ffffff', { emissive: '#fff6c4', emissiveIntensity: 1 })); l.position.set(p[0], 22.5, p[1]); l.lookAt(0, 0, 0); S.add(l); });
     G.rec = [0, 1, 2, 3].map(() => bot(S, '#ff4d6d', '#c81d3a')); G.def = [0, 1, 2, 3].map(() => bot(S, '#3a86ff', '#1b3a8a')); G.rush = bot(S, '#3a86ff', '#1b3a8a');
     ballM = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), E.mat('#8a4a22')); ballM.scale.set(1, 1, 1.7); ballM.visible = false; S.add(ballM);
     ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 32), new THREE.MeshBasicMaterial({ color: '#FFE600', transparent: true, opacity: 0.9, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; S.add(ring);

@@ -516,7 +516,7 @@
     if (loginCode) {
       var qr = window.qrcode(0, 'M'); qr.addData(loginCode.url); qr.make();
       return head + '<div class="panel glass" style="display:flex;gap:28px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:760px">' +
-        '<div class="qr">' + qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + '</div>' +
+        '<div class="qr">' + qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }) + '</div>' +
         '<div style="max-width:380px"><p style="margin:0 0 6px">En tu celular abre</p><h2 style="font:800 24px var(--brand);margin:0 0 12px">' + esc(loginCode.url.replace(/^https?:\/\//, '')) + '</h2>' +
         '<p style="margin:0 0 6px">y escribe este código:</p><h2 style="font:800 40px var(--brand);letter-spacing:4px;margin:0 0 12px;color:var(--accent)">' + esc(loginCode.code) + '</h2>' +
         '<p class="muted" style="font-size:13px">Elige tu cuenta de Google y acepta. Esta pantalla entra sola.</p></div></div>' +
@@ -1764,9 +1764,9 @@
       if (!r || r.loading) { el2.innerHTML = '<p class="muted" style="margin:10px 2px">Buscando también en tus addons…</p>'; return; }
       var it = r.items.filter(function (i) { if (have[i.key]) return false; if (vkey === 'movies') return i.type === 'movie'; if (vkey === 'series' || vkey === 'kdrama' || vkey === 'novelas') return i.type === 'series'; return true; }).slice(0, 40)
         .map(function (i) { var b = S.byKey[i.key]; if (!b) reg(i); return b || i; });
-      el2.innerHTML = it.length ? row('En tus addons', it, 'poster', it.length + '') : '';
+      addFill(el2, it, it.length, r.more);
     };
-    if (!SECADD[k]) { SECADD[k] = { loading: true }; MV.stSearchAll(q).then(function (items) { SECADD[k] = { items: items }; }, function () { SECADD[k] = { items: [] }; }).then(fill); }
+    if (!SECADD[k]) { SECADD[k] = { loading: true }; MV.stSearchAll(q, function (p) { SECADD[k] = { items: p, more: true }; fill(); }).then(function (items) { SECADD[k] = { items: items }; }, function () { SECADD[k] = { items: [] }; }).then(fill); }
     fill();
   }
   function catalogView(vkey, title, items, kind) {
@@ -2283,7 +2283,7 @@
     // Reproducción instantánea: los enlaces de los addons se piden ya (película o el capítulo que sigue)
     if (MV.stremioPrefetch) setTimeout(function () {
       if (it.st && it.st.id && it.type !== 'series') MV.stremioPrefetch(it.st.type, it.st.id);
-      else if (it.type === 'movie' && it.url) { var im = (it._meta && it._meta.imdb) || it.imdb; if (im) MV.stremioPrefetch('movie', im); }
+      else if (it.type === 'movie' && it.url) { var im = (it._meta && it._meta.imdb) || it.imdb; if (im) MV.stremioPrefetch('movie', im); else if ((S.lists || []).some(function (l) { return l.type === 'stremio'; })) setTimeout(function () { if (!document.getElementById('metaSrc')) return; imdbFor(it, 'movie', MV.cleanTitle(it.name)).then(function (id) { if (id) MV.stremioPrefetch('movie', id); }).catch(function () {}); }, 900); }
       else if (it.episodes && it.episodes.length) {
         // El que toca: después del último que se vio (o el primero)
         var nx = 0;
@@ -2769,7 +2769,7 @@
     addonTimer = setTimeout(function () {
       if (ADDQ[k]) return fillAddon();
       ADDQ[k] = { loading: true }; fillAddon();
-      MV.stSearchAll(q0).then(function (items) {
+      MV.stSearchAll(q0, function (p) { ADDQ[k] = { items: p, more: true }; fillAddon(); }).then(function (items) {
         ADDQ[k] = { items: items };
       }, function () { ADDQ[k] = { items: [] }; }).then(fillAddon);
     }, 500);
@@ -2781,7 +2781,13 @@
     // Solo lo que no salió ya arriba (aunque esté en tus listas escondido como repetido)
     var all = (r.items || []).filter(function (it) { return !SHOWN[it.key]; });
     var items = all.slice(0, 40).map(function (it) { var b = S.byKey[it.key]; if (!b) reg(it); return b || it; });
-    el.innerHTML = items.length ? row('En tus addons', items, 'poster', all.length + '') : '';
+    addFill(el, items, all.length, r.more);
+  }
+  // Cada addon suma sus títulos apenas responde; si el control está sobre una carátula, no lo pierde
+  function addFill(el, items, n, more) {
+    var a = document.activeElement, key = a && el.contains(a) ? a.getAttribute('data-act') + '|' + a.getAttribute('data-arg') : '', sc = el.querySelector('.strip'), x = sc ? sc.scrollLeft : 0;
+    el.innerHTML = (items.length ? row('En tus addons', items, 'poster', n + '') : '') + (more ? '<p class="muted" style="margin:6px 2px">Buscando en los demás addons…</p>' : '');
+    if (key) { [].some.call(el.querySelectorAll('[data-act]'), function (b) { if (b.getAttribute('data-act') + '|' + b.getAttribute('data-arg') === key) { b.focus({ preventScroll: true }); return true; } }); sc = el.querySelector('.strip'); if (sc) sc.scrollLeft = x; }
   }
   // ---------- Búsqueda inteligente: actores y directores (TMDB) y cartelera ----------
   var smart = '', SMART = {}, PERSON = {}, personQ = '';
@@ -3608,12 +3614,12 @@
       // Samsung / LG: el control funciona por internet (no hace falta estar en el mismo Wi-Fi)
       MV.cloudRemote.start();
       var cq = window.qrcode(0, 'M'); cq.addData(MV.cloudRemote.link()); cq.make();
-      box.innerHTML = '<div class="qr">' + cq.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + '</div><div><p style="margin:0 0 6px">Escanea el código con la cámara del celular: se abre el control en el navegador, sin instalar nada.</p><p style="margin:0 0 10px">Código de esta TV: <b style="font:800 22px var(--brand);letter-spacing:2px">' + esc(MV.deviceCodePretty()) + '</b> · clave <b style="font:800 22px var(--brand);letter-spacing:3px">' + esc(MV.cloudRemote.key()) + '</b></p><p class="muted" id="remoteCount">Funciona por internet: cruceta, OK, Atrás, Inicio, reproducir, canales, accesos directos y escribir en el buscador.</p></div>';
+      box.innerHTML = '<div class="qr">' + cq.createSvgTag({ cellSize: 6, margin: 24, scalable: true }) + '</div><div><p style="margin:0 0 6px">Escanea el código con la cámara del celular: se abre el control en el navegador, sin instalar nada.</p><p style="margin:0 0 10px">Código de esta TV: <b style="font:800 22px var(--brand);letter-spacing:2px">' + esc(MV.deviceCodePretty()) + '</b> · clave <b style="font:800 22px var(--brand);letter-spacing:3px">' + esc(MV.cloudRemote.key()) + '</b></p><p class="muted" id="remoteCount">Funciona por internet: cruceta, OK, Atrás, Inicio, reproducir, canales, accesos directos y escribir en el buscador.</p></div>';
       return;
     }
     if (!r.ok || !r.url) { box.innerHTML = '<p>Conecta este equipo a una red Wi-Fi para usar el celular como mando.</p>'; return; }
     var qr = window.qrcode(0, 'M'); qr.addData(MV.remoteLink(r, '')); qr.make();
-    box.innerHTML = '<div class="qr">' + qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + '</div><div><p style="margin:0 0 6px">O abre en el navegador del celular:</p><h2 style="font:800 26px var(--brand);margin:0 0 10px">' + esc(r.url.replace(/^http:\/\//, '').replace(/\/$/, '')) + '</h2>' + keyLine(r) + '<p class="muted" id="remoteCount">' + countText(remoteClients) + '</p></div>';
+    box.innerHTML = '<div class="qr">' + qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }) + '</div><div><p style="margin:0 0 6px">O abre en el navegador del celular:</p><h2 style="font:800 26px var(--brand);margin:0 0 10px">' + esc(r.url.replace(/^http:\/\//, '').replace(/\/$/, '')) + '</h2>' + keyLine(r) + '<p class="muted" id="remoteCount">' + countText(remoteClients) + '</p></div>';
   }
   /** Enlace del celular con la clave de vinculación (va dentro del QR). */
   MV.remoteLink = function (r, path) { return String(r.url || '').replace(/\/?$/, '/') + (path || '') + (r.key ? '?k=' + r.key : ''); };
@@ -3779,7 +3785,7 @@
     var step = function (f) { chain = chain.then(function (id) { return id || Promise.resolve().then(f).catch(function () { return null; }); }); };
     var D = it._idDiag = [];
     var byTid = function (t) { t = String(t || '').replace(/^[a-z]+:/, ''); if (!/^\d+$/.test(t) || !MV.tmdb) return null; it._tmdbFound = t; return MV.tmdb('/' + (tv ? 'tv' : 'movie') + '/' + t + '/external_ids', '').then(function (x) { if (!(x && x.imdb_id)) D.push('TMDB ' + t + ' sin IMDb'); return x && /^tt\d+/.test(x.imdb_id || '') ? x.imdb_id : null; }, function (e) { D.push('TMDB: ' + ((e && e.message) || 'sin respuesta')); return null; }); };
-    var im = m0.imdb || it.imdb || '';
+    var im = m0.imdb || it.imdb || '', IM = MV.load('imdbOf', {}) || {}; if (!im && it.key && IM[it.key]) im = IM[it.key];   // el que ya se encontró antes
     step(function () { return /^tt\d+/.test(im) ? im : null; });
     // 1) por la ficha de TMDB (la que se ve en pantalla, la que trae la lista o la que se aprendió)
     [m0.tmdbId, it.ltid, it.tid].filter(function (t, k, a) { return t && a.indexOf(t) === k; }).forEach(function (t) { step(function () { return byTid(t); }); });
@@ -3789,7 +3795,7 @@
     var n0 = name || MV.cleanTitle(it.name) || it.name;
     [n0, (it._meta && it._meta.title) || '', it.orig || '', String(n0).split(/\s*[:\-–]\s+/)[0]].filter(function (n, k, a) { return n && n.length > 1 && a.indexOf(n) === k; })
       .forEach(function (n) { step(function () { return findImdb(n, it.year || '', type, it.orig, D); }); });
-    return chain.then(function (id) { if (id) it.imdb = id; return id; });
+    return chain.then(function (id) { if (id) { it.imdb = id; if (it.key && IM[it.key] !== id) { IM = MV.load('imdbOf', {}) || {}; var ks = Object.keys(IM); if (ks.length > 600) ks.slice(0, 200).forEach(function (k) { delete IM[k]; }); IM[it.key] = id; MV.save('imdbOf', IM); } } return id; });
   }
   MV.imdbFor = imdbFor;
   function findImdb(name, year, type, orig, D) {
@@ -4635,7 +4641,7 @@
         if ((!r.ok || !r.url) && !kind && MV.cloudRemote && MV.cloudRemote.ok()) { MV.cloudRemote.start(); link = MV.cloudRemote.link(); out.url = 'por internet'; }
         else if (r.ok && r.url) { link = MV.remoteLink(r, kind || ''); out.url = (r.url + (kind || '')).replace(/^http:\/\//, '').replace(/\/$/, ''); out.key = r.key || ''; }
         else out.msg = 'Conecta este equipo a una red Wi-Fi para usar el celular.';
-        if (link) { var q = window.qrcode(0, 'M'); q.addData(link); q.make(); out.svg = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); }
+        if (link) { var q = window.qrcode(0, 'M'); q.addData(link); q.make(); out.svg = q.createSvgTag({ cellSize: 8, margin: 32, scalable: true }); }
       } catch (e) { out.msg = e.message || 'No se pudo preparar el código'; }
       if (A.natReply) A.natReply('qr:' + (kind || 'pad'), JSON.stringify(out));
     },
@@ -5680,7 +5686,7 @@
         var r = JSON.parse(A.remoteStart());
         if (!r.ok || !r.url) { box.innerHTML = '<p>Conecta la TV a una red Wi-Fi para recibir archivos del celular.</p>'; return; }
         var url = r.url + 'roms', qr = window.qrcode(0, 'M'); qr.addData(MV.remoteLink(r, 'roms')); qr.make();
-        box.innerHTML = '<div class="qr">' + qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + '</div><div><p style="margin:0 0 6px">O abre en el navegador del celular:</p><h2 style="font:800 26px var(--brand);margin:0 0 10px">' + esc(url.replace(/^http:\/\//, '')) + '</h2>' + keyLine(r) + '</div>';
+        box.innerHTML = '<div class="qr">' + qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }) + '</div><div><p style="margin:0 0 6px">O abre en el navegador del celular:</p><h2 style="font:800 26px var(--brand);margin:0 0 10px">' + esc(url.replace(/^http:\/\//, '')) + '</h2>' + keyLine(r) + '</div>';
       }
     });
   };

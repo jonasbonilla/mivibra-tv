@@ -96,7 +96,7 @@
       '</div><p class="muted" style="font-size:13px">La lista llega sola a la TV en unos segundos. MiVibra TV es solo un reproductor: no vende ni incluye contenido.</p>',
       { onOpen: function () {
         var box = document.getElementById('wzQr');
-        if (box && window.qrcode && phone) { try { var q = qrcode(0, 'M'); q.addData(MV.remoteLink ? MV.remoteLink(rk, 'listas') : phone); q.make(); box.innerHTML = '<div class="qr">' + q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }) + '</div>'; } catch (e) {} }
+        if (box && window.qrcode && phone) { try { var q = qrcode(0, 'M'); q.addData(MV.remoteLink ? MV.remoteLink(rk, 'listas') : phone); q.make(); box.innerHTML = '<div class="qr">' + q.createSvgTag({ cellSize: 5, margin: 20, scalable: true }) + '</div>'; } catch (e) {} }
       } });
   };
   if (MV.ACT) MV.ACT.listsWelcome = function () { if (MV.modalOpen()) MV.closeModal(true); MV.listsWelcome(); };

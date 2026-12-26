@@ -146,7 +146,7 @@
             var box = document.getElementById('qrBox3'); if (!box) return;
             if (!MV.cloudRemote || !MV.cloudRemote.ok()) { box.innerHTML = '<p>Primero entra con tu cuenta (Ajustes › Sincronización).</p>'; return; }
             var q = window.qrcode(0, 'M'); q.addData(MV.cloudRemote.link()); q.make();
-            box.innerHTML = '<div class="qr">' + q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + '</div><div><p style="margin:0 0 10px">Código de esta TV: <b style="font:800 22px var(--brand);letter-spacing:2px">' + esc(MV.deviceCodePretty()) + '</b> · clave <b style="font:800 22px var(--brand);letter-spacing:3px">' + esc(MV.cloudRemote.key()) + '</b></p><p class="muted">Funciona con el celular en el mismo Wi-Fi. Juegos de hasta unos 200 MB.</p></div>';
+            box.innerHTML = '<div class="qr">' + q.createSvgTag({ cellSize: 6, margin: 24, scalable: true }) + '</div><div><p style="margin:0 0 10px">Código de esta TV: <b style="font:800 22px var(--brand);letter-spacing:2px">' + esc(MV.deviceCodePretty()) + '</b> · clave <b style="font:800 22px var(--brand);letter-spacing:3px">' + esc(MV.cloudRemote.key()) + '</b></p><p class="muted">Funciona con el celular en el mismo Wi-Fi. Juegos de hasta unos 200 MB.</p></div>';
           }
         });
       };

@@ -205,7 +205,7 @@ class GameActivity : ComponentActivity() {
         wv.setBackgroundColor(Color.WHITE)
         val html = "<html><body style='margin:0;background:#fff;display:flex;flex-direction:column;align-items:center;font:16px sans-serif;color:#222'>" +
             "<div id=q style='width:260px;height:260px;margin:12px'></div><div style='padding:0 12px 12px;text-align:center'>Escanea con el celular (mismo Wi-Fi) y elige <b>Mando de juego</b><br><small>$url</small></div>" +
-            "<script src='qrcode.js'></script><script>var q=qrcode(0,'M');q.addData('$url');q.make();document.getElementById('q').innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true});</script></body></html>"
+            "<script src='qrcode.js'></script><script>var q=qrcode(0,'M');q.addData('$url');q.make();document.getElementById('q').innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true});</script></body></html>"
         wv.loadDataWithBaseURL("file:///android_asset/www/", html, "text/html", "utf-8", null)
         val box = FrameLayout(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f * resources.displayMetrics.density; setColor(Color.WHITE) }

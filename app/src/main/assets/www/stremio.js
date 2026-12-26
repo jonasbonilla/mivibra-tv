@@ -41,7 +41,7 @@
   MV.cinemetaImdb = function (name, year, type) {
     var k = type + '|' + MV.norm(name) + '|' + (year || '');
     if (CM[k] !== undefined) return Promise.resolve(CM[k]);
-    return MV.getJSON('https://v3-cinemeta.strem.io/catalog/' + (type === 'series' ? 'series' : 'movie') + '/top/search=' + encodeURIComponent(String(name).replace(/\(\d{4}\)/g, '').trim()) + '.json').then(function (j) {
+    return MV.getSmallJSON('https://v3-cinemeta.strem.io/catalog/' + (type === 'series' ? 'series' : 'movie') + '/top/search=' + encodeURIComponent(String(name).replace(/\(\d{4}\)/g, '').trim()) + '.json').then(function (j) {
       var n = MV.norm(String(name).replace(/\(\d{4}\)/g, '')), best = null;
       ((j && j.metas) || []).forEach(function (m) {
         if (best || !m || !/^tt\d+/.test(m.imdb_id || m.id || '')) return;
@@ -234,13 +234,22 @@
    *  Nunca trae +18 (eso queda en su sección). */
   var ADULT_RX = /(xxx|\+ ?18|18 ?\+|\badult|porn|er[oó]tic|hentai|playboy|sexy|sensual|onlyfans|brazzers)/i;
   var MANC = {};
-  MV.stSearchAll = function (q) {
+  /** Manifiesto del addon guardado en el equipo (se renueva por detrás cada día): así buscar no empieza por pedirlo otra vez */
+  function manOf(b, url) {
+    if (MANC[b]) return Promise.resolve(MANC[b]);
+    var ask = function () { return withTimeout(MV.stremioManifest(url), 8000).then(function (m) { MANC[b] = m; MV.idbSet('stman:' + b, { t: Date.now(), m: JSON.parse(JSON.stringify(m)) }); return m; }); };
+    return MV.idbGet('stman:' + b).then(function (c) { if (!c || !c.m) return ask(); MANC[b] = c.m; if (Date.now() - c.t > 864e5) ask().catch(function () {}); return c.m; });
+  }
+  /** onPart (opcional): lo encontrado hasta el momento, cada vez que un addon responde */
+  MV.stSearchAll = function (q, onPart) {
     q = String(q || '').trim(); if (q.length < 2) return Promise.resolve([]);
     var ls = (S.lists || []).filter(function (l) { return l && l.type === 'stremio' && l.url && (!MV.listOn || MV.listOn(l)); });
-    var seenB = {};
+    var seenB = {}, seen = {}, out = [];
+    // Lo que ya se veía no cambia de lugar: lo nuevo entra al final
+    var put = function (its) { var n = 0; its.forEach(function (it) { if (!seen[it.key]) { seen[it.key] = 1; out.push(it); n++; } }); if (n && onPart) try { onPart(out.slice()); } catch (e) {} return its; };
     var jobs = ls.filter(function (l) { var b = base(l.url); if (seenB[b]) return false; seenB[b] = 1; return true; }).map(function (list) {
       var b = base(list.url);
-      return (MANC[b] ? Promise.resolve(MANC[b]) : withTimeout(MV.stremioManifest(list.url), 10000).then(function (m) { MANC[b] = m; return m; })).then(function (man) {
+      return manOf(b, list.url).then(function (man) {
         if ((man.behaviorHints && man.behaviorHints.adult) || ADULT_RX.test((list.name || '') + ' ' + (man.name || '') + ' ' + (man.id || ''))) return [];
         var cats = (man.catalogs || []).filter(function (c) {
           if (!c || !c.id || /^(tv|channel|channels|events?|radio)$/i.test(c.type || '') || ADULT_RX.test((c.name || '') + ' ' + c.id)) return false;
@@ -248,17 +257,13 @@
         });
         // Se busca en todos sus catálogos con búsqueda (como la versión de TV): cada uno puede traer títulos distintos (temporadas, otros nombres)
         return Promise.all(cats.map(function (c) {
-          return withTimeout(MV.getJSON(b + '/catalog/' + c.type + '/' + encodeURIComponent(c.id) + '/search=' + encodeURIComponent(q) + '.json'), 12000)
-            .then(function (j) { return ((j && j.metas) || []).filter(function (m) { return m && m.id && m.name && !ADULT_RX.test(m.name + ' ' + (m.genres || []).join(' ')); }).slice(0, 40).map(function (m) { return metaItem(m, c, list, man); }); })
+          return withTimeout(MV.getSmallJSON(b + '/catalog/' + c.type + '/' + encodeURIComponent(c.id) + '/search=' + encodeURIComponent(q) + '.json'), 9000)
+            .then(function (j) { return ((j && j.metas) || []).filter(function (m) { return m && m.id && m.name && !ADULT_RX.test(m.name + ' ' + (m.genres || []).join(' ')); }).slice(0, 40).map(function (m) { return metaItem(m, c, list, man); }); }).then(put)
             .catch(function () { return []; });
         })).then(function (r) { return [].concat.apply([], r); });
       }).catch(function () { return []; });
     });
-    return Promise.all(jobs).then(function (r) {
-      var seen = {}, out = [];
-      [].concat.apply([], r).forEach(function (it) { if (!seen[it.key]) { seen[it.key] = 1; out.push(it); } });
-      return out;
-    });
+    return Promise.all(jobs).then(function () { return out; });
   };
   /** Un título del addon → película o serie de MiVibra */
   function metaItem(m, c, list, man) {
@@ -286,16 +291,16 @@
 
   /** Enlaces para ver: se piden a todos los addons que ofrecen "stream" para ese tipo e id. */
   // Ids alternos: si el catálogo usa ids propios (tmdb:, de AnimeStream, etc.) y los addons de enlaces solo entienden IMDb (tt…)
-  var ALT = {};
+  var ALT = {}, ALTP = {};
   MV.stAlt = function (id, alt) { if (id && alt && id !== alt && /^tt\d+/.test(alt)) ALT[id] = alt; };
   function altId(type, id) {
     if (ALT[id]) return Promise.resolve(ALT[id]);
     var m = String(id).match(/^tmdb:(\d+)(?::(\d+):(\d+))?$/);
     if (m && (S.prefs.tmdbKey || '').trim()) {
-      return MV.tmdb('/' + (type === 'movie' ? 'movie' : 'tv') + '/' + m[1] + '/external_ids').then(function (r) {
+      return ALTP[id] || (ALTP[id] = MV.tmdb('/' + (type === 'movie' ? 'movie' : 'tv') + '/' + m[1] + '/external_ids').then(function (r) {
         var a = r && r.imdb_id ? r.imdb_id + (m[2] ? ':' + m[2] + ':' + m[3] : '') : null;
         if (a) ALT[id] = a; return a;
-      }).catch(function () { return null; });
+      }).catch(function () { delete ALTP[id]; return null; }));
     }
     return Promise.resolve(null);
   }
@@ -310,6 +315,7 @@
     }
     var ent = { t: Date.now(), parts: [], subs: onPart ? [onPart] : [] };
     var emit = function (part) { ent.parts.push(part); ent.subs.forEach(function (f) { try { f(part); } catch (e) {} }); };
+    altId(type, id);   // el código de IMDb se va buscando de una vez
     var p = rawStreams(type, id, only, emit).then(function (st) {
       if (st.length) { (ST_MEM[k] || {}).v = st; return st; }
       return altId(type, id).then(function (a) { return a && a !== id ? rawStreams(type, a, only, emit).then(function (r) { if (!r.length) r.failed = (r.failed || 0) + (st.failed || 0); return r; }) : st; });
@@ -325,7 +331,7 @@
   MV.stCached = function (type, id) { var c = ST_MEM[type + '|' + id + '|']; return c && c.v && Date.now() - c.t < 15 * 60e3 ? c.v : null; };
   /** Pide los enlaces en segundo plano (al abrir la ficha), para que al darle Reproducir ya estén. */
   var PF = 0;
-  MV.stremioPrefetch = function (type, id) { if (!id || !lists().length || PF) return; PF = 1; MV.stremioStreams(type, id).catch(function () {}).then(function () { PF = 0; }); };
+  MV.stremioPrefetch = function (type, id) { if (!id || !lists().length || PF >= 2) return; PF++; MV.stremioStreams(type, id).catch(function () {}).then(function () { PF--; }); };
   /** Un addon que tarda demasiado no frena a los demás: a los 16 s se sigue sin él. */
   function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('tardó demasiado')); }, ms); })]); }
   function rawStreams(type, id, only, emit) {

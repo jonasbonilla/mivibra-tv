@@ -11,7 +11,7 @@ body.np #big{z-index:35;top:20%}body.np #big b{font:800 calc(var(--u)*92)/.98 In
 body.np #phone{right:auto;left:2.8%;bottom:27%;width:calc(var(--u)*120);padding:8px}body.np #phone small{display:none}body.np #phone svg{width:100%;height:auto;margin:0}body.np #phone path{stroke:#FF6900}
 body.np #connect.on{z-index:31;right:3.4%;top:4%;width:auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding:8px 8px 8px 20px;text-align:left;border-radius:26px;max-width:calc(var(--u)*420)}
 body.np #connect small{order:0;letter-spacing:0;font-size:0;width:auto}body.np #connect small::before{content:'Únete con el celular';font-size:max(12px,calc(var(--u)*16));font-weight:700;color:#F3EFEA}body.np #connect .code{font:800 max(18px,calc(var(--u)*26)) Inter,system-ui,sans-serif;letter-spacing:.1em;color:#FFB37A}
-body.np #connect img{order:3;width:calc(var(--u)*70);height:calc(var(--u)*70);border-radius:16px;padding:4px;margin:0}body.np #connect .st,body.np #connect i{display:none}
+body.np #connect img{order:3;width:calc(var(--u)*176);height:calc(var(--u)*176);border-radius:10px;padding:0;margin:0}body.np #connect .st,body.np #connect i{display:none}
 body.np .mvh-selfbtn{order:4;margin:4px 0 0;padding:9px 14px;border:0;border-radius:99px;background:#F3EFEA;color:#14100C;font:700 13px Inter,system-ui,sans-serif}
 body.np.touch #connect small,body.np.touch #connect .code,body.np.touch #connect img{display:none}body.np.touch #connect{padding:6px!important}body.np.touch #connect:not(:has(.mvh-selfbtn)){display:none!important}
 body.np #pauseBtn{width:46px;height:46px;border-radius:50%;top:auto;bottom:32%;right:2.8%;font-size:14px}

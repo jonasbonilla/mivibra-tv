@@ -82,7 +82,10 @@
         c.on('close', () => { if (P && this.players[P.slot] === P) this.players[P.slot] = null; this.on = this.count() > 0; this.lm = this.on ? this.lm : null; this.status(this.on ? this.count() + ' celulares conectados' : 'Se desconectó el celular', this.on); if (this.onChange) this.onChange(); });
       });
     },
-    qr(size) { try { const q = qrcode(0, 'M'); q.addData(this.url); q.make(); return q.createDataURL(size || 6, 2); } catch (e) { return ''; } },
+    /** Código QR nítido a cualquier tamaño: vectorial y con el borde blanco de 4 cuadros que exigen los lectores */
+    qr() { try { const q = qrcode(0, 'M'); q.addData(this.url); q.make(); const n = q.getModuleCount(), b = 4, t = n + b * 2; let d = '';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) { let w = 1; while (c + w < n && q.isDark(r, c + w)) w++; d += 'M' + (c + b) + ' ' + (r + b) + 'h' + w + 'v1h-' + w + 'z'; c += w; }
+      return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + t * 12 + '" height="' + t * 12 + '" viewBox="0 0 ' + t + ' ' + t + '" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h' + t + 'v' + t + 'H0z"/><path fill="#000" d="' + d + '"/></svg>'); } catch (e) { return ''; } },
     say(text, ok, slot) { this.players.forEach((p) => { if (p && (slot === undefined || p.slot === slot)) try { if (p.conn.open) p.conn.send({ t: 'say', text, ok: !!ok }); } catch (e) {} }); },
     data(d, P) {
       if (!d) return;

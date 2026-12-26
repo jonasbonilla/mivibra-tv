@@ -53,6 +53,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import co.mivibra.tv.PlayerActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -475,7 +476,7 @@ private fun KindScreen(kind: Int, onOpen: (NatDb.Item) -> Unit) {
     val ctx = LocalContext.current
     var all by remember(kind) { mutableStateOf<String?>(null) }
     var finding by remember(kind) { mutableStateOf(false) }
-    if (finding) { SectionSearch(if (kind == NatDb.SERIES) "series" else "películas", { q -> NatDb.get(ctx).search(q, 200, kind).let { l -> val have = l.map { NatTmdb.clean(it.name).first.lowercase() }.toSet(); l + (if (q.trim().length >= 3) (try { NatStremio.search(ctx, q.trim(), kind) } catch (_: Exception) { emptyList() }).filter { NatTmdb.clean(it.name).first.lowercase() !in have } else emptyList()) } }, onOpen, kind = kind) { finding = false }; return }
+    if (finding) { SectionSearch(if (kind == NatDb.SERIES) "series" else "películas", { q -> NatDb.get(ctx).search(q, 200, kind) }, onOpen, kind = kind) { finding = false }; return }
     val a = all
     if (a != null) { BackHandler { all = null }; GroupGrid(kind, a, onOpen, onBack = { all = null }); return }
     // El buscador va siempre arriba (aunque las categorías sigan cargando)
@@ -531,8 +532,11 @@ private fun SearchScreen(onOpen: (NatDb.Item) -> Unit) {
         res = if (q.trim().length < 2) emptyList() else io(emptyList()) { NatDb.get(ctx).search(q) }
         // También en tus addons (lo que no está en sus primeras páginas), un poco después para no frenar al escribir
         add = null
-        if (q.trim().length >= 3) { kotlinx.coroutines.delay(700); val have = res.map { NatTmdb.clean(it.name).first.lowercase() }.toSet()
-            add = withContext(Dispatchers.IO) { try { NatStremio.search(ctx, q.trim()) } catch (_: Exception) { emptyList() } }.filter { NatTmdb.clean(it.name).first.lowercase() !in have } }
+        if (q.trim().length >= 3) { kotlinx.coroutines.delay(300); val have = res.map { NatTmdb.clean(it.name).first.lowercase() }.toSet()
+            // Cada addon aparece apenas responde
+            withContext(Dispatchers.IO) { val f = { l: List<NatDb.Item> -> l.filter { NatTmdb.clean(it.name).first.lowercase() !in have } }
+                val l = try { NatStremio.search(ctx, q.trim(), -1, { isActive }) { p -> if (isActive) f(p).let { x -> if (x.isNotEmpty()) add = x } } } catch (_: Exception) { emptyList() }
+                if (isActive) add = f(l) } }
     }
     // Con el control remoto: el cuadro recibe el foco al entrar y OK abre el teclado (antes no se podía escribir)
     val fr = remember { FocusRequester() }
@@ -663,6 +667,7 @@ private fun DetailScreen(m: NatDb.Item, onClose: () -> Unit, onOpen: (NatDb.Item
     // Otras fuentes del mismo título (otra lista o calidad)
     var src by remember(m.id) { mutableStateOf<List<NatDb.Item>>(emptyList()) }
     LaunchedEffect(m.id) { src = io(emptyList()) { NatDb.get(ctx).sources(m) }.filter { s -> s.id != m.id } }
+    LaunchedEffect(m.id) { kotlinx.coroutines.delay(500); io(Unit) { NatStremio.prefetch(ctx, m.url) } }
     val p = prog
     fun go(at: Long) = play(ctx, listOf(Triple(m.url, m.name, m.grp)), 0, false, m, at)
     // Atrás cierra la ficha y nada más (antes, desde Anime o Novelas, cerraba la sección y dejaba la ficha encima del Inicio)
@@ -726,6 +731,7 @@ private fun SeriesScreen(s: NatDb.Item, onClose: () -> Unit) {
             else -> l.firstOrNull()
         }
     }
+    LaunchedEffect(next?.url) { val u = next?.url ?: return@LaunchedEffect; kotlinx.coroutines.delay(500); io(Unit) { NatStremio.prefetch(ctx, u) } }
     LaunchedEffect(list) { if (list != null && season < 0) season = next?.season ?: list.firstOrNull()?.season ?: -1 }
     fun epTitle(e: NatDb.Ep) = epInfo[e.ep]?.name?.takeIf { it.isNotBlank() && !it.matches(Regex("(?i)(episodio|episode|cap[ií]tulo) ?\\d+")) } ?: e.name.ifBlank { "Episodio ${e.ep}" }
     fun playFrom(l: List<NatDb.Ep>, i: Int, at: Long = 0) = play(ctx, l.map { Triple(it.url, s.name, "T${it.season} · E${it.ep} " + epTitle(it)) }, i, false, s, at)
@@ -1154,7 +1160,7 @@ private fun CollectionScreen(k: String, onOpen: (NatDb.Item) -> Unit, onKey: (St
             else -> {
                 val tag = k.removePrefix("tag:").toIntOrNull() ?: 0
                 var finding by remember(k) { mutableStateOf(false) }
-                if (finding) { SectionSearch(title.lowercase(), { q -> NatDb.get(ctx).search(q, 200, -1, tag).let { l -> val have = l.map { NatTmdb.clean(it.name).first.lowercase() }.toSet(); l + (if (q.trim().length >= 3) (try { NatStremio.search(ctx, q.trim()) } catch (_: Exception) { emptyList() }).filter { NatTmdb.clean(it.name).first.lowercase() !in have } else emptyList()) } }, onOpen, tag = tag) { finding = false }; return@Column }
+                if (finding) { SectionSearch(title.lowercase(), { q -> NatDb.get(ctx).search(q, 200, -1, tag) }, onOpen, tag = tag) { finding = false }; return@Column }
                 var groups by remember(k) { mutableStateOf<List<Pair<String, Int>>?>(null) }
                 LaunchedEffect(k) { groups = io(emptyList()) { NatDb.get(ctx).tagGroups(tag) } }
                 val g = groups
@@ -1444,13 +1450,21 @@ private fun SectionSearch(what: String, search: (String) -> List<NatDb.Item>, on
     val fr = remember { FocusRequester() }
     BackHandler { onClose() }
     LaunchedEffect(what) { popular = io(emptyList()) { SearchSug.popular(ctx, kind, tag) } }
+    var wait by remember(what) { mutableStateOf(false) }
     LaunchedEffect(q) {
-        res = null; auto = emptyList()
+        res = null; auto = emptyList(); wait = false
         val t = q.trim(); if (t.isEmpty()) return@LaunchedEffect
         kotlinx.coroutines.delay(150)
         auto = io(emptyList()) { SearchSug.auto(ctx, t, kind, tag) }
         if (t.length < 2) return@LaunchedEffect
-        kotlinx.coroutines.delay(150); res = io(emptyList()) { search(q) }
+        // Primero lo de tus listas (al instante) y luego lo de cada addon apenas responde
+        kotlinx.coroutines.delay(150); val mine = io(emptyList()) { search(q) }; res = mine
+        if (t.length >= 3) { wait = true
+            val have = mine.map { NatTmdb.clean(it.name).first.lowercase() }.toSet()
+            withContext(Dispatchers.IO) { val f = { l: List<NatDb.Item> -> mine + l.filter { NatTmdb.clean(it.name).first.lowercase() !in have } }
+                val l = try { NatStremio.search(ctx, t, kind, { isActive }) { p -> if (isActive) res = f(p) } } catch (_: Exception) { emptyList() }
+                if (isActive) res = f(l) }
+            wait = false }
         if (t.length >= 3 && !res.isNullOrEmpty()) { kotlinx.coroutines.delay(1500); SearchSug.remember(ctx, what, t); recent = SearchSug.recent(ctx, what) }
     }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); try { fr.requestFocus() } catch (_: Exception) {} }
@@ -1479,8 +1493,9 @@ private fun SectionSearch(what: String, search: (String) -> List<NatDb.Item>, on
             chips("Populares", popular)
         } else chips("Sugerencias", auto.filter { !it.equals(q.trim(), true) })
         val r = res
-        if (r == null && q.trim().length >= 2) Text("Buscando en tus listas y addons…", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
-        if (r != null && r.isEmpty()) Text("Sin resultados en $what.", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
+        if (r == null && q.trim().length >= 2) Text("Buscando en tus listas…", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
+        if (r != null && wait) Text("Buscando también en tus addons…", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
+        if (r != null && r.isEmpty() && !wait) Text("Sin resultados en $what.", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
         LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(r.orEmpty(), key = { i, it -> it.id + "#" + i }) { _, it -> Poster(it, open) }
@@ -2476,7 +2491,7 @@ object SourcePicker {
         h["Range"] = "bytes=0-2047"
         val t0 = System.currentTimeMillis()
         return try {
-            val c = co.mivibra.tv.Net.open(url, h, 8000)
+            val c = co.mivibra.tv.Net.open(url, h, 6000)
             try {
                 val code = c.responseCode
                 if (code >= 400) return false to ("No abre (" + (when (code) { 401, 403 -> "acceso negado $code"; 404, 410 -> "ya no existe"; 402 -> "pide pago"; 429 -> "demasiadas pruebas, espera"; else -> "error $code" }) + ")")
@@ -2504,58 +2519,66 @@ object SourcePicker {
         val close = android.widget.Button(c).apply { text = "Cerrar"; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt()); background = bg(0x33FFFFFF, dp(c, 22).toFloat()); setOnClickListener { dlg.dismiss() } }
         root.addView(close, android.widget.LinearLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.END })
         dlg.setContentView(root); dlg.show(); close.requestFocus()
-        val aliveF = java.util.concurrent.atomic.AtomicBoolean(true); dlg.setOnDismissListener { aliveF.set(false) }
+        val aliveF = java.util.concurrent.atomic.AtomicBoolean(true)
+        var touched = false; dlg.setOnKeyListener { _, k, _ -> if (k != android.view.KeyEvent.KEYCODE_BACK) touched = true; false }
         val ok = java.util.Collections.synchronizedList(ArrayList<String>())
-        bg {
-            // Fuentes de tus listas (mismo título en otras listas) + addons
-            val mine = try { if (item != null && item.kind == NatDb.MOVIE) NatDb.get(c).sources(item).map { it.url }.filter { it.startsWith("http") }.distinct().map { NatStremio.Src(it, "", "Tus listas") } else emptyList() } catch (_: Exception) { emptyList() }
-            val f = try { NatStremio.find(c, sel.first) } catch (e: Exception) { NatStremio.Found(emptyList(), listOf("Addons" to "✕ " + (e.message ?: "error"))) }
-            val all = (mine + f.srcs).distinctBy { it.url }
-            c.runOnUiThread {
-                if (!aliveF.get()) return@runOnUiThread
-                sub.text = if (all.isEmpty()) "Ninguna fuente dio un enlace que se pueda ver aquí. Mira abajo qué respondió cada addon." else all.size.toString() + " fuentes para “" + sel.second + "”. Las voy probando: elige una que diga ✓ Funciona."
-                val rows = all.mapIndexed { i, s ->
-                    val q = quality(s.title + " " + s.url)
-                    val b = android.widget.Button(c).apply {
-                        isAllCaps = false; gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL; textSize = 16f; setTextColor(0xFFFFFFFF.toInt())
-                        setPadding(dp(c, 18), dp(c, 10), dp(c, 18), dp(c, 10))
-                        text = (if (q.isNotBlank()) "[$q]  " else "") + s.addon + (if (s.title.isNotBlank()) " · " + s.title.take(90) else "") + "\n… Probando"
-                        background = android.graphics.drawable.StateListDrawable().apply {
-                            addState(intArrayOf(android.R.attr.state_focused), bg(0x44FFFFFF, dp(c, 14).toFloat(), dp(c, 2), 0xFFFFFFFF.toInt()))
-                            addState(intArrayOf(), bg(0x1FFFFFFF, dp(c, 14).toFloat()))
-                        }
-                        setOnClickListener {
-                            dlg.dismiss()
-                            val rest = (ok.toList() + all.map { it.url }).distinct().filter { it != s.url }
-                            playNow(c, listOf(Triple(s.url, sel.second, sel.third)), 0, live, item, startMs, listOf(rest))
-                        }
-                    }
-                    col.addView(b, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(c, 8) })
-                    b to s
+        val urls = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+        // Prueba de a 6 a la vez, primero las primeras de cada fuente (así no se gasta el tiempo en un solo addon)
+        class Job(val pr: Int, val n: Int, val f: () -> Unit) : Runnable, Comparable<Job> { override fun run() = f(); override fun compareTo(other: Job) = if (pr != other.pr) pr - other.pr else n - other.n }
+        val pool = java.util.concurrent.ThreadPoolExecutor(6, 6, 5L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.PriorityBlockingQueue<Runnable>()).also { it.allowCoreThreadTimeOut(true) }
+        val dia = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.VERTICAL }; val out = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        col.addView(out); col.addView(dia)
+        var total = 0; var back = 0
+        fun head() { val n = urls.size; val left = total - back
+            sub.text = when {
+                left > 0 && n == 0 -> "Buscando en tus addons…" + (if (back > 0) " ($back de $total respondieron)" else "")
+                left > 0 -> "$n fuentes hasta ahora. Elige una que diga ✓ Funciona; faltan $left de $total addons por responder."
+                n == 0 -> "Ninguna fuente dio un enlace que se pueda ver aquí. Mira abajo qué respondió cada addon."
+                else -> "$n fuentes para “" + sel.second + "”. Elige una que diga ✓ Funciona." } }
+        fun show(srcs: List<NatStremio.Src>) = srcs.filter { urls.add(it.url) }.forEachIndexed { k, s ->
+            val q = quality(s.title + " " + s.url)
+            val b = android.widget.Button(c).apply {
+                isAllCaps = false; gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL; textSize = 16f; setTextColor(0xFFFFFFFF.toInt())
+                setPadding(dp(c, 18), dp(c, 10), dp(c, 18), dp(c, 10))
+                text = (if (q.isNotBlank()) "[$q]  " else "") + s.addon + (if (s.title.isNotBlank()) " · " + s.title.take(90) else "") + "\n… Probando"
+                background = android.graphics.drawable.StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_focused), bg(0x44FFFFFF, dp(c, 14).toFloat(), dp(c, 2), 0xFFFFFFFF.toInt()))
+                    addState(intArrayOf(), bg(0x1FFFFFFF, dp(c, 14).toFloat()))
                 }
-                rows.firstOrNull()?.first?.requestFocus()
-                // Qué respondió cada addon
-                if (f.diag.isNotEmpty()) {
-                    col.addView(tv("Tus addons", 18f, bold = true).apply { setPadding(0, dp(c, 14), 0, dp(c, 6)) })
-                    f.diag.forEach { (n, w) -> col.addView(tv("$n:  $w", 15f, when { w.startsWith("✓") -> 0xFF3ECF8E.toInt(); w.startsWith("✕") -> 0xFFFF8A8A.toInt(); else -> 0xFFB8BCC4.toInt() })) }
+                setOnClickListener {
+                    dlg.dismiss()
+                    val rest = (synchronized(ok) { ok.toList() } + synchronized(urls) { urls.toList() }).distinct().filter { it != s.url }
+                    playNow(c, listOf(Triple(s.url, sel.second, sel.third)), 0, live, item, startMs, listOf(rest))
                 }
-                // Prueba de a 4 a la vez; las que funcionan suben arriba
-                val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
-                rows.forEach { (b, s) -> pool.execute {
-                    if (!aliveF.get()) return@execute
-                    val (good, why) = probe(s.url)
-                    if (good) ok.add(s.url)
-                    c.runOnUiThread {
-                        if (!aliveF.get()) return@runOnUiThread
-                        val first = b.text.toString().substringBefore("\n")
-                        b.text = first + "\n" + (if (good) "✓ " else "✕ ") + why
-                        b.alpha = if (good) 1f else 0.6f
-                        if (good) { val had = b.hasFocus(); col.removeView(b); col.addView(b, ok.size - 1); if (had) b.requestFocus() }
-                        if (good && ok.size == 1 && close.hasFocus()) b.requestFocus()
-                    }
-                } }
-                pool.shutdown()
             }
+            out.addView(b, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(c, 8) })
+            if (!touched && close.hasFocus()) b.requestFocus()
+            try { pool.execute(Job(k, urls.size, prueba@{
+                if (!aliveF.get()) return@prueba
+                val (good, why) = probe(s.url)
+                c.runOnUiThread {
+                    if (!aliveF.get()) return@runOnUiThread
+                    b.text = b.text.toString().substringBefore("\n") + "\n" + (if (good) "✓ " else "✕ ") + why
+                    b.alpha = if (good) 1f else 0.6f
+                    // Las que funcionan suben arriba; la primera queda lista para darle OK (si no has movido el control)
+                    if (good) { ok.add(s.url); val had = b.hasFocus(); out.removeView(b); out.addView(b, minOf(ok.size - 1, out.childCount)); if (had || (ok.size == 1 && !touched)) { b.requestFocus() } }
+                }
+            })) } catch (_: Exception) {}
+        }
+        fun say(n: String, w: String) { if (dia.childCount == 0) dia.addView(tv("Tus addons", 18f, bold = true).apply { setPadding(0, dp(c, 14), 0, dp(c, 6)) })
+            dia.addView(tv("$n:  $w", 15f, when { w.startsWith("✓") -> 0xFF3ECF8E.toInt(); w.startsWith("✕") -> 0xFFFF8A8A.toInt(); else -> 0xFFB8BCC4.toInt() })) }
+        val onPart = { p: NatStremio.Part -> c.runOnUiThread { if (aliveF.get()) { back++; show(p.srcs); say(p.addon, p.why); head() } } }
+        var ask: NatStremio.Ask? = null
+        dlg.setOnDismissListener { aliveF.set(false); ask?.drop(onPart); pool.shutdownNow() }
+        // Los addons se preguntan ya; las otras listas se miran aparte para no frenarlos
+        bg {
+            val a = NatStremio.ask(c, sel.first); ask = a
+            c.runOnUiThread { if (aliveF.get()) { total = a.total; if (total == 0) say("Addons", "No tienes addons agregados"); head() } }
+            a.listen(onPart)
+        }.start()
+        bg {
+            val mine = if (item != null && item.kind == NatDb.MOVIE) NatDb.get(c).sources(item).map { it.url }.filter { it.startsWith("http") }.distinct().map { NatStremio.Src(it, "", "Tus listas") } else emptyList()
+            if (mine.isNotEmpty()) c.runOnUiThread { if (aliveF.get()) { show(mine); head() } }
         }.start()
     }
 }

@@ -136,7 +136,7 @@
     MV.modal('<h2>Conecta tu Google Drive con el celular</h2><p>Con el celular en el mismo Wi-Fi, escanea el código y toca <b>Conectar con Google</b>. Elige tu cuenta y acepta los permisos; esta pantalla avanza sola.</p>' +
       '<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><div class="qr" id="drvQr" style="background:#fff;padding:10px;border-radius:12px;width:220px"></div><p class="muted" style="flex:1;min-width:200px">O abre en el celular:<br><b>' + esc(link) + '</b></p></div>' +
       '<div class="btns"><button class="btn ghost f" data-act="confirmNo" data-autofocus>Cancelar</button></div>', {
-      onOpen: function () { var b = document.getElementById('drvQr'); if (b && window.qrcode) { var q = qrcode(0, 'M'); q.addData(link); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 5, margin: 1, scalable: true }); } }
+      onOpen: function () { var b = document.getElementById('drvQr'); if (b && window.qrcode) { var q = qrcode(0, 'M'); q.addData(link); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 5, margin: 20, scalable: true }); } }
     });
     MV._drvWaiting = true;
   }

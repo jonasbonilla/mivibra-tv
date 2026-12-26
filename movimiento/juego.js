@@ -108,7 +108,7 @@ html:not(.q0) .glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10p
 #phone{right:18px;bottom:18px;width:150px;padding:9px 11px;display:none}#phone.on{display:block}
 #phone svg{display:block;margin:4px auto 0}#phone path{stroke:#7CFF4D;stroke-width:6;stroke-linecap:round;fill:none}
 #connect{right:18px;top:96px;width:290px;padding:14px;display:none;text-align:center}#connect.on{display:block}
-#connect img{width:150px;height:150px;border-radius:14px;background:#fff;padding:6px;display:block;margin:8px auto}
+#connect img{width:176px;height:176px;border-radius:10px;background:#fff;display:block;margin:8px auto}
 #connect .code{font:900 30px 'Bricolage Grotesque',sans-serif;letter-spacing:.16em}#connect .st{font-size:14px;margin-top:6px;color:#EEE8FF}#connect .st.ok{color:#7CFF4D;font-weight:800}
 #connect i{display:block;font-size:12px;color:#D8CFF2;margin-top:8px;font-style:normal;line-height:1.45}
 #loading{left:50%;top:50%;transform:translate(-50%,-50%);padding:18px 26px;font-weight:800;font-size:18px}

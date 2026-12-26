@@ -153,7 +153,7 @@
     MV.modal('<h2>Enviar fotos desde el celular</h2><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div id="phQr" style="width:190px;background:#fff;border-radius:14px;padding:8px"></div>' +
       '<div style="flex:1;min-width:220px"><p>Escanea el código con la cámara del celular (mismo Wi-Fi que la TV), elige tus fotos y llegan aquí solas.</p><p class="muted" style="font-size:13px">' + esc(link.split('?')[0]) + (r.key ? ' · clave <b>' + esc(r.key) + '</b>' : '') + '</p></div></div>' +
       '<div class="btns"><button class="btn f" data-act="closeModal" data-autofocus>Listo</button></div>', {
-      onOpen: function () { var b = document.getElementById('phQr'); if (b && window.qrcode) { try { var q = qrcode(0, 'M'); q.addData(link); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 5, margin: 1, scalable: true }); } catch (e) {} } }
+      onOpen: function () { var b = document.getElementById('phQr'); if (b && window.qrcode) { try { var q = qrcode(0, 'M'); q.addData(link); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 5, margin: 20, scalable: true }); } catch (e) {} } }
     });
   }
   MV.onPhotoReceived = function (info) {

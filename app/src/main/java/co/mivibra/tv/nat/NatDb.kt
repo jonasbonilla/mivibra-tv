@@ -58,7 +58,14 @@ class NatDb private constructor(private val appCtx: Context) : SQLiteOpenHelper(
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
         try { db.execSQL("CREATE TABLE IF NOT EXISTS hist(pid TEXT, id TEXT, kind INTEGER, name TEXT, grp TEXT, logo TEXT, url TEXT, list TEXT, extra TEXT, title TEXT, at INTEGER, PRIMARY KEY(pid, id))") } catch (_: Exception) {}
+        try { db.execSQL("CREATE TABLE IF NOT EXISTS seen(pid TEXT, sid TEXT, s INTEGER, e INTEGER, pos INTEGER, dur INTEGER, at INTEGER, PRIMARY KEY(pid, sid, s, e))") } catch (_: Exception) {}
     }
+    // ---------- Capítulos vistos (avance de cada capítulo, por perfil) ----------
+    data class Seen(val pos: Long, val dur: Long, val at: Long) { val done get() = dur > 0 && pos > dur * 0.93; val part get() = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f }
+    fun setSeen(sid: String, s: Int, e: Int, pos: Long, dur: Long) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO seen(pid,sid,s,e,pos,dur,at) VALUES(?,?,?,?,?,?,?)", arrayOf<Any>(pid, sid, s, e, pos, dur, System.currentTimeMillis())) }
+    fun seen(sid: String): Map<Pair<Int, Int>, Seen> = readableDatabase.rawQuery("SELECT s,e,pos,dur,at FROM seen WHERE pid=? AND sid=?", arrayOf(pid, sid)).use { c ->
+        val m = HashMap<Pair<Int, Int>, Seen>(); while (c.moveToNext()) m[c.getInt(0) to c.getInt(1)] = Seen(c.getLong(2), c.getLong(3), c.getLong(4)); m }
     // ---------- Historial (todo lo que reprodujiste, por perfil) ----------
     data class Hist(val item: Item, val title: String, val at: Long)
     fun addHist(it: Item, title: String) {

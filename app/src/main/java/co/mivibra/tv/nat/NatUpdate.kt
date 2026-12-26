@@ -49,6 +49,9 @@ object NatUpdate {
         } catch (_: Exception) { null }
     }
 
+    /** Hay versión nueva: pone el punto en «Ajustes» */
+    val ready = mutableStateOf(false)
+
     fun download(ctx: Context, r: Rel, progress: (Int) -> Unit): java.io.File {
         val f = Updater.apkFile(ctx); if (f.exists()) f.delete()
         val code = Net.download(r.url, f, emptyMap(), decompress = false) { p -> progress(p) }

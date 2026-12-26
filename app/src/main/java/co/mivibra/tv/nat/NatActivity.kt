@@ -75,6 +75,11 @@ class NatActivity : ComponentActivity() {
             val db = NatDb.get(this)
             db.saveProgress(p.item, q.first, q.third, pos, dur)
             if (pos > 15_000) db.addHist(p.item, q.third)
+            // Series: avance de cada capítulo (los que pasaron en cadena antes de este quedan como vistos)
+            if (p.item.kind == NatDb.SERIES) { val last = o.optInt("index", 0)
+                for (i in p.from.coerceAtMost(last)..last) SXE.find(p.queue.getOrNull(i)?.third.orEmpty())?.let { m ->
+                    if (i < last) db.setSeen(p.item.id, m.groupValues[1].toInt(), m.groupValues[2].toInt(), 1, 1)
+                    else if (pos > 15_000) db.setSeen(p.item.id, m.groupValues[1].toInt(), m.groupValues[2].toInt(), pos, dur) } }
             // También queda en el Historial y Continuar viendo del celular (mismo perfil)
             val w = JSONObject().put("url", q.first.substringBefore('|')).put("pos", pos).put("dur", dur).put("key", p.item.id.removePrefix("w:"))
             co.mivibra.tv.MainActivity.runJs("MV.natRecordPlay&&MV.natRecordPlay($w)")
@@ -87,6 +92,7 @@ class NatActivity : ComponentActivity() {
             co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natRootAdd&&MV.ACT.natRootAdd(" + JSONObject.quote(uri.toString()) + ")") }
     }
     companion object {
+        private val SXE = Regex("^T(\\d+) · E(\\d+)")
         @Volatile var pickFolder: (() -> Unit)? = null
         @Volatile var open = false
         /** La app normal está abierta solo para una sección (Música, Juegos…): no carga el catálogo y al volver regresa aquí */
@@ -127,7 +133,7 @@ private fun Modifier.keepFocus(): Modifier = focusProperties { exit = { FocusReq
 
 /** Lo que se está reproduciendo (para guardar «Continuar viendo» al volver del reproductor) */
 object NatPlay {
-    class Pending(val item: NatDb.Item?, val queue: List<Triple<String, String, String>>, val live: Boolean)
+    class Pending(val item: NatDb.Item?, val queue: List<Triple<String, String, String>>, val live: Boolean, val from: Int = 0)
     var pending: Pending? = null
     var launch: ((Intent) -> Unit)? = null
     val tick = mutableIntStateOf(0)
@@ -136,17 +142,32 @@ object NatPlay {
 private val BG get() = NatTheme.base
 private val ACCENT get() = NatTheme.accent
 private val TABS = listOf("Inicio", "En vivo", "Películas", "Series", "Buscar", "Mi lista")
-/** Barra lateral: todas las secciones (sin volver a la versión anterior) */
-private val NAV = listOf(
-    NavIt("0", "Inicio", Ic.home), NavIt("1", "En vivo", Ic.live), NavIt("2", "Películas", Ic.movie), NavIt("3", "Series", Ic.series),
-    NavIt("tag:${Cls.NOVELA}", "Novelas", Ic.novela), NavIt("tag:${Cls.ANIME}", "Anime", Ic.anime), NavIt("tag:${Cls.DORAMA}", "K-drama", Ic.dorama),
-    NavIt("tag:${Cls.KIDS}", "Infantil", Ic.kids), NavIt("tag:${Cls.DOCU}", "Docs", Ic.docu), NavIt("plat", "Plataformas", Ic.star),
-    NavIt("4", "Buscar", Ic.search), NavIt("5", "Mi lista", Ic.heart), NavIt("hist", "Historial", Ic.clock),
-    NavIt("radio", "Radio", Ic.radio), NavIt("adult", "+18", Ic.lock),
-    NavIt("yt", "YouTube", Ic.play), NavIt("st:twitch", "Twitch", Ic.live), NavIt("st:kick", "Kick", Ic.live),
-    NavIt("browser", "Navegador", Ic.globe),
-    NavIt("music", "Música", Ic.music), NavIt("podcast", "Podcast", Ic.podcast),
-    NavIt("games", "Juegos", Ic.games), NavIt("settings", "Ajustes", Ic.gear))
+/** Menú lateral: lo de todos los días. El resto está en «Más», por grupos */
+private val NAV = listOf(NavIt("0", "Inicio", Ic.home), NavIt("4", "Buscar", Ic.search), NavIt("1", "En vivo", Ic.live), NavIt("2", "Películas", Ic.movie), NavIt("3", "Series", Ic.series),
+    NavIt("5", "Mi lista", Ic.heart), NavIt("more", "Más", Ic.more), NavIt("settings", "Ajustes", Ic.sliders))
+private val MORE = listOf(
+    "Ver" to listOf(NavIt("tag:${Cls.NOVELA}", "Novelas", Ic.novela), NavIt("tag:${Cls.ANIME}", "Anime", Ic.anime), NavIt("tag:${Cls.DORAMA}", "K-drama", Ic.dorama),
+        NavIt("tag:${Cls.KIDS}", "Infantil", Ic.kids), NavIt("tag:${Cls.DOCU}", "Documentales", Ic.docu), NavIt("plat", "Plataformas", Ic.star), NavIt("adult", "+18", Ic.lock)),
+    "Escuchar" to listOf(NavIt("music", "Música", Ic.music), NavIt("podcast", "Podcast", Ic.podcast), NavIt("radio", "Radio", Ic.radio)),
+    "En internet" to listOf(NavIt("yt", "YouTube", Ic.playLine), NavIt("st:twitch", "Twitch", Ic.live), NavIt("st:kick", "Kick", Ic.live), NavIt("browser", "Navegador", Ic.globe)),
+    "Jugar y seguir" to listOf(NavIt("games", "Juegos", Ic.games), NavIt("hist", "Historial", Ic.clock)))
+
+/** Pantalla «Más»: las demás secciones. El control entra en la última que abriste */
+@Composable
+private fun MoreScreen(kids: Boolean, last: String, onPick: (String) -> Unit, onBack: () -> Unit) {
+    val groups = remember(kids) { MORE.map { (t, l) -> t to l.filter { !kids || it.key != "adult" } } }
+    val fr = remember { FocusRequester() }
+    val start = if (groups.any { g -> g.second.any { it.key == last } }) last else groups[0].second[0].key
+    BackHandler { onBack() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); try { fr.requestFocus() } catch (_: Exception) {} }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 18.dp, end = 24.dp, bottom = 16.dp)) {
+        Text("Más secciones", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+        groups.forEach { (t, l) ->
+            Text(t, color = Color(0xFFB8B0A8), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { l.forEach { n -> MoreTile(n, if (n.key == start) Modifier.focusRequester(fr) else Modifier) { onPick(n.key) } } }
+        }
+    }
+}
 
 /** Abre una sección de la app (Música, Juegos…) con el mismo perfil; al volver al Inicio regresa aquí */
 private fun openWeb(ctx: android.content.Context, k: String, pid: String) {
@@ -168,6 +189,7 @@ private fun NatApp(onClose: () -> Unit) {
     var series by remember { mutableStateOf<NatDb.Item?>(null) }
     var detail by remember { mutableStateOf<NatDb.Item?>(null) }
     var coll by remember { mutableStateOf<String?>(null) }
+    var lastMore by remember { mutableStateOf("") }
     val tick by NatPlay.tick
 
     val profiles = remember { Profiles.all(ctx) }
@@ -210,9 +232,11 @@ private fun NatApp(onClose: () -> Unit) {
     // El perfil se fija antes de dibujar (así lo guardado de este perfil sale en el primer cuadro)
     NatDb.get(ctx).let { d -> d.pid = me.id; d.kidsOnly = me.kids; d.adultOk = adult && !me.kids }
 
+    // Atrás desde una sección de «Más» vuelve a «Más»; desde una plataforma, a Plataformas
+    val collBack: () -> Unit = { val c = coll; coll = if (c != null && c.startsWith("plat:")) "plat" else if (c != null && MORE.any { g -> g.second.any { it.key == c } }) "more" else null }
     // Atrás en el Inicio sale de la app (antes dejaba ver la versión normal que está detrás)
     val act = ctx as? android.app.Activity
-    BackHandler(enabled = true) { if (coll != null) coll = null else if (series != null) series = null else if (detail != null) detail = null else if (tab != 0) tab = 0 else act?.moveTaskToBack(true) }
+    BackHandler(enabled = true) { if (coll != null) collBack() else if (series != null) series = null else if (detail != null) detail = null else if (tab != 0) tab = 0 else act?.moveTaskToBack(true) }
     val go: (NatDb.Item) -> Unit = { if (detail == null && series == null) LastFocus.back = LastFocus.cur; open(ctx, it, onSeries = { s -> series = s }, onMovie = { m -> detail = m }) }
 
     val navFirst = remember { FocusRequester() }
@@ -222,30 +246,36 @@ private fun NatApp(onClose: () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = ACCENT, surface = BG, background = BG)) {
         Box(Modifier.fillMaxSize().background(BG).background(Brush.radialGradient(listOf(ACCENT.copy(alpha = .16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(200f, 0f), radius = 1100f))) {
             Row(Modifier.fillMaxSize()) {
-                SideBar(if (me.kids) NAV.filter { it.key != "adult" } else NAV, sel = coll ?: tab.toString(), onPick = { n ->
+                val pick: (String) -> Unit = { k ->
                     More.cur.value = null
+                    if (MORE.any { g -> g.second.any { it.key == k } }) lastMore = k
                     when {
-                        n.key.startsWith("web:") -> openWeb(ctx, n.key.removePrefix("web:"), me.id)   // Música, Juegos… de la app
-                        n.key == "browser" -> ctx.startActivity(Intent(ctx, BrowserActivity::class.java))
-                        n.key == "music" || n.key == "podcast" || n.key == "games" || n.key == "settings" -> coll = n.key
-                        n.key == "adult" -> when {
+                        k == "browser" -> ctx.startActivity(Intent(ctx, BrowserActivity::class.java))
+                        k == "adult" -> when {
                             me.kids -> {}
                             // Primero hay que crear el usuario +18 y su PIN: en los Ajustes de esta versión (no en la anterior)
                             Profiles.adultPin(ctx).isBlank() -> askCreate = true
                             adult -> coll = "adult"
                             else -> { afterAdult = "adult"; askAdult = true }
                         }
-                        n.key.startsWith("tag:") || n.key == "plat" || n.key == "hist" || n.key == "radio" || n.key == "yt" || n.key.startsWith("st:") -> coll = n.key
-                        else -> { coll = null; tab = n.key.toInt() }
-                    } }, first = navFirst)
+                        k.toIntOrNull() != null -> { coll = null; tab = k.toInt() }
+                        else -> coll = k
+                    }
+                }
+                LaunchedEffect(Unit) { NatUpdate.ready.value = io(false) { (NatUpdate.latest()?.n ?: 0) > co.mivibra.tv.BuildConfig.VERSION_CODE } }
+                SideBar(NAV, sel = coll?.let { c -> if (c == "settings") c else "more" } ?: tab.toString(), onPick = { pick(it.key) }, first = navFirst, dot = if (NatUpdate.ready.value) "settings" else "")
+                // Al abrir una sección desde «Más» el control entra en ella (la tarjeta que tocaste ya no está)
+                val body = remember { FocusRequester() }
+                var bodyFoc by remember { mutableStateOf(false) }
+                LaunchedEffect(coll) { if (coll != null && coll != "more" && coll != "settings") for (n in 0 until 8) { kotlinx.coroutines.delay(100); if (bodyFoc) break; try { body.requestFocus() } catch (_: Exception) {} } }
                 Column(Modifier.fillMaxSize().padding(start = 24.dp)) {
                     // Arriba: título de la sección, +18, actualizar, abrir así y el perfil con su foto
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp, end = 30.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (tab == 0 && coll == null) key(ver, NatLoader.busy) { Greeting(me.name) } else Text(if (coll != null) "" else TABS.getOrElse(tab) { "" }, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    if (coll != "more") Row(Modifier.fillMaxWidth().padding(top = 18.dp, end = 30.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (tab == 0 && coll == null) Greeting(me.name) else Text(if (coll != null) "" else TABS.getOrElse(tab) { "" }, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
                         Spacer(Modifier.weight(1f))
-                        if (!me.kids && Profiles.adultPin(ctx).isNotBlank()) RoundIc(Ic.lock, adult) { if (adult) adult = false else { afterAdult = "adult"; askAdult = true } }
+                        // Con +18 abierto, este candado lo vuelve a cerrar
+                        if (!me.kids && adult) RoundIc(Ic.lock, true) { adult = false; if (coll == "adult") coll = null }
                         RoundIc(Ic.refresh) { reload(true) }
-                        UpdateButton()
                         Spacer(Modifier.width(8.dp))
                         ProfileChip(me.name, me.avatar, if (profiles.size > 1) ({ who = null; adult = false }) else null)
                     }
@@ -256,13 +286,14 @@ private fun NatApp(onClose: () -> Unit) {
                     // Solo se olvida lo leído si cambió de verdad (listas nuevas, clave, perfil); al volver de Música/Juegos sigue ahí
                     val sig = "${NatLoader.gen}|$kv|${me.id}|$adult"
                     remember(sig) { if (Mem.sig != sig) { Mem.m.clear(); Mem.sig = sig }; 0 }
-                    key(ver, kv) {
+                    Box(Modifier.fillMaxSize().onFocusChanged { bodyFoc = it.hasFocus }.focusRequester(body).focusGroup()) { key(ver, kv) {
                         val ck = coll
                         val more = More.cur.value
                         if (more != null) MoreGrid(more, go) { More.cur.value = null } else
-                        if (ck == "settings") SettingsScreen(me.id, onReload = { reload(true) }, onBack = { coll = null }) else
-                        if (ck == "music") MusicScreen(me.id, onBack = { coll = null }) else if (ck == "podcast") PodcastScreen(onBack = { coll = null }) else if (ck == "games") GamesScreen(me.id, onBack = { coll = null }) else
-                        if (ck == "yt") YouTubeScreen(onBack = { coll = null }) else if (ck != null && ck.startsWith("st:")) StreamsScreen(ck.removePrefix("st:"), onBack = { coll = null }) else if (ck == "adult") AdultScreen(onOpen = go, onBack = { coll = null }) else if (ck == "radio") RadioScreen(onBack = { coll = null }) else if (ck == "hist") HistoryScreen(onOpen = go, onBack = { coll = null }) else if (ck != null) CollectionScreen(ck, onOpen = go, onKey = { coll = it }, onBack = { coll = null }) else when (tab) {
+                        if (ck == "more") MoreScreen(me.kids, lastMore, onPick = pick, onBack = { coll = null; try { navFirst.requestFocus() } catch (_: Exception) {} }) else
+                        if (ck == "settings") SettingsScreen(me.id, onReload = { reload(true) }, onBack = collBack) else
+                        if (ck == "music") MusicScreen(me.id, onBack = collBack) else if (ck == "podcast") PodcastScreen(onBack = collBack) else if (ck == "games") GamesScreen(me.id, onBack = collBack) else
+                        if (ck == "yt") YouTubeScreen(onBack = collBack) else if (ck != null && ck.startsWith("st:")) StreamsScreen(ck.removePrefix("st:"), onBack = collBack) else if (ck == "adult") AdultScreen(onOpen = go, onBack = collBack) else if (ck == "radio") RadioScreen(onBack = collBack) else if (ck == "hist") HistoryScreen(onOpen = go, onBack = collBack) else if (ck != null) CollectionScreen(ck, onOpen = go, onKey = { coll = it }, onBack = collBack) else when (tab) {
                             0 -> run { HomeScreen(onOpen = go, onPlay = { m -> play(ctx, listOf(Triple(m.url, m.name, m.grp)), 0, false, m) }, onExplore = { k ->
                                 when { k.startsWith("web:") -> openWeb(ctx, k.removePrefix("web:"), me.id); k.startsWith("tab:") -> { coll = null; tab = k.removePrefix("tab:").toInt() }; else -> coll = k } }) }
                             1 -> LiveScreen(onOpen = go)
@@ -271,7 +302,7 @@ private fun NatApp(onClose: () -> Unit) {
                             4 -> SearchScreen(onOpen = go)
                             else -> key(tick) { FavScreen(onOpen = go) }
                         }
-                    }
+                    } }
                 }
             }
             detail?.let { DetailScreen(it, onClose = { detail = null }, onOpen = { x -> detail = null; go(x) }) }
@@ -279,27 +310,6 @@ private fun NatApp(onClose: () -> Unit) {
             if (askAdult) PinDialog("PIN +18", Profiles.adultPin(ctx), onOk = { askAdult = false; adult = true; afterAdult?.let { coll = it }; afterAdult = null }, onCancel = { askAdult = false; afterAdult = null })
             series?.let { SeriesScreen(it, onClose = { series = null }) }
         }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun TopBar(tab: Int, onTab: (Int) -> Unit, onReload: () -> Unit, onClose: () -> Unit, profile: String, onProfile: (() -> Unit)?, adultLabel: String?, onAdult: () -> Unit) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { try { first.requestFocus() } catch (_: Exception) {} }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 40.dp, end = 40.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("MiVibra", color = ACCENT, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 24.dp))
-        TABS.forEachIndexed { i, t ->
-            Pill(t, selected = tab == i, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) { onTab(i) }
-        }
-        Spacer(Modifier.width(24.dp))
-        if (adultLabel != null) Pill(adultLabel, adultLabel.endsWith("✓")) { onAdult() }
-        if (onProfile != null) Pill("👤 " + profile, false) { onProfile() }
-        val c = LocalContext.current
-        var auto by remember { mutableStateOf(c.getSharedPreferences("nat", 0).getBoolean("auto", NatActivity.isTv(c))) }
-        Pill(if (auto) "Abrir así: sí" else "Abrir así: no", auto) { auto = !auto; c.getSharedPreferences("nat", 0).edit().putBoolean("auto", auto).apply() }
-        Pill("Actualizar", selected = false) { onReload() }
-        Pill("Más (app completa)", selected = false) { onClose() }
     }
 }
 
@@ -352,8 +362,6 @@ private fun HomeScreen(onOpen: (NatDb.Item) -> Unit, onPlay: (NatDb.Item) -> Uni
     LazyColumn(state = homeList, contentPadding = PaddingValues(bottom = 60.dp)) {
         if (picks.isNotEmpty()) item(key = "hero") { Hero(picks, onOpen, onPlay, onFocus = { hs.launch { kotlinx.coroutines.delay(30); homeList.animateScrollToItem(0) } }) }
         item(key = "cont") { ContinueRow() }
-        item(key = "moments") { Moments(onExplore) }
-        item(key = "chips") { FilterChips(onExplore) }
         item(key = "sug") { FetchRow("Sugerido para ti", onOpen) { n -> NatDb.get(ctx).suggested(n) } }
         item(key = "t10m") { Top10Row(false, onOpen) }
         item(key = "t10s") { Top10Row(true, onOpen) }
@@ -578,21 +586,65 @@ private fun Backdrop(info: NatTmdb.Info?) {
     }
 }
 
+private fun mins(ms: Long): String { val m = (ms / 60000).coerceAtLeast(1); return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
+
+/** Título, datos y sinopsis de una ficha */
 @Composable
-private fun Facts(info: NatTmdb.Info?, fallback: String) {
-    val parts = listOfNotNull(info?.year?.ifBlank { null }, info?.rating?.takeIf { it > 0 }?.let { "★ " + String.format("%.1f", it) }, info?.genres?.ifBlank { null }, fallback.ifBlank { null })
-    if (parts.isNotEmpty()) Text(parts.joinToString("  ·  "), color = Color(0xFFD6D9DC), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
-    if (info == null && NatTmdb.key(LocalContext.current).isBlank()) Text("Para ver sinopsis, actores y fondos, agrega tu clave de TMDB en Ajustes (menú de la izquierda, al final).", color = Color(0xFFFFB13D), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
-    if (!info?.overview.isNullOrBlank()) Text(info!!.overview, color = Color(0xFFC9CED6), fontSize = 16.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 640.dp))
+private fun SheetHead(title: String, facts: List<String?>, info: NatTmdb.Info?) {
+    Column(Modifier.widthIn(max = 480.dp)) {
+        Text(title, color = Color.White, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val f = facts.filter { !it.isNullOrBlank() }
+        if (f.isNotEmpty()) Text(f.joinToString("  ·  "), color = Color(0xFFDCE0E4), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        if (!info?.overview.isNullOrBlank()) Text(info!!.overview, color = Color(0xFFDCE0E4), fontSize = 14.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        else if (NatTmdb.key(LocalContext.current).isBlank()) Text("Para ver sinopsis, actores y fondos, agrega tu clave de TMDB en Ajustes.", color = Color(0xFFFFB13D), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+    }
 }
 
+/** Todo en una fila: el botón principal grande y las demás acciones al lado. Calificar y Fuentes abren sus opciones debajo */
 @Composable
-private fun FavPill(it: NatDb.Item) {
+private fun SheetActions(m: NatDb.Item, info: NatTmdb.Info?, main: String, first: FocusRequester, onMain: () -> Unit, onRestart: (() -> Unit)? = null, sources: List<NatDb.Item> = emptyList()) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var fav by remember(it.id) { mutableStateOf(false) }
-    LaunchedEffect(it.id) { fav = io(false) { NatDb.get(ctx).isFav(it.id) } }
-    Pill(if (fav) "✓ En Mi lista" else "+ Mi lista", fav) { scope.launch { fav = io(fav) { NatDb.get(ctx).toggleFav(it) }; NatPlay.tick.intValue++
-        android.widget.Toast.makeText(ctx, if (fav) "Agregado a Mi lista" else "Quitado de Mi lista", android.widget.Toast.LENGTH_SHORT).show() } }
+    var fav by remember(m.id) { mutableStateOf(false) }
+    var stars by remember(m.id) { mutableIntStateOf(0) }
+    var open by remember(m.id) { mutableStateOf("") }
+    val rate = remember { FocusRequester() }; val srcs = remember { FocusRequester() }; val sub = remember { FocusRequester() }
+    LaunchedEffect(m.id) { fav = io(false) { NatDb.get(ctx).isFav(m.id) }; stars = io(0) { NatDb.get(ctx).rating(m) } }
+    LaunchedEffect(open) { if (open.isNotEmpty()) { kotlinx.coroutines.delay(50); try { sub.requestFocus() } catch (_: Exception) {} } }
+    fun close() { try { (if (open == "src") srcs else rate).requestFocus() } catch (_: Exception) {}; open = "" }
+    if (open.isNotEmpty()) BackHandler { close() }
+    Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.Top) {
+        WhiteBtn(main, Modifier.focusRequester(first)) { onMain() }
+        Spacer(Modifier.width(8.dp))
+        if (onRestart != null) ActBtn(Ic.restart, "Del inicio") { onRestart() }
+        ActBtn(Ic.trailer, "Tráiler") { trailer(ctx, m, info) }
+        ActBtn(if (fav) Ic.check else Ic.plus, "Mi lista", fav) { scope.launch { fav = io(fav) { NatDb.get(ctx).toggleFav(m) }; NatPlay.tick.intValue++
+            android.widget.Toast.makeText(ctx, if (fav) "Agregado a Mi lista" else "Quitado de Mi lista", android.widget.Toast.LENGTH_SHORT).show() } }
+        ActBtn(Ic.star, if (stars > 0) "★ $stars" else "Calificar", stars > 0, Modifier.focusRequester(rate)) { if (open == "rate") close() else open = "rate" }
+        if (sources.isNotEmpty()) ActBtn(Ic.series, "Fuentes · ${sources.size + 1}", false, Modifier.focusRequester(srcs)) { if (open == "src") close() else open = "src" }
+    }
+    if (open == "rate") Row(Modifier.padding(top = 10.dp)) {
+        (1..5).forEach { n -> Pill("★".repeat(n), n == stars, if (n == (if (stars > 0) stars else 5)) Modifier.focusRequester(sub) else Modifier) { stars = n; scope.launch { io(Unit) { NatDb.get(ctx).rate(m, n) } }; close() } }
+    }
+    if (open == "src") Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
+        sources.take(8).forEachIndexed { i, s -> Pill("Fuente " + (i + 2) + (s.grp.takeIf { g -> g.isNotBlank() }?.let { g -> " · " + g.take(16) } ?: ""), false, if (i == 0) Modifier.focusRequester(sub) else Modifier) { play(ctx, listOf(Triple(s.url, s.name, s.grp)), 0, false, m) } }
+    }
+}
+
+/** Tráiler oficial (o la búsqueda) en la app de YouTube */
+private fun trailer(ctx: android.content.Context, m: NatDb.Item, info: NatTmdb.Info?) {
+    bg {
+        val id = if (info != null) NatTmdb.trailer(ctx, info) else ""
+        val q = (info?.title?.ifBlank { null } ?: NatTmdb.clean(m.name).first) + " tráiler " + (info?.year ?: "")
+        val u = if (id.isNotBlank()) "https://www.youtube.com/watch?v=$id" else "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(q, "UTF-8")
+        android.os.Handler(android.os.Looper.getMainLooper()).post { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (_: Exception) { android.widget.Toast.makeText(ctx, "Este equipo no tiene YouTube ni navegador", android.widget.Toast.LENGTH_SHORT).show() } }
+    }.start()
+}
+
+/** Sin imagen de fondo de TMDB: la carátula de tu lista, a la derecha */
+@Composable
+private fun BoxScope.SheetPoster(m: NatDb.Item, info: NatTmdb.Info?) {
+    if (info?.backdrop.isNullOrBlank() && info?.poster.isNullOrBlank() && m.logo.isNotBlank())
+        AsyncImage(ImageRequest.Builder(LocalContext.current).data(m.logo).size(342, 513).build(), m.name, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 56.dp).size(150.dp, 225.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -603,49 +655,33 @@ private fun DetailScreen(m: NatDb.Item, onClose: () -> Unit, onOpen: (NatDb.Item
     val tick by NatPlay.tick
     LaunchedEffect(m.id, tick) { prog = io(null) { NatDb.get(ctx).progressOf(m.id) } }
     val first = remember { FocusRequester() }
-    LaunchedEffect(m.id, prog != null) { kotlinx.coroutines.delay(50); try { first.requestFocus() } catch (_: Exception) {} }
+    LaunchedEffect(m.id) { kotlinx.coroutines.delay(50); try { first.requestFocus() } catch (_: Exception) {} }
+    // Otras fuentes del mismo título (otra lista o calidad)
+    var src by remember(m.id) { mutableStateOf<List<NatDb.Item>>(emptyList()) }
+    LaunchedEffect(m.id) { src = io(emptyList()) { NatDb.get(ctx).sources(m) }.filter { s -> s.id != m.id } }
+    val p = prog
+    fun go(at: Long) = play(ctx, listOf(Triple(m.url, m.name, m.grp)), 0, false, m, at)
     // Atrás cierra la ficha y nada más (antes, desde Anime o Novelas, cerraba la sección y dejaba la ficha encima del Inicio)
     BackHandler { onClose() }
     Box(Modifier.fillMaxSize().keepFocus()) {
         Backdrop(info)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 40.dp), verticalAlignment = Alignment.Top) {
-            val poster = info?.poster?.ifBlank { null } ?: m.logo
-            if (poster.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(poster).size(342, 513).build(), m.name, Modifier.size(170.dp, 255.dp), contentScale = ContentScale.Crop)
-            Column(Modifier.padding(start = 36.dp)) {
-                Text(info?.title?.ifBlank { null } ?: m.name, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 2)
-                Facts(info, m.grp)
-                Row(Modifier.padding(top = 22.dp)) {
-                    val p = prog
-                    if (p != null) {
-                        Pill("▶ Continuar (" + (p.pos / 60000) + " min)", true, Modifier.focusRequester(first)) { play(ctx, listOf(Triple(m.url, m.name, m.grp)), 0, false, m, p.pos) }
-                        Pill("Desde el inicio", false) { play(ctx, listOf(Triple(m.url, m.name, m.grp)), 0, false, m) }
-                    } else Pill("▶ Reproducir", true, Modifier.focusRequester(first)) { play(ctx, listOf(Triple(m.url, m.name, m.grp)), 0, false, m) }
-                    FavPill(m)
-                    RatePill(m)
-                    Pill("Volver", false) { onClose() }
-                }
-                // Tráiler (abre la app de YouTube oficial con la búsqueda) y parecidos
-                Row(Modifier.padding(top = 10.dp)) {
-                    Pill("▶ Tráiler", false) {
-                        val q = java.net.URLEncoder.encode((info?.title?.ifBlank { null } ?: m.name) + " tráiler " + (info?.year ?: ""), "UTF-8")
-                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=$q"))) } catch (_: Exception) {}
+            Box(Modifier.fillMaxWidth()) {
+                SheetPoster(m, info)
+                Column(Modifier.padding(start = 44.dp, top = 36.dp)) {
+                    SheetHead(info?.title?.ifBlank { null } ?: m.name, listOf(info?.year, info?.rating?.takeIf { it > 0 }?.let { "★ " + String.format("%.1f", it) }, info?.genres?.ifBlank { null } ?: m.grp), info)
+                    SheetActions(m, info, if (p != null) "Continuar · min ${p.pos / 60000}" else "Reproducir", first, { go(p?.pos ?: 0) }, if (p != null) ({ go(0) }) else null, src)
+                    if (p != null && p.dur > 0) {
+                        Box(Modifier.padding(top = 14.dp).width(225.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth((p.pos.toFloat() / p.dur).coerceIn(0f, 1f)).background(ACCENT)) }
+                        Text("Te quedan " + mins(p.dur - p.pos), color = Color(0xFFC3C9CE), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
-                // Otras fuentes del mismo título (otra lista o calidad)
-                var src by remember(m.id) { mutableStateOf<List<NatDb.Item>>(emptyList()) }
-                LaunchedEffect(m.id) { src = io(emptyList()) { NatDb.get(ctx).sources(m) }.filter { s -> s.id != m.id } }
-                if (src.isNotEmpty()) Row(Modifier.padding(top = 12.dp)) {
-                    Text("Otras fuentes:", color = Color(0xFFA39C94), fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp, top = 8.dp))
-                    src.take(5).forEachIndexed { i, s -> Pill("Fuente " + (i + 2) + (s.grp.takeIf { g -> g.isNotBlank() }?.let { g -> " · " + g.take(14) } ?: ""), false) { play(ctx, listOf(Triple(s.url, s.name, s.grp)), 0, false, m) } }
-                }
             }
-        }
-        // Actores y actrices, y parecidos (misma categoría)
-        Column(Modifier.padding(start = 48.dp, bottom = 30.dp)) {
-            info?.let { CastRow(it) }
-            FetchRow("Parecidos", onOpen, ck = "sim:" + m.id) { n -> NatDb.get(ctx).similar(m, n) }
-        }
+            // Actores y actrices, y parecidos (misma categoría)
+            Column(Modifier.padding(start = 44.dp, top = 8.dp, bottom = 30.dp)) {
+                FetchRow("Parecidos", onOpen, ck = "sim:" + m.id) { n -> NatDb.get(ctx).similar(m, n) }
+                info?.let { CastRow(it) }
+            }
         }
     }
 }
@@ -654,103 +690,86 @@ private fun DetailScreen(m: NatDb.Item, onClose: () -> Unit, onOpen: (NatDb.Item
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun SeriesScreen(s: NatDb.Item, onClose: () -> Unit) {
-    // Como la ficha de la app (adaptada a TV): título, datos, sinopsis, tu calificación, reparto, botones y capítulos por temporada
     val ctx = LocalContext.current
     var eps by remember(s.id) { mutableStateOf<List<NatDb.Ep>?>(null) }
     var err by remember(s.id) { mutableStateOf("") }
     var season by remember(s.id) { mutableIntStateOf(-1) }
+    val tick by NatPlay.tick
+    var prog by remember(s.id) { mutableStateOf<NatDb.Prog?>(null) }
+    var seen by remember(s.id) { mutableStateOf<Map<Pair<Int, Int>, NatDb.Seen>>(emptyMap()) }
+    suspend fun readSeen() { val sn = io(emptyMap()) { NatDb.get(ctx).seen(s.id) }; prog = io(null) { NatDb.get(ctx).progressOf(s.id) }; seen = sn }
+    LaunchedEffect(tick) { readSeen() }
     LaunchedEffect(s.id) {
-        try { eps = withContext(Dispatchers.IO) { NatLoader.episodes(ctx, s) }; season = eps?.firstOrNull()?.season ?: -1 }
-        catch (e: Exception) { err = e.message ?: "No se pudieron leer los capítulos"; eps = emptyList() }
+        readSeen()
+        try { eps = withContext(Dispatchers.IO) { NatLoader.episodes(ctx, s) } } catch (e: Exception) { err = e.message ?: "No se pudieron leer los capítulos"; eps = emptyList() }
     }
     val playBtn = remember { FocusRequester() }
     val info = useInfo(s)
     var epInfo by remember(s.id, season) { mutableStateOf<Map<Int, NatTmdb.EpInfo>>(emptyMap()) }
     LaunchedEffect(info?.id, season) { val i = info ?: return@LaunchedEffect; if (season >= 0) epInfo = io(emptyMap()) { NatTmdb.season(ctx, i, season) } }
-    var tick by remember { mutableIntStateOf(0) }
-    val prog = remember(s.id, tick) { NatDb.get(ctx).progressOf(s.id) }
     BackHandler { onClose() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); try { playBtn.requestFocus() } catch (_: Exception) {} }
     val list = eps
     val seasons = list.orEmpty().map { it.season }.distinct()
     val shown = list.orEmpty().filter { it.season == season }
+    // El capítulo que sigue: el que dejaste a medias o el siguiente al último que terminaste
+    val next = remember(list, seen, prog) {
+        val l = list.orEmpty(); val p = prog
+        val last = seen.maxByOrNull { it.value.at }
+        when {
+            p != null -> l.firstOrNull { p.playTitle.startsWith("T${it.season} · E${it.ep} ") } ?: l.firstOrNull { it.url == p.playUrl }
+            last != null -> { val i = l.indexOfLast { it.season == last.key.first && it.ep == last.key.second }; if (i < 0) l.firstOrNull() else if (last.value.done) l.drop(i + 1).firstOrNull { seen[it.season to it.ep]?.done != true } ?: l.firstOrNull() else l[i] }
+            else -> l.firstOrNull()
+        }
+    }
+    LaunchedEffect(list) { if (list != null && season < 0) season = next?.season ?: list.firstOrNull()?.season ?: -1 }
     fun epTitle(e: NatDb.Ep) = epInfo[e.ep]?.name?.takeIf { it.isNotBlank() && !it.matches(Regex("(?i)(episodio|episode|cap[ií]tulo) ?\\d+")) } ?: e.name.ifBlank { "Episodio ${e.ep}" }
-    fun playFrom(l: List<NatDb.Ep>, i: Int) = play(ctx, l.map { Triple(it.url, s.name, "T${it.season} · E${it.ep} " + epTitle(it)) }, i, false, s)
+    fun playFrom(l: List<NatDb.Ep>, i: Int, at: Long = 0) = play(ctx, l.map { Triple(it.url, s.name, "T${it.season} · E${it.ep} " + epTitle(it)) }, i, false, s, at)
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(season, shown.size) { val i = shown.indexOfFirst { it === next }; if (i > 0) try { row.scrollToItem(i) } catch (_: Exception) {} }
+    var focEp by remember(season) { mutableIntStateOf(-1) }
     Box(Modifier.fillMaxSize().keepFocus()) {
         Backdrop(info)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 30.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "head") {
-                Column(Modifier.widthIn(max = 900.dp)) {
-                    Text(if (info != null) "FICHA: TMDB" else "SERIE", color = Color(0x99FFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text(info?.title?.ifBlank { null } ?: s.name, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 4.dp))
-                    val facts = listOfNotNull(info?.year?.ifBlank { null }, if (seasons.isNotEmpty()) "${seasons.size} " + (if (seasons.size == 1) "temporada" else "temporadas") else null,
-                        info?.rating?.takeIf { it > 0 }?.let { "★ " + String.format("%.1f", it) }, info?.genres?.ifBlank { null })
-                    if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), color = Color(0xFFD6D9DC), fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
-                    when {
-                        !info?.overview.isNullOrBlank() -> Text(info!!.overview, color = Color(0xFFE2E5EA), fontSize = 17.sp, lineHeight = 24.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
-                        NatTmdb.key(ctx).isBlank() -> Text("Para ver sinopsis, actores y capítulos con imagen, agrega tu clave de TMDB en Ajustes.", color = Color(0xFFFFB13D), fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
-                        Text("Tu calificación", color = Color(0xFFB8BCC4), fontSize = 15.sp, modifier = Modifier.padding(end = 10.dp))
-                        RatePill(s)
-                    }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth()) {
+                SheetPoster(s, info)
+                Column(Modifier.padding(start = 44.dp, top = 33.dp)) {
+                    SheetHead(info?.title?.ifBlank { null } ?: s.name, listOf(info?.year, if (seasons.isNotEmpty()) "${seasons.size} " + (if (seasons.size == 1) "temporada" else "temporadas") else null,
+                        info?.rating?.takeIf { it > 0 }?.let { "★ " + String.format("%.1f", it) }, info?.genres?.ifBlank { null } ?: s.grp), info)
+                    val tag = next?.let { "T${it.season} E${it.ep}" }
+                    SheetActions(s, info, if (prog != null) "Continuar" + (tag?.let { " · $it" } ?: "") else if (tag != null) "Reproducir · $tag" else "Reproducir", playBtn, {
+                        if (prog != null) resume(ctx, s) else if (next != null) { val l = list.orEmpty().filter { it.season == next.season }; playFrom(l, l.indexOf(next).coerceAtLeast(0)) } })
                 }
             }
-            if (info != null) item(key = "cast") { CastRow(info) }
-            item(key = "btns") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                    val p = prog
-                    val firstEp = list?.firstOrNull()
-                    if (p != null) WhiteBtn("Continuar · " + p.playTitle.substringAfter(" · ", p.playTitle).take(24), Modifier.focusRequester(playBtn)) { resume(ctx, s); tick++ }
-                    else WhiteBtn(if (firstEp != null) "Reproducir · T${firstEp.season} E${firstEp.ep}" else "Reproducir", Modifier.focusRequester(playBtn)) { if (firstEp != null) { val l = list.orEmpty().filter { it.season == firstEp.season }; playFrom(l, 0) } }
-                    Spacer(Modifier.width(10.dp))
-                    FavPill(s)
-                    if (info != null) Pill("▶ Tráiler", false) {
-                        bg { val id = NatTmdb.trailer(ctx, info); android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            val u = if (id.isNotBlank()) "https://www.youtube.com/watch?v=$id" else "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(info.title + " tráiler", "UTF-8")
-                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (_: Exception) {} } }.start()
-                    }
-                    Pill("Volver", false) { onClose() }
-                }
-            }
-            item(key = "seasons") {
-                when {
-                    list == null -> Text("Cargando capítulos…", color = Color(0xFFB8BCC4), modifier = Modifier.padding(top = 16.dp))
-                    list.isEmpty() -> Text(err.ifBlank { "Esta serie no tiene capítulos" }, color = Color(0xFFFFB13D), modifier = Modifier.padding(top = 16.dp))
-                    else -> Column(Modifier.padding(top = 20.dp)) {
-                        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 8.dp)) {
-                            Text("Temporada $season", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                            Text("  ${shown.size} episodios", color = Color(0xFFA39C94), fontSize = 16.sp, modifier = Modifier.padding(bottom = 3.dp))
-                        }
-                        if (seasons.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(seasons) { n -> Pill("Temporada $n", n == season) { season = n } } }
-                    }
-                }
-            }
-            itemsIndexed(shown, key = { i, e -> "e" + e.season + "_" + e.ep + "_" + i }) { i, e ->
-                val ti = epInfo[e.ep]
-                var foc by remember { mutableStateOf(false) }
-                Surface(onClick = { playFrom(shown, i) }, modifier = Modifier.fillMaxWidth().widthIn(max = 1000.dp).onFocusChanged { foc = it.isFocused },
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
-                    colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = Color.White, focusedContainerColor = Color(0x26FFFFFF), focusedContentColor = Color.White),
-                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(2.dp, ACCENT))),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f)) {
-                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${e.ep}", color = Color(0xFFB8BCC4), fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
-                        val img = ti?.still?.ifBlank { null } ?: e.logo
-                        Box(Modifier.size(176.dp, 99.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF22252B)), contentAlignment = Alignment.Center) {
-                            if (img.startsWith("http")) AsyncImage(ImageRequest.Builder(ctx).data(img).size(352, 198).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            else Text("E${e.ep}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                        }
-                        Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(epTitle(e), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                if ((ti?.runtime ?: 0) > 0) Text("   ${ti!!.runtime} min", color = Color(0xFFA39C94), fontSize = 14.sp)
+            when {
+                list == null -> Text("Cargando capítulos…", color = Color(0xFFB8BCC4), modifier = Modifier.padding(start = 44.dp, top = 24.dp))
+                list.isEmpty() -> Text(err.ifBlank { "Esta serie no tiene capítulos" }, color = Color(0xFFFFB13D), modifier = Modifier.padding(start = 44.dp, top = 24.dp))
+                else -> {
+                    LazyRow(Modifier.padding(top = 20.dp), contentPadding = PaddingValues(horizontal = 44.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(seasons) { n -> GlassBtn("Temporada $n", n == season) { season = n } } }
+                    LazyRow(state = row, contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 14.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(shown, key = { i, e -> "e" + e.season + "_" + e.ep + "_" + i }) { i, e ->
+                            val ti = epInfo[e.ep]; val sn = seen[e.season to e.ep]
+                            Column(Modifier.width(201.dp)) {
+                                Surface(onClick = { playFrom(shown, i, if (sn != null && !sn.done) sn.pos else 0) }, modifier = Modifier.size(201.dp, 113.dp).onFocusChanged { if (it.isFocused) focEp = i },
+                                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                                    colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF22252B), focusedContainerColor = Color(0xFF22252B)),
+                                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, ACCENT))),
+                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)) {
+                                    val img = ti?.still?.ifBlank { null } ?: e.logo
+                                    if (img.startsWith("http")) AsyncImage(ImageRequest.Builder(ctx).data(img).size(402, 226).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    else Text("E${e.ep}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+                                    if (sn != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (sn.done) 1f else sn.part).height(4.dp).background(ACCENT))
+                                }
+                                Text("${e.ep}. " + epTitle(e), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                                Text(if (sn?.done == true) "Visto" else if (sn != null && sn.dur > 0) "Te quedan " + mins(sn.dur - sn.pos) else if ((ti?.runtime ?: 0) > 0) "${ti?.runtime} min" else "", color = Color(0xFFBDBACB), fontSize = 12.sp)
                             }
-                            if (!ti?.overview.isNullOrBlank()) Text(ti!!.overview, color = Color(0xFFC9CED6), fontSize = 14.sp, maxLines = if (foc) 4 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
+                    // Sinopsis del capítulo donde está el control
+                    shown.getOrNull(focEp)?.let { epInfo[it.ep]?.overview }?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFD9DCE2), fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 44.dp, top = 8.dp).widthIn(max = 720.dp)) }
                 }
             }
+            Column(Modifier.padding(start = 44.dp, top = 8.dp, bottom = 36.dp)) { info?.let { CastRow(it) } }
         }
     }
 }
@@ -821,7 +840,7 @@ private fun playNow(ctx: android.content.Context, q: List<Triple<String, String,
         arr.put(o)
     }
     PlayerActivity.pendingRequest = JSONObject().put("queue", arr).put("index", index).put("live", live).put("startMs", startMs).toString()
-    NatPlay.pending = NatPlay.Pending(item, q, live)
+    NatPlay.pending = NatPlay.Pending(item, q, live, index)
     val i = Intent(ctx, PlayerActivity::class.java)
     NatPlay.launch?.invoke(i) ?: ctx.startActivity(i)
 }
@@ -1257,19 +1276,6 @@ object Snap {
     }
 }
 
-// ---------------- Calificar (1 a 5 estrellas, por perfil) ----------------
-@Composable
-private fun RatePill(it: NatDb.Item) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var stars by remember(it.id) { mutableIntStateOf(0) }
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(it.id) { stars = io(0) { NatDb.get(ctx).rating(it) } }
-    if (!open) Pill(if (stars > 0) "★".repeat(stars) else "☆ Calificar", stars > 0) { open = true }
-    else Row {
-        (1..5).forEach { n -> Pill(if (n <= stars) "★" else "☆", n <= stars) { stars = n; open = false; scope.launch { io(Unit) { NatDb.get(ctx).rate(it, n) } } } }
-    }
-}
-
 // ---------------- Actores y actrices (TMDB) ----------------
 @Composable
 private fun CastRow(info: NatTmdb.Info) {
@@ -1298,60 +1304,12 @@ private fun CastRow(info: NatTmdb.Info) {
 // ---------------- Saludo del Inicio (como la app): fecha, «Buenas tardes, Nombre» y cuánto hay ----------------
 @Composable
 private fun Greeting(name: String) {
-    val ctx = LocalContext.current
-    val counts = memo("counts", "") { val d = NatDb.get(ctx)
-        val f = { n: Int -> java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CO")).format(n.toLong()) }
-        f(d.count(NatDb.LIVE)) + " canales en vivo · " + f(d.count(NatDb.MOVIE)) + " películas · " + f(d.count(NatDb.SERIES)) + " series" }
     val now = java.util.Calendar.getInstance(); val h = now.get(java.util.Calendar.HOUR_OF_DAY)
-    val saludo = if (h < 12) "Buenos días" else if (h < 19) "Buenas tardes" else "Buenas noches"
+    val saludo = if (h in 5..11) "Buenos días" else if (h in 12..18) "Buenas tardes" else "Buenas noches"
     val fecha = SimpleDateFormat("EEEE, d 'de' MMMM", java.util.Locale("es")).format(now.time).replaceFirstChar { it.uppercase() }
     Column {
-        Text(fecha, color = Color(0xFFD6D9DC), fontSize = 13.sp)
-        Text(if (name.isBlank()) saludo else "$saludo, $name", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
-        if (counts.isNotBlank() && !counts.startsWith("0 canales en vivo · 0 películas")) Text(counts, color = Color(0xFFD6D9DC), fontSize = 13.sp)
-    }
-}
-
-// ---------------- Momentos (como la app): accesos según el momento del día ----------------
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun Moments(onGo: (String) -> Unit) {
-    val h = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    val list = listOf(
-        listOf("tab:1", if (h in 5..11) "Mañana informativa" else "En vivo", "Noticias y canales"), listOf("tab:2", if (h in 5..11) "Películas" else if (h in 12..17) "Tarde de películas" else "Noche de películas", "Películas para ver"),
-        listOf("tag:${Cls.KIDS}", "Hora de los niños", "Contenido infantil"), listOf("games", "Juegos", "Consolas y juegos"),
-        listOf("tag:${Cls.ANIME}", "Anime", "Series y películas"), listOf("tag:${Cls.NOVELA}", "Novelas", "Para seguir"), listOf("plat", "Plataformas", "Netflix, Disney+, Max…"))
-    val icons = mapOf("tab:1" to Ic.live, "tab:2" to Ic.movie, "tag:${Cls.KIDS}" to Ic.kids, "games" to Ic.games, "tag:${Cls.ANIME}" to Ic.anime, "tag:${Cls.NOVELA}" to Ic.novela, "plat" to Ic.star)
-    LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 14.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(list) { (k, t, sub) ->
-            var foc by remember { mutableStateOf(false) }
-            Surface(onClick = { onGo(k) }, modifier = Modifier.height(62.dp).onFocusChanged { foc = it.isFocused },
-                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x14FFFFFF), focusedContainerColor = Color.White),
-                border = ClickableSurfaceDefaults.border(border = Border(androidx.compose.foundation.BorderStroke(1.dp, Color(0x21FFFFFF)))),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)) {
-                Row(Modifier.fillMaxHeight().padding(start = 8.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (foc) ACCENT else Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) {
-                        icons[k]?.let { Icon2(it, if (foc) Color.Black else Color.White, 20) } }
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(t, color = if (foc) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                        Text(sub, color = if (foc) Color(0xFF444444) else Color(0xFFD6D9DC), fontSize = 12.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-// ---------------- Filtros (como la app): Todo, Películas, Series, Anime… ----------------
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun FilterChips(onGo: (String) -> Unit) {
-    val list = listOf("tab:0" to "Todo", "tab:2" to "Películas", "tab:3" to "Series", "tag:${Cls.ANIME}" to "Anime", "tag:${Cls.DORAMA}" to "K-drama",
-        "tag:${Cls.NOVELA}" to "Novelas", "tag:${Cls.KIDS}" to "Infantil", "tag:${Cls.DOCU}" to "Documentales", "plat" to "Plataformas")
-    LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 14.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list) { (k, t) -> Pill(t, k == "tab:0") { onGo(k) } }
+        Text(if (name.isBlank()) saludo else "$saludo, $name", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+        Text(fecha, color = Color(0xFFB8B0A8), fontSize = 13.sp)
     }
 }
 

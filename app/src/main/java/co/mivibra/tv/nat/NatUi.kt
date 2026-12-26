@@ -85,6 +85,11 @@ object Ic {
     val manga = v("M4 5h7v14H4z M13 5h7v14h-7z")
     val podcast = v("M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z M19 10v1a7 7 0 0 1-14 0v-1 M12 18v4")
     val gear = v("M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4L10.7 6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4z")
+    val more = v("M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z")
+    val sliders = v("M4 7h10M18 7h2M4 17h2M10 17h10 M16 5v4 M8 15v4")
+    val trailer = v("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z")
+    val restart = v("M4 12a8 8 0 1 0 2.3-5.7 M4 3v5h5")
+    val playLine = v("M8 5l11 7-11 7z")
     val prev = v("M15 5l-7 7 7 7")
     val next = v("M9 5l7 7-7 7")
     val star = v("M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z")
@@ -109,32 +114,67 @@ fun avatarModel(a: String): Any? = when {
 /** Botón de la barra lateral: ícono, nombre y a dónde lleva */
 class NavIt(val key: String, val label: String, val ic: ImageVector)
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** Menú corto: 8 opciones que caben sin bajar; lo demás está en «Más». dot: sección con un aviso (p. ej. versión nueva) */
 @Composable
-fun SideBar(items: List<NavIt>, sel: String, onPick: (NavIt) -> Unit, first: androidx.compose.ui.focus.FocusRequester) {
-    Column(Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp).width(78.dp).fillMaxHeight()
-        .clip(RoundedCornerShape(34.dp)).background(NatTheme.glass).border(1.dp, NatTheme.line, RoundedCornerShape(34.dp))
+fun SideBar(items: List<NavIt>, sel: String, onPick: (NavIt) -> Unit, first: androidx.compose.ui.focus.FocusRequester, dot: String = "") {
+    Column(Modifier.padding(start = 14.dp, top = 16.dp, bottom = 16.dp).width(82.dp).fillMaxHeight()
+        .clip(RoundedCornerShape(26.dp)).background(NatTheme.glass).border(1.dp, NatTheme.line, RoundedCornerShape(26.dp))
         .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(14.dp))
-        Icon2(Ic.logo, NatTheme.accent, 30)
-        Spacer(Modifier.height(10.dp))
-        items.forEachIndexed { i, it -> SideItem(it, sel == it.key, if (i == 0) Modifier.focusRequester(first) else Modifier) { onPick(it) } }
-        Spacer(Modifier.height(12.dp))
+        Icon2(Ic.logo, NatTheme.accent, 28)
+        Spacer(Modifier.height(8.dp))
+        items.forEachIndexed { i, it -> SideItem(it, sel == it.key, it.key == dot, if (i == 0) Modifier.focusRequester(first) else Modifier) { onPick(it) } }
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun SideItem(it: NavIt, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun SideItem(it: NavIt, on: Boolean, dot: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var foc by remember { mutableStateOf(false) }
-    Surface(onClick = onClick, modifier = modifier.padding(vertical = 2.dp).width(66.dp).onFocusChanged { f -> foc = f.isFocused },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
+    Surface(onClick = onClick, modifier = modifier.padding(vertical = 1.dp).size(66.dp, 52.dp).onFocusChanged { f -> foc = f.isFocused },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(15.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = if (on) NatTheme.accent.copy(alpha = .22f) else Color.Transparent, focusedContainerColor = NatTheme.accent),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon2(it.ic, if (foc) Color.Black else if (on) NatTheme.accent else NatTheme.text, 21)
+                Text(it.label, color = if (foc) Color.Black else if (on) NatTheme.accent else Color(0xE6FFFFFF), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            }
+            if (dot) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 14.dp).size(9.dp).clip(CircleShape).background(if (foc) Color.Black else NatTheme.accent))
+        }
+    }
+}
+
+/** Botón redondo con su nombre debajo (fila de acciones de las fichas) */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ActBtn(ic: ImageVector, label: String, on: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var foc by remember { mutableStateOf(false) }
+    Column(Modifier.width(74.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(onClick = onClick, modifier = modifier.size(46.dp).onFocusChanged { foc = it.isFocused },
+            shape = ClickableSurfaceDefaults.shape(CircleShape),
+            colors = ClickableSurfaceDefaults.colors(containerColor = if (on) NatTheme.accent else Color(0x40FFFFFF), focusedContainerColor = Color.White),
+            border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, NatTheme.accent))),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon2(ic, if (foc || on) Color.Black else Color.White, 20) }
+        }
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = if (foc) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Sección de la pantalla «Más» */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun MoreTile(it: NavIt, modifier: Modifier, onClick: () -> Unit) {
+    var foc by remember { mutableStateOf(false) }
+    Surface(onClick = onClick, modifier = modifier.size(105.dp, 70.dp).onFocusChanged { f -> foc = f.isFocused },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(15.dp)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x1AFFFFFF), focusedContainerColor = NatTheme.accent),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon2(it.ic, if (foc) Color.Black else if (on) NatTheme.accent else NatTheme.text, 20)
-            Text(it.label, color = if (foc) Color.Black else if (on) NatTheme.accent else Color(0xCCFFFFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        Column(Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon2(it.ic, if (foc) Color.Black else NatTheme.accent, 21)
+            Text(it.label, color = if (foc) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -170,6 +210,19 @@ fun WhiteBtn(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
+fun GlassBtn(text: String, on: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var foc by remember { mutableStateOf(false) }
+    Surface(onClick = onClick, modifier = modifier.height(46.dp).onFocusChanged { foc = it.isFocused },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = if (on) NatTheme.text else Color(0x33FFFFFF), focusedContainerColor = NatTheme.accent),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)) {
+        Row(Modifier.padding(horizontal = 20.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, color = if (foc || on) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
 fun RoundIc(ic: ImageVector, on: Boolean = false, onClick: () -> Unit) {
     var foc by remember { mutableStateOf(false) }
     Surface(onClick = onClick, modifier = Modifier.padding(start = 8.dp).size(44.dp).onFocusChanged { foc = it.isFocused },
@@ -194,13 +247,13 @@ fun Hero(picks: List<NatDb.Item>, onOpen: (NatDb.Item) -> Unit, onPlay: (NatDb.I
     var info by remember(it.id) { mutableStateOf<NatTmdb.Info?>(null) }
     LaunchedEffect(it.id) { info = io(null) { NatTmdb.info(ctx, it) } }
     val inf = info
-    Box(Modifier.padding(end = 30.dp, top = 6.dp).fillMaxWidth().height(330.dp).clip(RoundedCornerShape(26.dp))
+    Box(Modifier.padding(end = 30.dp, top = 6.dp).fillMaxWidth().height(264.dp).clip(RoundedCornerShape(26.dp))
         .background(Color(0xFF121317)).border(1.dp, NatTheme.line, RoundedCornerShape(26.dp)).onFocusChanged { f -> hold = f.hasFocus; if (f.hasFocus) { LastFocus.cur = null; onFocus() } }) {
         if (inf != null && inf.backdrop.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(inf.backdrop).size(1280, 720).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .6f)
         // Sin fondo de TMDB: degradado de color propio de cada título (como la app)
         else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.hsv(((it.name.hashCode() and 0x7fffffff) % 360).toFloat(), .65f, .62f), Color(0xFF121317)))))
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF20E0F12), Color(0xB30E0F12), Color(0x400E0F12)))))
-        Row(Modifier.fillMaxSize().padding(start = 30.dp, end = 26.dp, top = 26.dp, bottom = 36.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = 30.dp, end = 26.dp, top = 22.dp, bottom = 32.dp)) {
             Column(Modifier.weight(1f).widthIn(max = 640.dp)) {
                 Text(inf?.title?.ifBlank { null } ?: it.name, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -209,24 +262,24 @@ fun Hero(picks: List<NatDb.Item>, onOpen: (NatDb.Item) -> Unit, onPlay: (NatDb.I
                     Text(if (it.kind == NatDb.SERIES) "Serie" else "Película", color = Color.White, fontSize = 12.sp, modifier = Modifier.border(1.dp, Color(0x80FFFFFF), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 1.dp))
                     inf?.genres?.takeIf { g -> g.isNotBlank() }?.let { g -> Text(g, color = Color(0xCCFFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp)) }
                 }
-                if (!inf?.overview.isNullOrBlank()) Text(inf!!.overview, color = Color(0xCCFFFFFF), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+                if (!inf?.overview.isNullOrBlank()) Text(inf!!.overview, color = Color(0xCCFFFFFF), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WhiteBtn(if (it.kind == NatDb.SERIES) "Ver episodios" else "Reproducir") { if (it.kind == NatDb.SERIES) onOpen(it) else onPlay(it) }
+                    if (it.kind != NatDb.SERIES) { Spacer(Modifier.width(10.dp)); GlassBtn("Ver ficha") { onOpen(it) } }
                     Spacer(Modifier.width(4.dp))
                     // Mi lista: el botón cambia a ✓ y avisa
                     var fav by remember(it.id) { mutableStateOf(false) }
                     LaunchedEffect(it.id) { fav = io(false) { NatDb.get(ctx).isFav(it.id) } }
                     RoundIc(if (fav) Ic.check else Ic.plus, fav) { hs.launch { fav = io(fav) { NatDb.get(ctx).toggleFav(it) }; NatPlay.tick.intValue++
                         android.widget.Toast.makeText(ctx, if (fav) "Agregado a Mi lista" else "Quitado de Mi lista", android.widget.Toast.LENGTH_SHORT).show() } }
-                    RoundIc(Ic.info) { onOpen(it) }
                     // Cambiar de destacado con el control (izquierda/derecha llevan a estos botones)
                     if (picks.size > 1) { Spacer(Modifier.width(14.dp)); RoundIc(Ic.prev) { i = (i - 1 + picks.size) % picks.size }; RoundIc(Ic.next) { i = (i + 1) % picks.size } }
                 }
             }
             val poster = inf?.poster?.ifBlank { null } ?: it.logo
             if (poster.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(poster).size(342, 513).build(), it.name,
-                Modifier.padding(start = 20.dp).width(172.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                Modifier.padding(start = 20.dp).width(138.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
         }
         // Puntos (cuál destacado se ve)
         Row(Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 14.dp)) {

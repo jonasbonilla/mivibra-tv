@@ -19,7 +19,7 @@ function sampleY(clip, t) { const f = Math.min(clip.n - 1, Math.max(0, t * clip.
 export class Animator {
   constructor(av, data) {
     this.av = av; this.data = data; this.cur = null; this.prev = null; this.fade = 0; this.fadeDur = 0.25;
-    this.hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; this.q = new THREE.Quaternion(); this.q2 = new THREE.Quaternion();
+    this.hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; this.hx0 = av.humanoid.getNormalizedBoneNode('hips').position.x; this.q = new THREE.Quaternion(); this.q2 = new THREE.Quaternion();
   }
   // opts: { loop, speed, fade, time (fija el tiempo, p. ej. para sincronizar el salto con la valla) }
   play(name, opts = {}) {
@@ -50,7 +50,7 @@ export class Animator {
       n.quaternion.copy(this.q);
     }
     let y = sampleY(this.cur.clip, this.cur.t) * (this.cur.name === 'Jump' ? 0.45 : 1); if (this.prev && w < 1) y = (this.prev.snap ? this.prev.hy : sampleY(this.prev.clip, this.prev.t)) * (1 - w) + y * w;
-    N('hips').position.y = this.hy0 * (1 + y);
+    N('hips').position.y = this.hy0 * (1 + y); N('hips').position.x = this.hx0;
     if (w >= 1) this.prev = null;
   }
 }

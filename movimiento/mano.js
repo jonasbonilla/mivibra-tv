@@ -115,7 +115,7 @@
         say('Cargando detección del cuerpo…');
         const M = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
         const files = await M.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-        const opts = (d, q) => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_' + q + '/float16/1/pose_landmarker_' + q + '.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.55 });
+        const opts = (d, q) => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_' + q + '/float16/1/pose_landmarker_' + q + '.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
         let lmk, gpu = true; try { lmk = await M.PoseLandmarker.createFromOptions(files, opts('GPU', 'full')); } catch (e) { gpu = false; lmk = await M.PoseLandmarker.createFromOptions(files, opts('CPU', 'lite')); }
         const slot = this.players.findIndex((p) => !p); if (slot < 0) throw new Error('Ya hay 4 jugadores');
         const P = { conn: { open: true, send() {}, close() {} }, slot, lm: null, ts: 0, rx: 0, paused: false, color: COLORS[slot], local: true };

@@ -99,7 +99,7 @@ const ctx = await startGame({
   },
   pose(c, k, av, dt) {
     const throwing = G.turn === k && c.state === 'play';
-    if (throwing && c.camOf(k)) { c.mirror(k, { arms: 1, spine: 0.7, head: 1, legs: 0.8 }); return; }
+    if (throwing && c.camOf(k)) { c.mirror(k, { arms: 1, spine: 0.7, head: 1, legs: 0.8, hips: 0.5 }); return; }
     if (throwing) { const u = G.fly ? clamp(G.fly.t / 0.18, 0, 1) : 0, ready = G.phase === 'aim';
       // mano junto a la oreja apuntando; al lanzar, el brazo se estira hacia la diana
       const sh = c.sh(k, 'right'), f = new THREE.Vector3(0, 0, -1);

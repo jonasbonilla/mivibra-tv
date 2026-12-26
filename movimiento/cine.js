@@ -93,6 +93,8 @@ export class Cine {
       { d: 2.0, sale: true, fov: [46, 40], p: (k) => en(0.55 - 0.2 * k, H * (2.6 - 0.6 * k), H * (0.22 + 0.1 * k)), l: () => V(s.x, s.y + H * 0.78, s.z), al: () => { this.soloVer(av, o.otros, 6); ui().titulo(o.kicker || '', o.titulo || '¡Campeón!', o.sub || ''); } },
       { d: 2.3, lineal: true, fov: [42, 42], p: (k) => en(-g / 2 + g * k, H * 2.3, H * 0.95), l: () => V(s.x, s.y + H * 0.62, s.z), al: () => { ui().titulo(''); if (o.al2) o.al2(); } },
       { d: 1.7, sale: true, fov: [44, 52], p: (k) => en(0.25 - 0.25 * k, H * (2.4 + 2.2 * k), H * (0.9 + 1.0 * k)), l: (k) => V(s.x, s.y + H * (0.7 + 0.35 * k), s.z), al: () => { if (o.al3) o.al3(); } },
+      // si la cámara del celular te ve, hay tiempo para que celebres tú: el avatar copia todo
+      ...(globalThis.MVLink && MVLink.fresh && MVLink.fresh() ? [{ d: 5.5, lineal: true, fov: [44, 42], p: (k) => en(-0.2 + 0.4 * k, H * 2.9, H * 0.75), l: () => V(s.x, s.y + H * 0.66, s.z), al: () => { ui().placa('¡Celebra!', 'Salta, baila o levanta los brazos', '#FF6900'); } }] : []),
     ], { fin: o.fin });
   }
 }

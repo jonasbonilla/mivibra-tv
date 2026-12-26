@@ -382,15 +382,19 @@ function enJuego(v) { ['hud', 'score', 'meter'].forEach((x) => $(x).classList.to
 // ---------- Cámara del celular: apuntar con el cuerpo y lanzar con el brazo ----------
 // 1) Al empezar el turno se toma tu medida estando quieto (alto del tronco, ancho de hombros, dónde estás).
 // 2) Apuntas moviéndote a los lados (medido en anchos de hombro: da igual lo lejos que estés del celular).
-// 3) El brazo que baja primero detrás de la cadera es el del lanzamiento (sirve para zurdos).
-// 4) Se suelta la bola cuando la mano, subiendo rápido, pasa la cadera: la fuerza es la velocidad máxima del brazo
-//    (en tamaños de tu cuerpo) y el efecto, el movimiento de la mano hacia un lado al soltar.
+// 3) El brazo que lanza es el que se mueve (sirve para zurdos).
+// 4) Se suelta la bola cuando la mano sube rápido por delante: la fuerza es la velocidad máxima del brazo y el efecto,
+//    el movimiento de la mano hacia un lado al soltar.
 const LF = [0, 1, 2, 5, 6, 7, 8, 15, 16, 17, 18].reduce((o, i) => { o[i] = [new OneEuroF(1.6, 0.6), new OneEuroF(1.6, 0.6)]; return o; }, {});
 function OneEuroF(minCut, beta) { this.minCut = minCut; this.beta = beta; this.x = null; this.dx = 0; this.t = 0; }
 OneEuroF.prototype.f = function (x, t) { if (this.x === null) { this.x = x; this.t = t; return x; } const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t; const a = (c) => { const r = 2 * Math.PI * c * dt; return r / (r + 1); }; const dx = (x - this.x) / dt; this.dx += a(1) * (dx - this.dx); this.x += a(this.minCut + this.beta * Math.abs(this.dx)) * (x - this.x); return this.x; };
+const ZUR = {}, zurdo = () => { const q = turnSlot(); return q >= -1 && !!ZUR[q < 0 ? MVLink.players.findIndex(Boolean) : q]; }, manoX = () => (zurdo() ? -0.18 : 0.18);
 const CAMS = { st: 'cal', cal: [], base: null, arm: -1, hist: [], peak: 0, backT: 0, aimS: 0, lastMsg: '' };
+const MED = {};   // la medida de cada jugador se guarda: solo se toma otra vez si cambia de sitio
 function camReset() { CAMS.st = 'cal'; CAMS.cal = []; CAMS.base = null; CAMS.arm = -1; CAMS.hist = []; CAMS.peak = 0; CAMS.lastMsg = ''; Object.values(LF).forEach((f) => { f[0].x = f[1].x = null; }); }
 function camHint(t, hot) { if (CAMS.lastMsg === t) return; CAMS.lastMsg = t; cue(t, hot); }
+const EJ = [0, 1, 2, 3].map(() => new Espejo()), CEL = {};
+MVLink.onPose((l, ts, d, slot) => { if (EJ[slot]) EJ[slot].feed(d); });
 MVLink.onPose((l, ts, d, slot) => {
   if (!l || G.state !== 'aim' && G.state !== 'swing') return;
   const ts0 = turnSlot(); if (ts0 === -2 || (ts0 >= 0 && slot !== ts0)) return;
@@ -400,9 +404,10 @@ MVLink.onPose((l, ts, d, slot) => {
   const shY = (s1[1] + s2[1]) / 2, hipY = (h1[1] + h2[1]) / 2, hipX = (h1[0] + h2[0]) / 2, torso = Math.max(0.06, hipY - shY), shW = Math.max(0.04, Math.abs(s1[0] - s2[0]));
   // 1) medida: ~0,5 s quieto
   if (CAMS.st === 'cal') {
+    const m = MED[slot]; if (m && Math.abs(torso / m.torso - 1) < 0.2 && Math.abs(hipX - m.hipX) < m.shW * 2) { CAMS.base = m; CAMS.st = 'hold'; camHint('Muévete para apuntar, brazo atrás y lanza'); return; }
     CAMS.cal.push({ hipX, torso, shW, ts }); CAMS.cal = CAMS.cal.filter((c) => ts - c.ts < 600);
-    const xs = CAMS.cal.map((c) => c.hipX), still = CAMS.cal.length >= 8 && Math.max(...xs) - Math.min(...xs) < 0.03;
-    if (still) { const avg = (k) => CAMS.cal.reduce((a, c) => a + c[k], 0) / CAMS.cal.length; CAMS.base = { hipX: avg('hipX'), torso: avg('torso'), shW: avg('shW') }; CAMS.st = 'hold'; camHint('¡Listo! Muévete a los lados para apuntar · baja el brazo atrás y lanza'); }
+    const xs = CAMS.cal.map((c) => c.hipX), still = CAMS.cal.length >= 6 && ts - CAMS.cal[0].ts > 280 && Math.max(...xs) - Math.min(...xs) < 0.035;
+    if (still) { const avg = (k) => CAMS.cal.reduce((a, c) => a + c[k], 0) / CAMS.cal.length; CAMS.base = { hipX: avg('hipX'), torso: avg('torso'), shW: avg('shW') }; MED[slot] = CAMS.base; CAMS.st = 'hold'; camHint('¡Listo! Muévete para apuntar, brazo atrás y lanza'); }
     else camHint('Quédate quieto un momento…');
     return;
   }
@@ -414,30 +419,21 @@ MVLink.onPose((l, ts, d, slot) => {
   CAMS.hist.push({ ts, W }); CAMS.hist = CAMS.hist.filter((h) => ts - h.ts < 350);
   // velocidad de la mano en los últimos ~0,1 s (en tamaños de tronco por segundo)
   const vel = (k) => { const n = CAMS.hist[CAMS.hist.length - 1], o = CAMS.hist.find((h) => n.ts - h.ts <= 120) || CAMS.hist[0]; if (!o || !o.W[k] || !n.W[k] || n.ts === o.ts) return { vy: 0, vx: 0 }; const dt = (n.ts - o.ts) / 1000; return { vy: (n.W[k].y - o.W[k].y) / dt, vx: (n.W[k].x - o.W[k].x) / dt }; };
-  if (CAMS.st === 'hold') {
-    // el brazo que baja detrás de la cadera primero es el que lanza
-    const k = [0, 1].find((i) => W[i] && W[i].y > 0.32);
-    if (k !== undefined) { CAMS.arm = k; CAMS.st = 'back'; CAMS.backT = ts; CAMS.peak = 0; if (G.state === 'aim') startSwing(); camHint('¡Ahora adelante!', true); }
-    return;
-  }
-  if (CAMS.st === 'back') {
-    const k = CAMS.arm, w = W[k]; if (!w) return;
-    const { vy, vx } = vel(k), up = -vy;   // hacia arriba = positivo
-    if (up > CAMS.peak) CAMS.peak = up;
-    G.power = clamp(CAMS.peak / 6, G.power, 1);
-    meter(G.power, Math.round(G.power * 100) + ' %', '', 'Fuerza del brazo');
-    // suelta: la mano ya pasó la cadera subiendo, o la velocidad empezó a bajar después de un buen impulso
-    const passed = w.y < -0.05 && up > 1.2, fading = CAMS.peak > 2.2 && up < CAMS.peak * 0.55 && w.y < 0.15;
-    if (passed || fading) {
-      const pw = clamp(CAMS.peak / 6, 0.22, 1), hook = clamp(vx * 0.1 * (CAMS.arm === 1 ? 1 : -1), -1, 1);
-      release(pw, hook); CAMS.st = 'done';
-      camHint(pw > 0.85 ? '¡Bola de fuego!' : pw > 0.6 ? '¡Buen lanzamiento!' : 'Lanzamiento suave', pw > 0.85);
-    } else if (ts - CAMS.backT > 3500) { CAMS.st = 'hold'; camHint('Baja el brazo atrás y llévalo adelante con fuerza'); }
-  }
+  // 4) el tiro. Con el brazo colgando la mano apenas pasa la cadera, así que no se exige bajarla más: vale llevarla atrás
+  //    (se ve en 3D) o simplemente tenerla abajo, y se suelta cuando sube rápido por delante
+  if (CAMS.st !== 'hold' && CAMS.st !== 'back') return; const E3 = EJ[slot] && EJ[slot].P, n = CAMS.hist.length;
+  const brazo = (k) => { if (!W[k]) return null; const { vy, vx } = vel(k), z = E3 ? E3[5 + k].z - E3[1 + k].z : 0; return { k, z, up: z > -0.04 ? -vy : Math.min(-vy, 0), vx, y: W[k].y, atras: z < -0.13 && W[k].y > -0.35, bajo: CAMS.hist.some((h) => h.W[k] && h.W[k].y > -0.16) }; };
+  const A = [0, 1].map(brazo), back = CAMS.st === 'back';
+  if (!back) { const q = A.find((o) => o && o.atras) || A.find((o) => o && o.bajo && o.up > 1.5 && n > 3 && Math.abs(o.vx) < o.up * 1.3); if (!q) { CAMS.at = 0; return; } CAMS.at = (CAMS.at || 0) + 1; if (q.atras && CAMS.at < 3 && q.up < 1.5) return;
+    CAMS.arm = q.k; ZUR[slot] = q.k === 0; CAMS.st = 'back'; CAMS.backT = ts; CAMS.peak = 0; if (G.state === 'aim') startSwing(); if (q.up < 1.5) camHint('¡Ahora adelante!', true); }
+  const o = A[CAMS.arm]; if (!o) return; const v3 = E3 ? Math.hypot(...[0, 1, 2].map((i) => EJ[slot].f[(5 + CAMS.arm) * 3 + i].dx - EJ[slot].f[(1 + CAMS.arm) * 3 + i].dx)) : 0;
+  if (o.up > 0.6) CAMS.peak = Math.max(CAMS.peak, o.up, v3 * 1.25); G.power = clamp((CAMS.peak - 0.8) / 7, G.power * (CAMS.peak ? 1 : 0), 1); meter(G.power, Math.round(G.power * 100) + ' %', '', 'Fuerza del brazo');
+  const paso1 = o.y < -0.18 && o.up > 1.4 && o.bajo, baja = CAMS.peak > 2.4 && o.up < CAMS.peak * 0.5 && o.y < 0;
+  if (paso1 && o.up >= CAMS.peak * 0.72 && o.y > -0.7) return;   // todavía va acelerando: se espera el punto más rápido
+  if (paso1 || baja) { const pw = clamp((CAMS.peak - 0.8) / 7, 0.2, 1), hook = clamp(o.vx * 0.12 * (CAMS.arm === 1 ? 1 : -1), -1, 1); G.conCuerpo = true; release(pw, hook); CAMS.st = 'done'; camHint(pw > 0.85 ? '¡Bola de fuego!' : pw > 0.55 ? '¡Buen lanzamiento!' : 'Lanzamiento suave', pw > 0.85); }
+  else if (ts - CAMS.backT > 4500) { CAMS.st = 'hold'; CAMS.at = 0; G.state = 'aim'; G.t = 0; G.power = 0; camHint('Lleva el brazo atrás y súbelo adelante con fuerza'); }
 });
 // Tu avatar copia lo que haces (brazos, tronco y cabeza) mientras apuntas o esperas, y celebra contigo
-const EJ = [0, 1, 2, 3].map(() => new Espejo()), CEL = {};
-MVLink.onPose((l, ts, d, slot) => { if (EJ[slot]) EJ[slot].feed(d); });
 function myEJ() { const s = Math.max(-1, turnSlot()); if (PL[G.cur] && PL[G.cur].cpu) return null; return s >= 0 ? EJ[s] : (EJ.find((e) => e.fresh()) || EJ[0]); }
 function useCamera() { const s = turnSlot(); if (s === -2) return false; return s >= 0 ? MVLink.fresh(s) : MVLink.fresh(); }
 MVHand.onPause = () => pause();
@@ -450,10 +446,10 @@ function stickDraw() {
 
 // ---------- Flujo del turno ----------
 function newRoll() {
-  G.state = 'aim'; G.t = 0; G.cel = 0; G.power = 0; G.meterOn = false; G.hitT = 0; G.relT = null; $('mv3').textContent = ''; camReset(); CAMS.aimS = 0; G.aimX = 0; ball2.live = false; ball2.gut = false; ball2.y = BR; if (LV) { ordena(LV.F); LB = null; LV.sube = null; guia.t = 0; }
+  G.state = 'aim'; G.t = 0; G.cel = 0; G.power = 0; G.meterOn = false; G.hitT = 0; G.relT = null; G.conCuerpo = false; G.desde = null; $('mv3').textContent = ''; camReset(); CAMS.aimS = 0; G.aimX = 0; ball2.live = false; ball2.gut = false; ball2.y = BR; if (LV) { ordena(LV.F); LB = null; LV.sube = null; guia.t = 0; }
   MVHand.pauseEnabled = true; drawScore();
     if (PL[G.cur] && PL[G.cur].cpu) { cpuTurn(); return; }
-  cue(useCamera() ? 'Muévete para apuntar, lleva el brazo atrás y suelta' : TOUCH ? 'Arrastra para apuntar y desliza hacia arriba para lanzar' : '← → apunta, ↑ ↓ da efecto y OK lanza');
+  cue(useCamera() ? 'Muévete para apuntar, lleva el brazo atrás y suelta' : TOUCH ? 'Arrastra para apuntar y desliza hacia arriba para lanzar' : '← → apunta, ↑ ↓ efecto, OK lanza');
   meter(0, '', efecto(G.spin), useCamera() ? 'Fuerza del brazo' : 'Fuerza');
 }
 // La máquina apunta, se balancea y lanza (con algo de error, para que se le pueda ganar)
@@ -475,8 +471,9 @@ function release(power, hook) {
 }
 const efecto = (h) => h > 0.15 ? 'Efecto a la derecha' : h < -0.15 ? 'Efecto a la izquierda' : 'Tiro recto';
 function launch() {
-  G.state = 'roll'; G.t = 0; ball2.live = true; ball2.x = G.aimX + 0.18; ball2.z = 0.1; ball2.vz = -G.speed; ball2.vx = 0; ball2.hook = -G.hook * 1.0;
-  if (LV) { LB = bolaNueva(G.aimX + 0.18, G.speed, -G.hook); LV.sube = null; deLB(); }
+  if (ball.visible) G.desde = ball.position.clone();
+  G.state = 'roll'; G.t = 0; ball2.live = true; ball2.x = G.aimX + manoX(); ball2.z = 0.1; ball2.vz = -G.speed; ball2.vx = 0; ball2.hook = -G.hook * 1.0;
+  if (LV) { LB = bolaNueva(G.aimX + manoX(), G.speed, -G.hook); LV.sube = null; deLB(); }
   SND.thud(); SND.rollStart();
 }
 function chuzas() { let n = 0; for (let f = G.frame; f >= 0 && G.rolls[f][0] === 10; f--) n++; return n; }
@@ -522,7 +519,7 @@ function armaLV(u, full) {   // sin máquina: lo caído se va y lo nuevo cae del
   if (full) PINS.forEach((p, i) => { const k = clamp((u - 0.4 - i * 0.045) / 0.32, 0, 1), y = 1.5 * (1 - k * k); if (p.lift > 0 && y <= 0) SND.toque(400 + i * 22); p.lift = y; }); else PINS.forEach((p) => { p.lift = 0; });
 }
 function guia(dt) {
-  guia.t = (guia.t || 0) - dt; const k = G.aimX * 100 + (G.spin || 0); if (guia.t <= 0 || (k !== guia.k && guia.t < 0.1)) { guia.t = Q === 0 ? 0.2 : 0.12; guia.k = k; guia.pts = ensaya(LV.F, G.aimX + 0.18, 8.1, -(G.spin || 0), RT, true).pts; }
+  guia.t = (guia.t || 0) - dt; const k = G.aimX * 100 + (G.spin || 0); if (guia.t <= 0 || (k !== guia.k && guia.t < 0.1)) { guia.t = Q === 0 ? 0.2 : 0.12; guia.k = k; guia.pts = ensaya(LV.F, G.aimX + manoX(), 8.1, -(G.spin || 0), RT, true).pts; }
   const L = guia.pts; aim.visible = L && L.length > 3; if (!aim.visible) return; const pos = aimGeo.attributes.position; for (let j = 0; j <= NSEG; j++) { const a = L[Math.min(L.length - 1, Math.round(j / NSEG * (L.length - 1)))], w = 0.085 + j / NSEG * 0.12; pos.setXYZ(j * 2, a[0] - w, a[1] - BR + 0.012, -a[2]); pos.setXYZ(j * 2 + 1, a[0] + w, a[1] - BR + 0.012, -a[2]); } pos.needsUpdate = true; aimGeo.computeBoundingSphere();
 }
 function cpuLV() {
@@ -665,8 +662,8 @@ function camera(dt) {
   const xa = av ? av.scene.position.x : 0, za = av ? av.scene.position.z : 0.4, V9 = cam.aspect < 1;
   if (G.state === 'menu' || G.state === 'load') { if (V9) { tP.set(0.6, 2.0, 7.4); tL.set(0.1, 0.2, -8); } else { tP.set(2.3, 2.35, 8.2); tL.set(-0.1, 0.75, -8); } }
   // primero el golpe con el letrero, luego la reacción del jugador y al final la máquina
-  else if (G.state === 'end' || G.state === 'intro' || (G.state === 'sweep' && G.sw0 > 2 && G.t > 0.95 && G.t < G.sw0 - 0.1)) { tP.set(xa - (V9 ? 0.1 : 0.45), 1.1, za + (V9 ? 3.6 : 2.9)); tL.set(xa - (V9 ? 0 : 0.62), V9 ? 1.05 : 0.82, za); }
-  else if (G.state === 'roll' && ball2.z > -13.4) { if (LV) { const y = LV.F.y(clamp(-ball2.z, 0, 19)); tP.set(ball2.x * 0.5 + 0.35, Math.max(y, ball2.y) + 1.15, Math.min(ball2.z + 3, 3.4)); tL.set(ball2.x * 0.4, y * 0.6 + YO * 0.3 + 0.1, ball2.z - 5); } else { tP.set(ball2.x * 0.4 + 0.3, 0.7, Math.min(ball2.z + 2.6, 3)); tL.set(ball2.x * 0.2, 0.25, ball2.z - 6); } }
+  else if (G.state === 'end' || G.state === 'intro' || (G.state === 'sweep' && G.sw0 > 2 && G.t > 0.95 && G.t < G.sw0 - 0.1)) { const vv = useCamera() ? 0.75 : 0; tP.set(xa - (V9 ? 0.1 : 0.45), 1.1 + vv * 0.25, za + (V9 ? 3.6 : 2.9) + vv); tL.set(xa - (V9 ? 0 : 0.62 + vv * 0.2), (V9 ? 1.05 : 0.82) + vv * 0.12, za); }
+  else if (G.state === 'roll' && ball2.z > -13.4) { if (LV) { const y = LV.F.y(clamp(-ball2.z, 0, 19)); const zc = Math.min(ball2.z + 3, 5); tP.set(ball2.x * 0.5 + 0.35 + ss(-1, 2, zc) * 0.6, Math.max(y, ball2.y) + 1.15 + ss(-2, 1.2, zc) * 1.35, zc); tL.set(ball2.x * 0.4, y * 0.6 + YO * 0.3 + 0.1, ball2.z - 5); } else { tP.set(ball2.x * 0.4 + 0.3, 0.7, Math.min(ball2.z + 2.6, 3)); tL.set(ball2.x * 0.2, 0.25, ball2.z - 6); } }
   else if (LV && LB && !LV.sube && LB.d < 15.5 && (G.state === 'roll' || G.state === 'settling' || (G.state === 'sweep' && G.t < G.sw0 - 0.1 && G.sw0 < 2))) { /* se queda donde cayó la bola */ }
   else if (G.state === 'sweep' && G.t > G.sw0 - 0.1) { const u = G.t - G.sw0, q = ss(1.2, 2.6, u); if (V9) { tP.set(0.35, 1.1 + YO, -14.6); tL.set(0, 0.7 + YO, -18.7); } else { tP.set(lerp(0.95, -0.45, q), lerp(0.98, 0.9, q) + YO, lerp(-15.35, -15.2, q)); tL.set(0, 0.84 + YO, -18.7); } }
   else if (G.state === 'roll' || G.state === 'settling' || G.state === 'sweep') { tP.set(0.55, 0.62 + YO + (LV && LV.F.blanco === 'billar' ? 0.75 : 0), V9 ? -14.4 : -14.95); tL.set(0, 0.5 + YO + (LV && LV.F.blanco === 'aros' ? 0.45 : 0), -18.5); }
@@ -694,31 +691,32 @@ function loop(now, uno) {
     if (G.state === 'swing') {
       const t = G.t;
       if (G.relT === undefined || G.relT === null) { p = mix(P_HOLD, P_BACK, ss(0, 0.9, t)); z = lerp(2.3, 1.35, ss(0, 1.2, t)); }
-      else { const u = t - G.relT; p = u < 0.35 ? mix(P_BACK, P_REL, ss(0, 0.35, u)) : mix(P_REL, P_FOLLOW, ss(0.35, 0.9, u)); z = lerp(1.35, 0.35, ss(0, 0.35, u)); if (u > 0.33 && !ball2.live && G.state === 'swing') launch(); }
+      else { const u = t - G.relT; p = u < 0.35 ? mix(P_BACK, P_REL, ss(0, 0.35, u)) : mix(P_REL, P_FOLLOW, ss(0.35, 0.9, u)); z = lerp(1.35, 0.35, ss(0, 0.35, u)); if (u > (G.conCuerpo ? 0.02 : 0.33) && !ball2.live && G.state === 'swing') launch(); }
       if (G.meterOn) { G.mt += dt; G.power = 0.5 - 0.5 * Math.cos(G.mt * 3.2); meter(G.power, Math.round(G.power * 100) + ' %', efecto(G.spin), 'Fuerza'); }
       else if (useCamera() && G.relT == null) meter(G.power, '', 'Lanza hacia adelante', 'Fuerza del brazo');
     } else if (G.state === 'roll' || G.state === 'sweep') { p = P_FOLLOW; z = 0.35; }
     av.scene.position.set(ax, 0, z);
     // celebrando (chuza, spare o fin del juego): el avatar se voltea hacia ti y celebra contigo (o baila solo)
+    { const e = G.cel > 0 && G.state === 'sweep' && myEJ(); if (e && e.fresh() && e.energia > 0.3 && G.t > 1 && G.t < G.sw0 - 0.1 && G.sw0 < 7.5) { G.cel += dt; G.sw0 += dt; if (!G.avisoC) { G.avisoC = 1; cue('¡Sigue celebrando! Tu avatar te copia', true); } } if (G.state === 'aim') G.avisoC = 0; }
     G.cel = Math.max(0, (G.cel || 0) - dt); const celeb = G.cel > 0 || G.state === 'end' || G.state === 'intro';
     av.scene.rotation.y = lerp(av.scene.rotation.y, celeb ? 0.15 : Math.PI, 1 - Math.exp(-dt * 5));
     if (G.state === 'end' && G.cpuWon) { if (av.anim) { av.anim.play('Idle', { fade: 0.3 }); av.anim.update(dt); } sad(av, dt, CEL); CEL.tt = (CEL.tt || 0) - dt; if (CEL.tt <= 0) { CEL.tt = 0.11; const h = headOf(av), f = new THREE.Vector3(0, 0, 1).applyQuaternion(av.scene.getWorldQuaternion(new THREE.Quaternion())); FXC.tears([h.x, h.y, h.z], [f.x, f.y, f.z]); CEL.bu = (CEL.bu || 0.8) - 0.11; if (CEL.bu <= 0) { CEL.bu = 1.8; FXC.pop(h.x, h.y + 0.5, h.z, '¡SNIF!', '#5ec8ff', 0.55); } } }
     else if (celeb) { if (av.anim) { av.anim.play('Idle', { fade: 0.3 }); av.anim.update(dt); } celebrate(av, dt, myEJ(), CEL, facesCam(av.scene, cam)); }
     else {
       // de pie (apuntando, en el menú o mirando los pinos): animación natural + lo que hagas frente al celular
-      const natural = av.anim && (G.state === 'aim' || G.state === 'menu' || G.state === 'load' || (G.state === 'sweep' && G.t > 1.2));
-      if (natural) { av.anim.play('Idle', { fade: 0.35 }); av.anim.update(dt); { const e = myEJ(); if (e) e.apply(av, dt, { arms: 1, spine: 0.7, head: 1, legs: 0 }, facesCam(av.scene, cam)); } } else { if (av.anim) av.anim.stop(); resetBones(); pose(p); }
+      const cuerpo = av.anim && useCamera() && (G.state === 'swing' || G.state === 'roll' || G.state === 'settling' || G.state === 'sweep'); const natural = cuerpo || av.anim && (G.state === 'aim' || G.state === 'menu' || G.state === 'load' || (G.state === 'sweep' && G.t > 1.2));
+      if (natural) { av.anim.play('Idle', { fade: 0.35 }); av.anim.update(dt); { const e = myEJ(); if (e) e.apply(av, dt, { arms: 1, spine: 1, head: 1, legs: 1 }, facesCam(av.scene, cam)); } } else { if (av.anim) av.anim.stop(); resetBones(); pose(p); }
     }
     av.update(dt);
   }
   if (G.state === 'swing' && G.relT == null) G.relT = G.relT; // espera el lanzamiento
   if (G.state === 'swing' && G.relT !== undefined && G.relT !== null && !ball2.live && G.t - G.relT > 0.6) launch();
   // bola: en la mano hasta lanzarla
-  if (!ball2.live && av && (G.state === 'aim' || G.state === 'swing' || G.state === 'menu')) { av.scene.updateMatrixWorld(true); av.humanoid.getRawBoneNode('rightHand').getWorldPosition(tmp); ball.position.copy(tmp); ball.position.y -= 0.06; ball.visible = true; }
+  if (!ball2.live && av && (G.state === 'aim' || G.state === 'swing' || G.state === 'menu')) { av.scene.updateMatrixWorld(true); av.humanoid.getRawBoneNode(zurdo() && useCamera() ? 'leftHand' : 'rightHand').getWorldPosition(tmp); ball.position.copy(tmp); ball.position.y -= 0.06; ball.visible = true; }
   else if (!ball2.live && G.state !== 'roll') ball.visible = false;
   if (ball2.live || G.state === 'roll') {
     const sub = 4; for (let i = 0; i < sub; i++) physics(dt / sub);
-    ball.position.set(ball2.x, ball2.y, ball2.z); ball.rotation.x -= ball2.vz * dt / BR; ball.visible = ball2.z > -19.5 && !(LV && !ball2.live); if (LV && LV.sube) subeAro(dt);
+    ball.position.set(ball2.x, ball2.y, ball2.z); if (G.desde && G.t < 0.22) ball.position.lerp(G.desde, 1 - ss(0, 0.22, G.t)); ball.rotation.x -= ball2.vz * dt / BR; ball.visible = ball2.z > -19.5 && !(LV && !ball2.live); if (LV && LV.sube) subeAro(dt);
     if (ball2.live && ball.visible) { const fire = (G.power || 0) > 0.85; FX.trail(ball2.x, ball2.y, ball2.z + 0.08, fire); if (fire || Q > 0) FX.trail(ball2.x, ball2.y, ball2.z + 0.16, fire); }
     if (SND.roll) SND.rollSet(ball2.live ? 0.55 : 0);
     placePins();
@@ -729,7 +727,7 @@ function loop(now, uno) {
   // trayectoria prevista
   aim.visible = G.state === 'aim';
   if (aim.visible && LV) guia(dt);
-  else if (aim.visible) { const pos = aimGeo.attributes.position, hk = -(G.spin || 0); for (let j = 0; j <= NSEG; j++) { const d = 0.4 + j / NSEG * 17.6, x = G.aimX + 0.18 + hk * 0.45 * Math.pow(Math.max(0, d - 7) / 11, 2) * 0.5, z = 0.15 - d, w = 0.07 + j / NSEG * 0.12; pos.setXYZ(j * 2, x - w, 0.005, z); pos.setXYZ(j * 2 + 1, x + w, 0.005, z); } pos.needsUpdate = true; aimGeo.computeBoundingSphere(); }
+  else if (aim.visible) { const pos = aimGeo.attributes.position, hk = -(G.spin || 0); for (let j = 0; j <= NSEG; j++) { const d = 0.4 + j / NSEG * 17.6, x = G.aimX + manoX() + hk * 0.45 * Math.pow(Math.max(0, d - 7) / 11, 2) * 0.5, z = 0.15 - d, w = 0.07 + j / NSEG * 0.12; pos.setXYZ(j * 2, x - w, 0.005, z); pos.setXYZ(j * 2 + 1, x + w, 0.005, z); } pos.needsUpdate = true; aimGeo.computeBoundingSphere(); }
   if ((now | 0) % 3 === 0) stickDraw();
   camera(rdt || 0.016);
   FXC.render(R, S, cam, rdt);

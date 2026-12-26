@@ -174,7 +174,7 @@ const ctx = await startGame({
   },
   pose(c, k) {
     if (k !== G.turn || c.state !== 'play' || !G.ball) return;
-    if (c.camOf(k) && G.phase === 'aim') { c.mirror(k, { arms: 1, spine: 0.8, head: 0.6, legs: 0.7 }); return; }
+    if (c.camOf(k) && G.phase === 'aim') { c.mirror(k, { arms: 1, spine: 0.8, head: 0.6, legs: 0.7, hips: 0 }); return; }
     const shL = c.sh(k, 'left'), shR = c.sh(k, 'right'), mid = shL.clone().lerp(shR, 0.5), dir = dirOf(G.base + G.aim);
     const sw = G.phase === 'aim' ? (G.charging || G.drag ? G.pow : 0.05) : G.phase === 'roll' ? -0.5 : 0;
     const hands = mid.clone().addScaledVector(dir, -sw * 0.35).add(new THREE.Vector3(0, -0.38 + Math.abs(sw) * 0.1, 0)).add(c.at(k, 0, 0, 0.2).sub(c.at(k, 0, 0, 0)));

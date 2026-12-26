@@ -118,6 +118,18 @@ export function createFX(THREE, S, cam, Q = 2) {
     // lágrimas de cómic: dos chorritos que salen de los ojos hacia los lados (llamar seguido mientras llora)
     tears(p, fwd = [0, 0, 1]) { p = at(p); const sx = fwd[2], sz = -fwd[0];
       [-1, 1].forEach((sd) => BITS.add({ cell: 0, x: p.x + sx * sd * 0.07 + fwd[0] * 0.12, y: p.y + 0.05, z: p.z + sz * sd * 0.07 + fwd[2] * 0.12, vx: sx * sd * R1(0.8, 1.3), vy: R1(0.6, 1.1), vz: sz * sd * R1(0.8, 1.3), grav: 5, life: R1(0.6, 0.9), size: R1(0.1, 0.14), color: '#5ec8ff', floor: 0.01, bounce: 0 })); },
+    // respuesta a lo que haces frente a la cámara cuando celebras
+    gesto(n, p) { const c = { x: p.x, y: p.y + 0.55, z: p.z }, s = p.y - 1.05, W = (t, col, k = 0.62) => this.pop(c.x + R1(-0.25, 0.25), c.y, c.z, t, col, k);
+      if (n === 'salto') { W(['¡Boing!', '¡Qué salto!', '¡Arriba!'][(Math.random() * 3) | 0], '#7CFF4D'); this.ring(p.x, s + 0.03, p.z, '#ffffff', 1.2); this.dust([p.x, s, p.z], '#ffffff', 12); this.stars(p, 8); }
+      else if (n === 'brazos') { W('¡Eso!', '#FFE600'); this.confetti([p.x, p.y + 1, p.z], false, 0.8); }
+      else if (n === 'corazon') { W('¡Los quiero!', '#FF6FB0'); for (let i = 0; i < 16; i++) GLOW.add({ x: p.x + R1(-0.5, 0.5), y: p.y + R1(0, 0.4), z: p.z + R1(-0.2, 0.2), vy: R1(0.5, 1.1), life: R1(0.7, 1.2), size: R1(0.07, 0.13), color: i % 2 ? '#FF6FB0' : '#FF2EA8' }); }
+      else if (n === 'avion') { W('¡Despega!', '#00E5FF'); for (let i = 0; i < 24; i++) this.trail([p.x + (i % 2 ? 1 : -1) * R1(0.3, 0.6), p.y - 0.25, p.z], '#bfe8ff', 0.12); }
+      else if (n === 'fuerza') { W('¡Puro músculo!', '#FF6A3D'); this.shake(0.45); this.sparks([p.x, p.y - 0.1, p.z], 0.8, '#FFB13D'); }
+      else if (n === 'puno') { W('¡Sííí!', '#FFE600'); this.sparks([p.x, p.y + 0.4, p.z], 0.6); }
+      else if (n === 'giro') { W('¡Vuelta!', '#B04DFF'); this.ring(p.x, p.y - 0.5, p.z, '#B04DFF', 1.5); this.stars(p, 10, '#B04DFF'); }
+      else if (n === 'agachado') { this.dust([p.x, s, p.z], '#e8dcff', 8); }
+      else if (n === 'aplauso') { W('¡Clap, clap!', '#ffffff', 0.55); this.stars(p, 6); }
+      else if (n === 'fiesta') { this.pop(p.x, p.y + 0.8, p.z, '¡QUÉ FIESTA!', '#FFE600', 0.95); this.confetti([p.x, p.y + 1.6, p.z], true, 1.6); this.fireworks([p.x, s, p.z - 4], 4, 3, 3.2); this.flash('#FFE600', 0.22); } },
     // celebración completa: confeti + fuegos + destello + palabra
     party(p, word = '¡BIEN!', color = '#FFE600') { p = at(p); this.confetti({ x: p.x, y: p.y + 2.6, z: p.z + 0.5 }, true, 2); this.fireworks({ x: p.x, y: p.y, z: p.z - 4 }, 5, 3, 3.2); this.flash('#ffffff', 0.35); this.pop(p.x, p.y + 1.6, p.z, word, color, 1.3); },
     update(dt) {
@@ -140,5 +152,6 @@ export function createFX(THREE, S, cam, Q = 2) {
     post(c) { c.position.sub(st.off); },
     render(R, S2, c, dt) { this.pre(c, dt); R.render(S2, c); this.post(c); },
   };
+  globalThis.MVGesto = (n, p) => FX.gesto(n, p);
   return FX;
 }

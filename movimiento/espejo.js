@@ -26,7 +26,9 @@ class OneEuro {
     const cut = this.minCut + this.beta * Math.abs(this.dx); this.x += OneEuro.a(cut, dt) * (x - this.x); return this.x;
   }
 }
-const LEAD = 0.045;   // segundos que se adelanta el movimiento
+const SUAVE = 45;
+const LEAD = 0.045, ADEL = [2, 5, 60, 20], _ex = new THREE.Quaternion(), _ey = new THREE.Quaternion();   // [rad/s desde donde se adelanta, donde se adelanta del todo, tope ms, ms de más]
+const VA = { leftUpperArm: 1, leftLowerArm: 1, rightUpperArm: 1, rightLowerArm: 1 };   // segundos que se adelanta el movimiento
 const V = () => new THREE.Vector3();
 const REST = {
   leftUpperArm: new THREE.Vector3(1, 0, 0), leftLowerArm: new THREE.Vector3(1, 0, 0), leftHand: new THREE.Vector3(1, 0, 0),
@@ -40,7 +42,7 @@ const GROUP = {
   legs: ['leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'],
   armL: ['leftShoulder', 'leftUpperArm', 'leftLowerArm', 'leftHand'], armR: ['rightShoulder', 'rightUpperArm', 'rightLowerArm', 'rightHand'],
 };
-const ALL = [].concat(GROUP.spine, GROUP.head, GROUP.arms, GROUP.legs);   // armL/armR son partes de arms
+const ALL = ['hips'].concat(GROUP.spine, GROUP.head, GROUP.arms, GROUP.legs);   // armL/armR son partes de arms
 const qI = new THREE.Quaternion();
 // Eje de la bisagra (codo, rodilla) con el cuerpo en reposo: con él el brazo no solo apunta bien, también queda bien girado
 const HINGE = { leftUpperArm: new THREE.Vector3(0, -1, 0), rightUpperArm: new THREE.Vector3(0, 1, 0), leftUpperLeg: new THREE.Vector3(1, 0, 0), rightUpperLeg: new THREE.Vector3(1, 0, 0) };
@@ -66,7 +68,8 @@ function solve(P, vis, out) {
   const sz = V().crossVectors(sx, sup).normalize(), sy = V().crossVectors(sz, sx).normalize();
   const C = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(sx, sy, sz));
   const half = new THREE.Quaternion().slerp(C, 0.5); out.spine.copy(half); out.chest.copy(half);
-  // inclinación del cuerpo entero (agacharse hacia un lado) va en la columna también
+  // cuando se ven las piernas la cadera entera gira y se inclina contigo; si no, esa inclinación va en la columna (columna2)
+  out.hips.copy(Hq); const ay = qI.angleTo(out.hips); if (ay > 1.9) out.hips.slerp(qI, 1 - 1.9 / ay); out.spine2.copy(half);
   const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up0.clone().setZ(up0.z * 0.5).normalize());
   out.spine.premultiply(new THREE.Quaternion().slerp(tilt, 0.6));
   const ok = (i) => vis[i] > 0.35;
@@ -115,9 +118,10 @@ export class Espejo {
     this.P = Array.from({ length: NPTS }, V); this.vis = new Float32Array(NPTS); this.at = 0; this.ok = false; this.seq = 0;
     this.T = { 0: {}, 1: {} }; this.solved = { 0: -1, 1: -1 };
     [0, 1].forEach((m) => ALL.forEach((b) => (this.T[m][b] = new THREE.Quaternion())));
+    [0, 1].forEach((m) => { this.T[m].spine2 = new THREE.Quaternion(); }); this.ant = { 0: {}, 1: {} }; this.recto = new THREE.Quaternion(); this.arr = V(); this.fre = 0; this.nr = 0;
     this.cur = new Map();   // por avatar: giros suavizados
     this.len = []; this.front = []; this.seg = []; this.calib = 0; this.seenT = new Float64Array(NPTS); this.sc = 0; this.lastTs = 0; this.still = 0;
-    this.cx0 = null; this.cx = 0; this.hip0 = null; this.liftT = 0; this.hands = { l: false, r: false }; this.handsUp = 0;
+    this.cx0 = null; this.cx = 0; this.hip0 = null; this.gestos = []; this.energia = 0; this.liftT = 0; this.hands = { l: false, r: false }; this.handsUp = 0;
   }
   /** Une lo que mejor sabe cada fuente: la imagen (posición exacta a lo ancho y alto) y el modelo 3D (hacia adelante o atrás).
    *  La profundidad sale del largo real de tus huesos: si el brazo se ve más corto, es que apunta a la cámara. */
@@ -157,12 +161,19 @@ export class Espejo {
   // d = mensaje del celular {t:'p', ts, l:[[x,y,vis]...], w:[[x,y,z]...]}
   feed(d) {
     if (!d || !d.l) { this.ok = false; return; }
-    const t = d.ts || performance.now(), l = d.l, w = d.w, n = Math.min(NPTS, l.length);
+    const t = d.ts || performance.now(), l = d.raw && d.raw.length === d.l.length ? d.raw.map((q, i) => (q && q[2] >= 0.45 && d.l[i] && Math.hypot(q[0] - d.l[i][0], q[1] - d.l[i][1]) < 0.3 ? q : d.l[i])) : d.l, w = d.w, n = Math.min(NPTS, l.length);
     // Un dato repetido o que llegó atrasado por la red no se usa (hacía vibrar los brazos)
     if (this.lastTs && t <= this.lastTs && this.lastTs - t < 3000) return;
     const gap = t - (this.lastTs || 0); this.lastTs = t;
     if (gap > 600) this.f.forEach((q) => { q.x = null; q.dx = 0; });
     const W = this.fuse(l, w, n, d.a || 0);
+    // El celular casi siempre queda recostado: la primera vez que estás quieto y de pie se mide su inclinación y se corrige
+    if (W && W[1] && W[2] && W[7] && W[8] && Math.min(l[1][2], l[2][2], l[7][2], l[8][2]) > 0.5) {
+      const up = V().addVectors(W[1], W[2]).sub(W[7]).sub(W[8]).normalize(), qx = V().subVectors(W[1], W[2]), yaw = Math.atan2(-qx.z, qx.x), pie = W[11] && W[12] && l[11][2] > 0.5 && l[12][2] > 0.5 ? V().addVectors(W[7], W[8]).sub(W[11]).sub(W[12]).normalize() : up;
+      const rec = pie.angleTo(up) < 0.22 && up.y > 0.8 && Math.abs(yaw) < 0.45, qui = this.pup && this.pup.angleTo(up) < 0.06; this.pup = up;
+      if (rec && qui && this.nr < 45) { this.nr++; const k = 1 / Math.min(this.nr, 20); this.arr.lerp(V().addVectors(up, pie).normalize(), k); this.fre += (yaw - this.fre) * k; if (this.nr >= 6) this.recto.setFromEuler(new THREE.Euler(0, -Math.max(-0.35, Math.min(0.35, this.fre)), 0)).multiply(new THREE.Quaternion().setFromUnitVectors(this.arr.clone().normalize(), _y.set(0, 1, 0))); }
+      for (let i = 0; i < n; i++) if (W[i]) W[i].applyQuaternion(this.recto);
+    }
     for (let i = 0; i < n; i++) {
       const v = l[i] ? l[i][2] : 0; if (!W || !W[i]) { this.vis[i] = v; continue; }
       // Punto tapado (la mano pasa por detrás): conserva su lugar respecto al hueso anterior hasta medio segundo
@@ -190,15 +201,37 @@ const sp = Math.hypot(F[i * 3].dx, F[i * 3 + 1].dx, F[i * 3 + 2].dx), k = LEAD *
       const nose = l[0] && l[0][2] > 0.4 ? l[0][1] : sy - torso * 0.5;
       this.hands = { l: !!(l[5] && l[5][2] > 0.4 && l[5][1] < nose), r: !!(l[6] && l[6][2] > 0.4 && l[6][1] < nose) };
     }
+    this.fiesta(l, t, n);
     this.at = performance.now(); this.seq++;
     this.ok = !!w && this.vis[1] > 0.5 && this.vis[2] > 0.5 && this.vis[7] > 0.4 && this.vis[8] > 0.4;
   }
+  /** Qué tanto te mueves (0 a 1) y qué gesto acabas de hacer: con eso el juego responde a tu celebración */
+  fiesta(l, t, n) {
+    const F = this.f, P = this.P, v = (i) => Math.hypot(F[i * 3].dx, F[i * 3 + 1].dx, F[i * 3 + 2].dx), e = Math.max(0, Math.min(1, ((v(5) + v(6)) * 0.35 + (v(9) + v(10)) * 0.5 - 0.35) / 2.2)), dt = Math.min(0.2, (t - (this.ft || t)) / 1000); this.ft = t;
+    this.energia = (this.energia || 0) + (e - (this.energia || 0)) * Math.min(1, dt * (e > (this.energia || 0) ? 6 : 1.6));
+    const ok = (...q) => q.every((i) => this.vis[i] > 0.45); if (!ok(1, 2, 5, 6, 7, 8)) return;
+    const T = this.gt || (this.gt = {}), di = (nombre, si, seg = 0, pausa = 1.6) => { const g = T[nombre] || (T[nombre] = { k: 0, z: -9 }); g.k = si ? g.k + dt : 0; if (si && g.k >= seg && t / 1000 - g.z > pausa && !g.fue) { g.z = t / 1000; g.fue = 1; this.gestos.push(nombre); if (this.gestos.length > 6) this.gestos.shift(); } if (!si) g.fue = 0; };
+    const sh = (P[1].y + P[2].y) / 2, cab = P[0].y || sh + 0.2, L = P[5], R = P[6], mx = Math.hypot(L.x - R.x, L.y - R.y, L.z - R.z), co = ok(3, 4);
+    const salta = this.liftT > 0.24; if (salta && !this.enAire) { this.enAire = 1; this.picoS = 0; } if (this.enAire) { this.picoS = Math.max(this.picoS, this.liftT); if (this.liftT < 0.08) { this.enAire = 0; } } di('salto', salta, 0, 0.7);
+    di('corazon', mx < 0.3 && L.y > cab + 0.08 && R.y > cab + 0.08 && co && Math.abs(P[3].x - P[4].x) > 0.38, 0.35); di('brazos', L.y > cab + 0.05 && R.y > cab + 0.05 && mx > 0.36, 0.25);
+    di('avion', Math.abs(L.y - sh) < 0.16 && Math.abs(R.y - sh) < 0.16 && mx > 1.05, 0.4); di('fuerza', co && Math.abs(P[3].y - sh) < 0.17 && Math.abs(P[4].y - sh) < 0.17 && L.y > P[3].y + 0.13 && R.y > P[4].y + 0.13 && mx > 0.5 && L.y < cab + 0.12, 0.35);
+    di('puno', (R.y > cab + 0.12) !== (L.y > cab + 0.12) && Math.max(v(5), v(6)) > 1.2, 0, 1.2); di('agachado', this.liftT < -0.45, 0.25);
+    const yaw = Math.abs(Math.atan2(-(P[1].z - P[2].z), P[1].x - P[2].x)); di('giro', yaw > 1.35, 0, 2);
+    // palmas: las manos se juntan y se separan varias veces seguidas
+    const cerca = mx < 0.17; if (cerca && !this.pal) { this.pal = 1; this.pals = (this.pals || []).filter((q) => t - q < 1300).concat(t); } if (mx > 0.26) this.pal = 0; di('aplauso', cerca && (this.pals || []).length >= 3 && L.y < cab + 0.4, 0, 2.2);
+  }
   fresh() { return this.ok && performance.now() - this.at < 700; }
-  recenter() { this.cx0 = null; this.hip0 = null; this.calib = 0; this.pcx = this.phy = undefined; }
+  recenter() { this.nr = 0; this.cx0 = null; this.hip0 = null; this.calib = 0; this.pcx = this.phy = undefined; }
+  /** Entre un dato y otro (y mientras viaja por la red) el hueso sigue con la velocidad que llevaba: en los movimientos rápidos va contigo y no detrás */
+  adelanta(m, b) {
+    const A = this.ant[m][b], T = this.T[m][b]; if (!A) return T; const an = A.angleTo(T), v = an / this.dT * 1000, k = ss(ADEL[0], ADEL[1], v); if (k <= 0 || an > 1.2) return T;
+    const f = Math.min(ADEL[2], performance.now() - this.at + ADEL[3]) / this.dT * k, q = _ex.copy(A).invert().multiply(T); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+    const h = Math.acos(Math.min(1, q.w)), s0 = Math.sin(h); if (s0 < 1e-4) return T; const h2 = Math.min(0.5, h * f), z = Math.sin(h2) / s0; q.set(q.x * z, q.y * z, q.z * z, Math.cos(h2)); return _ey.copy(T).multiply(q);
+  }
   target(mirror) {
     const m = mirror ? 1 : 0;
     if (this.solved[m] !== this.seq) {
-      this.solved[m] = this.seq;
+      this.solved[m] = this.seq; const A = this.ant[m]; ALL.forEach((b) => (A[b] || (A[b] = new THREE.Quaternion())).copy(this.T[m][b])); this.dT = Math.max(12, Math.min(90, this.lastTs - (this.tT || 0))); this.tT = this.lastTs;
       if (!mirror) solve(this.P, this.vis, this.T[0]);
       else { const P = SWAP.map((j) => this.P[j].clone().setX(-this.P[j].x)), vis = SWAP.map((j) => this.vis[j]); solve(P, vis, this.T[1]); }
     }
@@ -214,13 +247,16 @@ const sp = Math.hypot(F[i * 3].dx, F[i * 3 + 1].dx, F[i * 3 + 2].dx), k = LEAD *
     // entra y sale suave: si dejas de verte, el avatar vuelve a su animación sin saltos
     st.k += ((fresh ? 1 : 0) - st.k) * (1 - Math.exp(-dt * 6));
     if (st.k < 0.01) return false;
-    const T = fresh ? this.target(mirror) : null, a = 1 - Math.exp(-dt * 30), N = av.humanoid.getNormalizedBoneNode;
+    const T = fresh ? this.target(mirror) : null, a = 1 - Math.exp(-dt * SUAVE), N = av.humanoid.getNormalizedBoneNode;
     // piernas: solo si se ven rodillas y tobillos (si el celular te corta por la cintura, siguen con su animación)
     const see = Math.min(this.vis[9], this.vis[10], this.vis[11], this.vis[12]) > 0.45 && Math.min(this.vis[7], this.vis[8]) > 0.5 ? 1 : 0;
     st.legs = (st.legs || 0) + (see - (st.legs || 0)) * (1 - Math.exp(-dt * 5));
+    // la cadera solo gira si las piernas también copian (si no, los pies patinarían)
+    const kh = (w.hips === undefined ? w.legs || 0 : w.hips) * st.k * st.legs; if (T) { st.q.hips.slerp(T.hips, a); this._sp = this._sp || new THREE.Quaternion(); this._sp.copy(T.spine).slerp(T.spine2, Math.min(1, kh)); }
+    if (kh > 0.001) { const h = N('hips'); if (h) h.quaternion.slerp(st.q.hips, kh); }
     for (const g in GROUP) {
       const k = (w[g] || 0) * st.k * (g === 'legs' ? st.legs : 1); if (k <= 0.001) continue;
-      for (const b of GROUP[g]) { const n = N(b); if (!n) continue; if (T) st.q[b].slerp(T[b], a); n.quaternion.slerp(st.q[b], k); }
+      for (const b of GROUP[g]) { const n = N(b); if (!n) continue; if (T && VA[b]) st.q[b].slerp(this.adelanta(mirror ? 1 : 0, b), a); else if (T) st.q[b].slerp(b === 'spine' ? this._sp : T[b], a); n.quaternion.slerp(st.q[b], k); }
       if (g === 'legs' && w.ground !== false) this.plant(av, N, k);
     }
     return true;
@@ -228,7 +264,7 @@ const sp = Math.hypot(F[i * 3].dx, F[i * 3 + 1].dx, F[i * 3 + 2].dx), k = LEAD *
   /** Pies en el piso: al doblar las rodillas baja la cadera (si no, el avatar quedaba flotando) */
   plant(av, N, k) {
     let L = av._legs; if (!L) { const R = av.humanoid.getRawBoneNode, p = (n) => { const o = R(n), v = V(); if (o) o.getWorldPosition(v); return v; }; av.scene.updateMatrixWorld(true); const s = V(); av.scene.getWorldScale(s); L = av._legs = { u: p('leftUpperLeg').distanceTo(p('leftLowerLeg')) / s.y, l: p('leftLowerLeg').distanceTo(p('leftFoot')) / s.y }; }
-    const reach = (sd) => { const q = N(sd + 'UpperLeg').quaternion.clone(), a = V().set(0, -1, 0).applyQuaternion(q).y * L.u; return a + V().set(0, -1, 0).applyQuaternion(q.multiply(N(sd + 'LowerLeg').quaternion)).y * L.l; };
+    const reach = (sd) => { const q = N('hips').quaternion.clone().multiply(N(sd + 'UpperLeg').quaternion), a = V().set(0, -1, 0).applyQuaternion(q).y * L.u; return a + V().set(0, -1, 0).applyQuaternion(q.multiply(N(sd + 'LowerLeg').quaternion)).y * L.l; };
     const h = N('hips'); if (h) h.position.y -= Math.max(0, L.u + L.l + Math.min(reach('left'), reach('right'))) * k;
   }
   // desplazamiento lateral (m) y salto/agachada (en torsos) suavizados, para mover el cuerpo entero
@@ -279,6 +315,18 @@ Object.assign(STEPS, {
   dab: mk(4, (u) => { const a = u < 0.5, k = a ? 1 : -1, g = _arc((u * 2) % 1, 0, 1) > 0.25 ? 1 : 0.3; const hi = [dv(k * 0.75 * (a ? 1 : 1), 0.65, 0.1), dv(k * 0.75, 0.65, 0.1)], lo = [dv(k * 0.35, 0.35, 0.85), dv(k * 0.9, 0.4, 0.2)]; return { L: a ? hi : lo, R: a ? lo : hi, bob: 0, sway: k * 0.1 * g, twist: k * 0.3 * g, knee: 0.35, nod: 0.35 * g }; }),
   // manda saludos al público con las dos manos
   saludo2: mk(4, (u) => { const s = Math.sin(u * Math.PI * 8), y = Math.sin(u * Math.PI * 2); return { L: [dv(0.7, 0.7, 0.1), dv(0.25 + s * 0.35, 1, 0)], R: [dv(-0.7, 0.7, 0.1), dv(-0.25 + s * 0.35, 1, 0)], bob: 0.01, sway: y * 0.06, twist: y * 0.35, knee: 0.12 }; }),
+  // cumbia: pasito arrastrado, una mano arriba con la vela y la otra en la falda
+  cumbia: mk(4, (u) => { const s = Math.sin(u * Math.PI * 4), c = Math.sin(u * Math.PI * 2); return { L: [dv(0.75, -0.45, 0.2 + s * 0.2), dv(0.75, -0.2 + s * 0.35, 0.4)], R: [dv(-0.55, 0.75, 0.2), dv(-0.1 + s * 0.15, 1, 0.1)], bob: Math.abs(s) * 0.02, sway: s * 0.17, twist: c * 0.45, knee: 0.22 + Math.abs(s) * 0.18, nod: -0.05 }; }),
+  // champeta: rodillas abiertas, cadera rápida y brazos adelante
+  champeta: mk(2, (u) => { const s = Math.sin(u * Math.PI * 4), q = Math.abs(s); return { L: [dv(0.6, -0.35 + s * 0.15, 0.75), dv(-0.15, 0.1 + s * 0.3, 1)], R: [dv(-0.6, -0.35 - s * 0.15, 0.75), dv(0.15, 0.1 - s * 0.3, 1)], bob: 0, sway: s * 0.12, twist: -s * 0.3, knee: 0, hy: -0.13 - q * 0.05, legs: { L: [-0.5 - q * 0.15, 0.95 + q * 0.25, 0.28 + s * 0.1], R: [-0.5 - q * 0.15, 0.95 + q * 0.25, 0.28 - s * 0.1] } }; }),
+  // guitarra imaginaria con patada
+  guitarra: mk(4, (u) => { const s = Math.sin(u * Math.PI * 16), k = _arc(u, 0.55, 0.85); return { L: [dv(0.85, -0.2, 0.45), dv(0.25, 0.35, 0.85)], R: [dv(-0.4, -0.85, 0.3), dv(0.45, 0.15 + s * 0.35, 0.8)], bob: Math.abs(s) * 0.012, sway: 0.08 - k * 0.12, twist: 0.3, knee: 0, back: 0.25 + k * 0.2, nod: s * 0.14, legs: { L: [-0.35 - k * 0.9, 0.5 - k * 0.3, 0.14], R: [-0.1, 0.35, 0.16] } }; }),
+  // brazos estirados que pasan de lado a lado con la cadera al revés
+  latigo: mk(2, (u) => { const s = Math.sin(u * Math.PI * 4) > 0 ? 1 : -1, z = Math.floor(u * 4) % 2 ? 0.45 : -0.35; return { L: [dv(0.25 + s * 0.65, -0.75, z), dv(0.2 + s * 0.65, -0.75, z)], R: [dv(-0.25 + s * 0.65, -0.75, z), dv(-0.2 + s * 0.65, -0.75, z)], bob: 0.01, sway: -s * 0.17, twist: 0, knee: 0.2 }; }),
+  // pasos hacia atrás deslizados con hombros
+  deslizado: mk(4, (u) => { const w = (u * 4) % 1, a = Math.floor(u * 4) % 2, q = Math.sin(w * Math.PI); const f = [-0.05 - q * 0.45, 0.15 + q * 0.95, 0.05], b = [0.28 - w * 0.4, 0.12, 0.05]; return { L: [dv(0.5, -0.8, a ? 0.3 : -0.3), dv(0.2, -0.5, 0.8)], R: [dv(-0.5, -0.8, a ? -0.3 : 0.3), dv(-0.2, -0.5, 0.8)], bob: 0.01, sway: (a ? 1 : -1) * 0.06, twist: (a ? 1 : -1) * 0.16, knee: 0, nod: 0.12, legs: { L: a ? f : b, R: a ? b : f } }; }),
+  // baile del cohete: se agacha contando y despega
+  cohete: mk(4, (u) => { const b = _u(u, 0, 0.42), j = _arc(u, 0.46, 0.86), d = b * (1 - _u(u, 0.42, 0.5)), t = Math.sin(u * 90) * 0.02 * d; return { L: [dv(0.25 + t, 0.95 - d * 0.6, 0.2 + d * 0.5), dv(-0.55 + d * 0.2, 0.85, 0.15)], R: [dv(-0.25 + t, 0.95 - d * 0.6, 0.2 + d * 0.5), dv(0.55 - d * 0.2, 0.85, 0.15)], bob: 0, sway: t, twist: 0, knee: 0, hy: j * 1.25 - d * 0.34, spin: _u(u, 0.48, 0.82) * 2, legs: { L: [-d * 1.35 - 0.05, d * 2.0 + 0.1, 0.06 + d * 0.2], R: [-d * 1.35 - 0.05, d * 2.0 + 0.1, 0.06 + d * 0.2] } }; }),
   // ---- gestos de presentación
   saluda: mk(2, (u) => { const s = Math.sin(u * Math.PI * 4); return { L: [dv(0.45, -0.85, 0.1), dv(0.15, -0.95, 0.25)], R: [dv(-0.75, 0.55, 0.15), dv(-0.15 + s * 0.4, 1, 0.1)], bob: 0.005, sway: 0.05, twist: 0.08, knee: 0.08 }; }),
   senala: mk(4, (u) => { const k = _u(u, 0.02, 0.14); return { L: [dv(0.6, -0.75, -0.15), dv(-0.3, -0.35, 0.85)], R: [dv(-0.35, -0.4 + k * 0.4, 0.4 + k * 0.6), dv(-0.15, 0.1, 1)], bob: 0, sway: -0.05, twist: 0.22, knee: 0.15, nod: 0.05 }; }),
@@ -286,7 +334,7 @@ Object.assign(STEPS, {
   listo: mk(1, (u) => { const s = Math.abs(Math.sin(u * Math.PI)); return { L: [dv(0.35, -0.5, 0.7), dv(-0.25, 0.75, 0.6)], R: [dv(-0.35, -0.5, 0.7), dv(0.25, 0.75, 0.6)], bob: s * 0.03, sway: 0.03, twist: 0.15, knee: 0.3 - s * 0.15, nod: 0.08 }; }),
 });
 // Orden: siempre abre con algo fuerte y luego va variando, sin repetir
-const ABRE = ['saltogiro', 'mortal', 'puno', 'saltogiro'], SIGUE = ['rodillas', 'flex', 'avion', 'corazon', 'dab', 'saludo2', 'festejo', 'disco', 'salsa', 'aplauso', 'puno', 'saltogiro', 'robot'];
+const ABRE = ['saltogiro', 'mortal', 'puno', 'cohete'], SIGUE = ['cumbia', 'champeta', 'guitarra', 'latigo', 'deslizado', 'cohete', 'rodillas', 'flex', 'avion', 'corazon', 'dab', 'saludo2', 'festejo', 'disco', 'salsa', 'aplauso', 'puno', 'saltogiro', 'robot'];
 export const beatsDe = (s) => (STEPS[s] && STEPS[s].beats) || 2;
 const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
 // Pone el paso de baile en el avatar (después de su animación). t en segundos, bpm del ritmo, k = cuánto se mezcla.
@@ -325,12 +373,16 @@ export function celebrate(av, dt, E, state, mirror = true) {
   if (av.anim && (av.anim.stopped || !av.anim.cur)) { av.anim.play('Idle', { fade: 0.25 }); av.anim.update(dt); }
   if (!state.style) { state.style = ABRE[(Math.random() * ABRE.length) | 0]; state.t0 = state.t; }
   else if (state.t >= (state.next || 0)) { let n; do n = SIGUE[(Math.random() * SIGUE.length) | 0]; while (n === state.style || n === state.prev); state.prev = state.style; state.style = n; state.t0 = state.t; }
-  if (state.t0 === state.t) { const b = beatsDe(state.style), d = b * 60 / 116; state.next = state.t + d * (b >= 4 ? (state.style === 'saltogiro' || state.style === 'mortal' || state.style === 'rodillas' ? 1 : 1.5) : 2); }
+  if (state.t0 === state.t) { const b = beatsDe(state.style), d = b * 60 / 116; state.next = state.t + d * (b >= 4 ? (state.style === 'saltogiro' || state.style === 'mortal' || state.style === 'cohete' || state.style === 'rodillas' ? 1 : 1.5) : 2); }
   const live = E && E.fresh();
   state.k = (state.k || 0) + ((live ? 1 : 0) - (state.k || 0)) * (1 - Math.exp(-dt * 4));
   if (state.k < 0.98) dance(av, state.t - state.t0, state.style, 1);
-  if (E) E.apply(av, dt, { arms: 1, spine: 1, head: 1, legs: 0.8 }, mirror);
-  if (E && live) { const h = av.humanoid.getNormalizedBoneNode('hips'); if (h) h.position.y += Math.max(-0.3, Math.min(0.5, E.lift)) * 0.35 * state.k; }
+  if (E) E.apply(av, dt, { arms: 1, spine: 1, head: 1, legs: 1 }, mirror);
+  if (!E) return; if (!live) { E.gestos.length = 0; return; }
+  // el cuerpo entero va contigo: saltos, pasos a los lados, y cada gesto tuyo tiene su efecto
+  const h = av.humanoid.getNormalizedBoneNode('hips'); state.sx = (state.sx || 0) + (Math.max(-0.7, Math.min(0.7, E.side)) - (state.sx || 0)) * (1 - Math.exp(-dt * 12));
+  if (h) { h.position.y += Math.max(0, Math.min(0.9, E.lift - 0.06)) * 0.62 * state.k; if (av._hx === undefined) av._hx = av.anim ? av.anim.hx0 : h.position.x; h.position.x = av._hx + state.sx * 0.55 * (mirror ? 1 : -1) * state.k; }
+  state.en = (state.en || 0) + E.energia * dt * 0.3; const fx = globalThis.MVGesto; while (E.gestos.length) { const g = E.gestos.shift(); state.en += 0.13; if (fx && state.k > 0.5) fx(g, headOf(av), av); } if (state.en >= 1) { state.en = 0; if (fx) fx('fiesta', headOf(av), av); }
 }
 
 // ¿El avatar te mira de frente en pantalla? (entonces se mueve como un espejo)

@@ -187,21 +187,22 @@ const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.c
 let bus = null, muerta = false; const D = { sala: 0, tv: 0, resp: 0, fallo: '' };   // qué alcanzó a pasar, para explicar si algo falla
 function gana(c, b) {
   if (conn || bus !== b) { try { c.close(); } catch (e) {} return; }
-  conn = c; bus = null; clearInterval(b.iv); clearTimeout(b.tr); if (b.rel) b.rel.close(); b.cs.forEach((x) => { if (x !== c) try { x.close(); } catch (e) {} });
+  conn = c; bus = null; b.fin = true; try { localStorage.setItem('mv-relevo', c.relevo ? '1' : ''); } catch (e) {} clearInterval(b.iv); clearTimeout(b.tr); if (b.rel) b.rel.close(); b.cs.forEach((x) => { if (x !== c) try { x.close(); } catch (e) {} });
   c.on('data', onData); c.on('close', () => { if (conn === c) { conn = null; reconnect(); } });
   status('Conectado al TV', true, 'Código ' + code + (c.relevo ? ' · por internet' : '')); c.send({ t: 'hi', slot: mySlot, ua: navigator.userAgent.slice(0, 60) }); b.ok.forEach((f) => f());
 }
 function busca() {
-  if (bus) return bus; const b = bus = { cs: [], ok: [], rel: null };
-  const prueba = () => { if (bus !== b || !peer || !peer.open || b.cs.length > 5) return; const c = peer.connect('mivibra-mv-' + code, { reliable: false, serialization: 'json' }); if (!c) return; b.cs.push(c);
+  if (bus) return bus; const b = bus = { cs: [], ok: [], rel: null }; let dir = true; try { dir = !localStorage.getItem('mv-relevo'); } catch (e) {}   // si la otra vez solo sirvió el respaldo, se usa casi de una
+ 
+  const prueba = () => { if (bus !== b || !peer || !peer.open || b.fin) return; if (b.cs.length > 3) { try { b.cs.shift().close(); } catch (e) {} } const c = peer.connect('mivibra-mv-' + code, { reliable: false, serialization: 'json' }); if (!c) return; b.cs.push(c);
     c.on('open', () => gana(c, b)); const pc = c.peerConnection; if (pc) pc.addEventListener('signalingstatechange', () => { if (pc.signalingState === 'stable') D.tv = 1; }); };
   const nuevo = () => { if (!window.Peer) return; const p = peer = new Peer({ config: ICE });
     p.on('open', () => { D.sala = 1; if (peer === p) prueba(); });
     p.on('disconnected', () => { setTimeout(() => { try { if (peer === p && !p.destroyed && p.disconnected) p.reconnect(); } catch (e) {} }, 1000); });
     p.on('error', (e) => { D.fallo = e.type; if (e.type === 'peer-unavailable') { b.cs.length = 0; return; } if (!conn && p.destroyed && peer === p) peer = null; }); };
   if (!peer || peer.destroyed) nuevo(); else prueba();
-  b.iv = setInterval(() => { if (!peer || peer.destroyed) nuevo(); else prueba(); }, 5000);
-  b.tr = setTimeout(() => { if (bus === b && window.MVEnlace) b.rel = MVEnlace.llama(code, (c) => gana(c, b), () => { D.resp = 1; }); }, 3500);
+  b.iv = setInterval(() => { if (!peer || peer.destroyed) nuevo(); else prueba(); }, 2500);
+  b.tr = setTimeout(() => { if (bus === b && window.MVEnlace) b.rel = MVEnlace.llama(code, (c) => gana(c, b), () => { D.resp = 1; }); }, dir ? 5000 : 1000);
   return b;
 }
 // Si el TV cambia de juego, la conexión se corta un momento: el celular sigue con la cámara y se reconecta solo
@@ -335,7 +336,7 @@ function loop(shot) {
     draw(lm, v.videoWidth, v.videoHeight);
     if (frames % 10 === 0) check(lm);
     LUZ.measure(v, lm, now);
-    if (conn && conn.open && !mando && now - lastSend > (conn.relevo ? 45 : 14) && !(conn.relevo && conn.cola() > 6000)) {
+    if (conn && conn.open && !mando && now - lastSend > (conn.relevo ? 28 : 14) && !(conn.relevo && conn.cola() > 6000)) {
       lastSend = now;
       conn.send(lm ? { t: 'p', v: 3, ts: Math.round(at), m: facing === 'user' ? 1 : 0, a: +(v.videoWidth / v.videoHeight).toFixed(4), l: KEEP.map((i) => [+lm[i].x.toFixed(4), +lm[i].y.toFixed(4), +lm[i].visibility.toFixed(2)]), w: wl ? KEEP.map((i) => [+wl[i].x.toFixed(3), +wl[i].y.toFixed(3), +wl[i].z.toFixed(3)]) : undefined } : { t: 'p', l: null });
     }

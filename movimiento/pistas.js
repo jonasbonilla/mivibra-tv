@@ -47,7 +47,7 @@ export const NIVELES = [
   // Mundial
   { id: 'rebotes', n: 'Rebotes', d: 'Topes que te mandan a cualquier lado.', banda: true, obst: [{ t: 'tope', x: -0.34, d: 5.6 }, { t: 'tope', x: 0.36, d: 8 }, { t: 'tope', x: -0.3, d: 10.6 }, { t: 'tope', x: 0.3, d: 13 }] },
   { id: 'partida', n: 'Pista partida', d: 'Hueco en el centro: escoge un lado.', hw: (d) => ancho(d) + 0.12 * ss(3, 5, d) * (1 - ss(12, 15, d)), isla: [[5.4, 8.2, 0.2], [10, 12.2, 0.16]] },
-  { id: 'aspas', n: 'Las aspas', d: 'Barras que giran a ras de pista.', obst: [{ t: 'aspa', x: 0.3, d: 6.8, g: 1 }, { t: 'aspa', x: 0.24, d: 11.6, g: -1.25 }] },
+  { id: 'aspas', n: 'Las aspas', d: 'Barras que giran a ras de pista.', banda: true, obst: [{ t: 'aspa', x: 0.3, d: 6.8, g: 1 }, { t: 'aspa', x: 0.24, d: 11.6, g: -1.25 }] },
   { id: 'rusa', n: 'Montaña rusa', d: 'Sube, baja y curva. Todo junto.', y: (d) => loma(d, 2.6, 6.6, 0.5) + loma(d, 6.8, 10.4, 0.34) + loma(d, 10.6, 14.6, 0.56), cx: (d) => 0.26 * Math.sin(ss(2, 15, d) * PI * 2), hw: (d) => 0.68 + (W1 - 0.68) * ss(3, 15, d) },
   // Leyenda
   { id: 'pendulo', n: 'El péndulo', d: 'Pasa cuando esté al otro lado.', y: (d) => loma(d, 3, 9.4, 0.3), obst: [{ t: 'pendulo', d: 10.8 }] },

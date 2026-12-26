@@ -1969,7 +1969,12 @@ private fun MusicScreen(pid: String, onBack: () -> Unit) {
             Pill("YouTube Music", false) { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://music.youtube.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
         }
         when (tab) {
-            "store" -> data.let { if (it == null) Text("Cargando la música…", color = Color(0xFFB8BCC4), fontSize = 16.sp) else StoreMusic(it, q.trim()) }
+            "store" -> data.let { if (it == null) {
+                var slow by remember { mutableIntStateOf(0) }
+                LaunchedEffect(slow) { if (slow % 2 == 0) { kotlinx.coroutines.delay(25_000); slow++ } }
+                Column { Text(if (slow % 2 == 0) "Cargando la música…" else "La tienda de música está tardando. Mientras tanto puedes oír «Mi música» o «Música libre».", color = Color(0xFFB8BCC4), fontSize = 16.sp)
+                    if (slow % 2 == 1) Row(Modifier.padding(top = 10.dp)) { Pill("Intentar de nuevo", false) { slow++; co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natMusic&&MV.ACT.natMusic()") } } }
+            } else StoreMusic(it, q.trim()) }
             "mine" -> MyMusic(data ?: JSONObject(), q.trim())
             else -> {
                 Text(if (sent.isEmpty()) "Lo más escuchado hoy · música libre de Audius" else "Resultados para «$sent»", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))

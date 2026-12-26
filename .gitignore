@@ -11,3 +11,4 @@ captures/
 build-tv-vendor/
 roku/out/
 app/libs/*.aar
+__pycache__/

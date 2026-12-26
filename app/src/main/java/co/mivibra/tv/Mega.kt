@@ -143,25 +143,45 @@ object Mega {
         }
         val url = r.optString("g").ifBlank { throw IllegalStateException("MEGA no dio el archivo") }
         val total = r.optLong("s")
-        val iv = ByteArray(16).also { System.arraycopy(key, 16, it, 0, 8) }
-        val c = Cipher.getInstance("AES/CTR/NoPadding"); c.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey(key), "AES"), IvParameterSpec(iv))
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 30000; conn.readTimeout = 60000
-        if (conn.responseCode == 509) throw IllegalStateException(QUOTA)
-        if (conn.responseCode >= 400) throw IllegalStateException("MEGA respondió con error " + conn.responseCode)
-        val tmp = File(dest.parentFile, dest.name + ".part")
-        CipherInputStream(conn.inputStream, c).use { ins ->
-            tmp.outputStream().use { out ->
-                val buf = ByteArray(128 * 1024); var done = 0L; var last = -1
-                while (true) {
-                    val n = ins.read(buf); if (n < 0) break
-                    out.write(buf, 0, n); done += n
-                    val pct = if (total > 0) (done * 100 / total).toInt() else -1
-                    if (pct != last) { last = pct; tick(pct) }
+        val tmp = File(dest.parentFile, dest.name + ".part"); tmp.delete()
+        var done = 0L; var last = -1; var fails = 0; var mark = 0L; var link = url
+        while (true) {
+            var conn: HttpURLConnection? = null
+            try {
+                // Si se cortó, sigue desde el último bloque completo (el cifrado de MEGA va en bloques de 16)
+                done -= done % 16
+                if (done > 0) java.io.RandomAccessFile(tmp, "rw").use { it.setLength(done) }
+                conn = URL(link).openConnection() as HttpURLConnection
+                conn.connectTimeout = 30000; conn.readTimeout = 60000
+                if (done > 0) conn.setRequestProperty("Range", "bytes=$done-")
+                val code = conn.responseCode
+                if (code == 509) throw IllegalStateException(QUOTA)
+                if (code >= 400) throw java.io.IOException("MEGA respondió con error $code")
+                if (done > 0 && code != 206) done = 0
+                val c = cipherAt(key, done / 16)
+                CipherInputStream(conn.inputStream, c).use { ins ->
+                    java.io.FileOutputStream(tmp, done > 0).use { out ->
+                        val buf = ByteArray(128 * 1024)
+                        while (true) {
+                            val n = ins.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); done += n
+                            if (done - mark > 512 * 1024) { mark = done; fails = 0 }
+                            val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                            if (pct != last) { last = pct; tick(pct) }
+                        }
+                    }
                 }
-            }
+                if (total > 0 && done < total) throw java.io.IOException("Se cortó la descarga de MEGA")
+                break
+            } catch (e: java.io.IOException) {
+                if (e.message.orEmpty().contains("ENOSPC")) { tmp.delete(); throw IllegalStateException("El equipo no tiene espacio libre para esta descarga") }
+                if (++fails > 5) { tmp.delete(); throw e }
+                Thread.sleep(minOf(8000L, 1000L * fails * fails))
+                // El enlace temporal pudo vencer: se pide otro
+                if (fails >= 2) try { link = info(src).url } catch (_: Exception) {}
+            } catch (e: IllegalStateException) { tmp.delete(); throw e
+            } finally { try { conn?.disconnect() } catch (_: Exception) {} }
         }
-        conn.disconnect()
-        dest.delete(); tmp.renameTo(dest)
+        dest.delete(); if (!tmp.renameTo(dest)) { tmp.copyTo(dest, true); tmp.delete() }
     }
 }

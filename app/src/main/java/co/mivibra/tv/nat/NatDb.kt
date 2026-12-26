@@ -196,6 +196,25 @@ class NatDb private constructor(private val appCtx: Context) : SQLiteOpenHelper(
     fun keepTmp(list: String, tmp: String) { writableDatabase.execSQL("UPDATE items SET list=? WHERE list=?", arrayOf(list, tmp)) }
     fun epMark(): Long = readableDatabase.rawQuery("SELECT IFNULL(MAX(rowid),0) FROM eps", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
+    fun countKind(list: String, kind: Int): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM items WHERE list=? AND kind=?", arrayOf(list, kind.toString())).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    /** Lectura que no sirvió: se quita sin tocar lo guardado. Los títulos con el mismo código ya habían cambiado de lista: vuelven */
+    fun dropTmp(list: String, tmp: String, mark: Long) {
+        // Capítulos leídos a medias de series que ya los tenían: se quitan (antes quedaban repetidos)
+        if (mark >= 0) writableDatabase.execSQL("DELETE FROM eps WHERE rowid>? AND sid LIKE ? AND sid IN (SELECT DISTINCT sid FROM eps WHERE rowid<=?)", arrayOf<Any>(mark, "$list:s:%", mark))
+        keepTmp(list, tmp)
+    }
+    /** Lista que armó la app: lo recién llegado reemplaza lo anterior */
+    fun replaceImport(list: String, tmp: String, mark: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (mark >= 0) db.execSQL("DELETE FROM eps WHERE rowid<=? AND sid IN (SELECT id FROM items WHERE list IN (?,?) AND kind=2)", arrayOf<Any>(mark, list, tmp))
+            db.delete("items", "list=?", arrayOf(list))
+            db.execSQL("UPDATE items SET list=? WHERE list=?", arrayOf(list, tmp))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     /** Cambia lo de un tipo (canales, películas o series) de una lista por lo recién leído */
     fun replaceKind(list: String, tmp: String, kind: Int) {
         val db = writableDatabase

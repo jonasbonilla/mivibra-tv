@@ -34,7 +34,33 @@ object NatLoader {
     }
     /** Cambió el contenido (listas leídas o categorías marcadas): lo guardado en pantalla se vuelve a pedir */
     fun changed(ctx: Context) { ctx.getSharedPreferences("nat", 0).edit().putLong("dataAt", System.currentTimeMillis()).apply() }
+    /** Sube cuando agregas, cambias o quitas una lista desde el celular o la web: la TV la lee sin tener que cerrar la app */
+    val listsVer = androidx.compose.runtime.mutableIntStateOf(0)
+    private fun sig(l: JSONObject) = listOf("type", "url", "host", "user", "pass", "ua").joinToString("|") { l.optString(it) }.hashCode().toString()
+    private fun sigs(a: JSONArray) = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { key(it) + "=" + sig(it) }.toSet()
+    /** Títulos de listas que ya quitaste o apagaste: antes se quedaban en la TV para siempre. Se borran si la lista sigue sin estar
+     *  3 minutos después (una sincronización a medias no borra nada). Devuelve true si cambió algo. */
+    fun prune(ctx: Context): Boolean {
+        if (busy) return false
+        val db = NatDb.get(ctx); val ls = lists(ctx); if (ls.length() == 0) return false
+        val on = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }.map { key(it) }.toSet(); var ch = false
+        for (k in db.countByList().keys.map { it.replace(Regex("~(?:m3u|imp|\\d)$"), "") }.toSet()) {
+            val g = db.meta("gone:$k")?.toLongOrNull() ?: 0L
+            if (k in on) { if (g > 0) db.setMeta("gone:$k", "0"); continue }
+            if (g == 0L) { db.setMeta("gone:$k", System.currentTimeMillis().toString()); continue }
+            if (System.currentTimeMillis() - g < 3 * 60_000L) continue
+            listOf("", "~m3u", "~imp", "~0", "~1", "~2").forEach { db.clearList(k + it) }
+            db.setMeta("ts:$k", "0"); db.setMeta("gone:$k", "0"); ch = true
+        }
+        if (ch) { try { db.rebuildFts() } catch (_: Exception) {}; gen++; changed(ctx) }
+        return ch
+    }
     fun saveLists(ctx: Context, json: String) {
+        val before = sigs(lists(ctx))
+        saveLists0(ctx, json)
+        val now = sigs(lists(ctx)); if (now != before && now.isNotEmpty()) android.os.Handler(android.os.Looper.getMainLooper()).post { listsVer.intValue++ }
+    }
+    private fun saveLists0(ctx: Context, json: String) {
         // Llega {lists:[…], tmdb:"clave"} (o solo la lista de listas, versión anterior)
         val o = try { if (json.trim().startsWith("{")) JSONObject(json) else null } catch (_: Exception) { null }
         val e = ctx.getSharedPreferences("nat", 0).edit()
@@ -75,6 +101,7 @@ object NatLoader {
             // Las listas que arma la app (Stremio, MAC…) no se leen aquí: antes hacían que cargara cada vez que se abría
             if (!native(l)) continue
             val ts = db.meta("ts:" + key(l))?.toLongOrNull() ?: 0L
+            db.meta("sig:" + key(l))?.let { if (it != sig(l)) return true }   // le cambiaste el enlace o la cuenta
             if (System.currentTimeMillis() - ts > MAX_AGE) return true
         }
         return false
@@ -105,25 +132,32 @@ object NatLoader {
         Rules.kidsGroups = try { val a = JSONArray(ctx.getSharedPreferences("nat", 0).getString("kidsGroups", "[]")); (0 until a.length()).map { a.optString(it) }.toSet() } catch (_: Exception) { emptySet() }
         for (i in 0 until ls.length()) {
             val l = ls.optJSONObject(i) ?: continue
+            if (!native(l)) continue
             val k = key(l); val name = l.optString("name").ifBlank { "Lista ${i + 1}" }
             val ts = db.meta("ts:$k")?.toLongOrNull() ?: 0L
-            if (!force && System.currentTimeMillis() - ts < MAX_AGE) continue
+            val sg = sig(l); val old = db.meta("sig:$k"); if (old != sg) db.setMeta("sig:$k", sg)
+            if (!force && System.currentTimeMillis() - ts < MAX_AGE && (old == null || old == sg)) continue
             progress("Cargando $name…")
+            partial = ""
             try {
-                when (l.optString("type")) {
+                // Un corte de unos segundos no deja la lista sin leer: se intenta otra vez
+                twice(name, progress) { when (l.optString("type")) {
                     "xtream" -> xtream(db, k, l, progress, name)
                     "", "m3u", "url", "file" -> m3u(db, k, l.optString("url"), progress, name)
                     // Addons de Stremio: la versión de TV lee sus catálogos directo (antes solo los pasaba la app y no llegaban)
                     "stremio" -> NatStremio.load(db, k, l.optString("url"), progress, name)
                     // Portales MAC, Stremio, plugins…: los arma la app y los pasa ya listos (importItems)
-                    else -> continue
-                }
-                db.setMeta("ts:$k", System.currentTimeMillis().toString()); db.setMeta("err:$k", "")
+                    else -> {}
+                } }
+                // Si faltó una parte (por ejemplo las series) se vuelve a pedir en media hora, no en 12
+                db.setMeta("ts:$k", (System.currentTimeMillis() - if (partial.isBlank()) 0L else MAX_AGE - 30 * 60_000L).toString()); db.setMeta("err:$k", partial)
                 l.optString("epg").takeIf { it.isNotBlank() }?.let { db.setMeta("epgurl:$k", it) }   // guía elegida a mano en la app
             } catch (e: Exception) {
-                errs.add(name + ": " + (e.message ?: "no se pudo leer")); db.setMeta("err:$k", e.message ?: "no se pudo leer")
-                // Un servidor caído se vuelve a intentar en 3 horas (no cada vez que se abre la app); se sigue usando lo guardado
-                db.setMeta("ts:$k", (System.currentTimeMillis() - MAX_AGE + 3 * 3600_000L).toString())
+                errs.add(name + ": " + say(e)); db.setMeta("err:$k", say(e))
+                // Un servidor caído se vuelve a intentar en 3 horas (no cada vez que se abre la app); se sigue usando lo guardado.
+                // Si lo que faltó fue el internet del TV (recién encendido, sin Wi-Fi), en 5 minutos: antes quedaba 3 horas sin listas
+                val wait = if (noNet(e)) 5 * 60_000L else if ((db.countByList()[k] ?: 0) == 0) 20 * 60_000L else 3 * 3600_000L
+                db.setMeta("ts:$k", (System.currentTimeMillis() - MAX_AGE + wait).toString())
             }
         }
         db.setMeta("fmt", FMT)
@@ -134,11 +168,33 @@ object NatLoader {
         return errs
     }
 
+    /** Lo que no llegó de la lista que se está leyendo (se muestra en Ajustes › Listas) */
+    @Volatile private var partial = ""
+    private fun noNet(e: Throwable) = e is java.net.UnknownHostException || e is java.net.NoRouteToHostException || e.message.orEmpty().contains("ENETUNREACH") || e.message.orEmpty().contains("Unable to resolve")
+    /** El técnico «timeout» o «Unable to resolve host» se explica en palabras */
+    private fun say(e: Throwable): String = when { noNet(e) -> "sin internet o el servidor ya no existe"; e is java.net.SocketTimeoutException -> "el servidor tardó demasiado"
+        e is java.net.ConnectException -> "el servidor no acepta la conexión"; e is java.io.IOException -> "se cortó la conexión"; else -> e.message ?: "no se pudo leer" }
+    private fun twice(name: String, progress: (String) -> Unit, f: () -> Unit) {
+        try { f() } catch (e: java.io.IOException) { progress("$name: se cortó, intentando otra vez…"); Thread.sleep(4000); f() }
+    }
+    /** Lista que llega con menos de la mitad de lo que tenía: casi siempre es un corte del proveedor. Se conserva la guardada;
+     *  si llega igual de corta 3 veces seguidas, el proveedor de verdad la achicó y se acepta. */
+    private fun short(db: NatDb, list: String, what: String, old: Int, now: Int): Boolean {
+        val m = "low:$list:$what"
+        if (old < 200 || now >= old * 0.5) { if (!db.meta(m).isNullOrBlank()) db.setMeta(m, ""); return false }
+        val n = (db.meta(m)?.toIntOrNull() ?: 0) + 1
+        if (n >= 3) { db.setMeta(m, ""); return false }
+        db.setMeta(m, n.toString()); return true
+    }
+
     // ---------------- Listas que arma la app (MAC, Stremio, plugins…) ----------------
+    private val impMark = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** La app manda los títulos de esa lista en bloques: first borra lo anterior, last marca la hora. */
     fun importItems(ctx: Context, list: String, json: String, first: Boolean, last: Boolean) {
         val db = NatDb.get(ctx)
-        if (first) db.clearList(list)
+        // Se arma aparte y al llegar el último bloque reemplaza lo anterior (si la app se cierra a la mitad no se pierde la lista)
+        val tmp = "$list~imp"
+        if (first) { db.clearList(tmp); impMark[list] = db.epMark() }
         val a = try { JSONArray(json) } catch (_: Exception) { return }
         val w = db.writer()
         try {
@@ -154,7 +210,7 @@ object NatLoader {
                 if (st != null && st.optString("id").isNotBlank()) {
                     val ref = st.optString("ty").ifBlank { st.optString("type") } + ":" + st.optString("id")
                     val b = o.optString("base")
-                    w.item(id, kind, name, grp, logo, if (kind == NatDb.SERIES) "" else "stremio:$ref", list, o.optInt("ord", i), JSONObject().put("st", ref).put("b", b).toString(), "")
+                    w.item(id, kind, name, grp, logo, if (kind == NatDb.SERIES) "" else "stremio:$ref", tmp, o.optInt("ord", i), JSONObject().put("st", ref).put("b", b).toString(), "")
                     continue
                 }
                 val url = playable(o) ?: if (kind == NatDb.SERIES) "" else continue
@@ -165,11 +221,11 @@ object NatLoader {
                         w.ep(id, e.optInt("season", 1), e.optInt("ep", j + 1), e.optString("title"), eu, ""); any = true }
                     if (!any) continue
                 }
-                w.item(id, kind, name, grp, logo, url, list, o.optInt("ord", i), "", o.optString("tvg"))
+                w.item(id, kind, name, grp, logo, url, tmp, o.optInt("ord", i), "", o.optString("tvg"))
             }
             w.done()
         } catch (e: Exception) { w.fail() }
-        if (last) { db.setMeta("imp:$list", "1"); db.setMeta("ts:$list", System.currentTimeMillis().toString()); try { db.rebuildFts() } catch (_: Exception) {}; gen++; changed(ctx) }
+        if (last) { if ((db.countByList()[tmp] ?: 0) > 0) db.replaceImport(list, tmp, impMark.remove(list) ?: -1); db.setMeta("imp:$list", "1"); db.setMeta("ts:$list", System.currentTimeMillis().toString()); try { db.rebuildFts() } catch (_: Exception) {}; gen++; changed(ctx) }
     }
     /** Enlace que el reproductor sabe abrir: http… o un pedido al portal MAC ("stk:" + datos) */
     private fun playable(o: JSONObject): String? {
@@ -212,7 +268,7 @@ object NatLoader {
         // Se escribe aparte y solo al terminar reemplaza lo anterior: si se corta, no se pierde lo que ya tenías
         val tmp = "$list~m3u"
         db.keepTmp(list, tmp)
-        val mark = db.epMark()
+        val mark = db.epMark(); val old = db.countByList()[list] ?: 0   // antes de escribir: los que se repiten van cambiando de sitio
         val w = db.writer(); var ord = 0
         val seriesSeen = HashMap<String, Int>()   // serie → capítulos leídos
         try {
@@ -249,9 +305,11 @@ object NatLoader {
             }
             w.done()
             if (ord == 0) throw Exception("la lista llegó vacía")
+            val now = db.countByList()[tmp] ?: 0
+            if (short(db, list, "all", old, now)) { db.dropTmp(list, tmp, mark); partial = "llegó incompleta ($now de $old): se conserva la anterior y se vuelve a intentar"; return }
             db.replaceList(list, tmp, mark)
             onPart?.invoke()
-        } catch (e: Exception) { w.fail(); db.keepTmp(list, tmp); throw e } finally { c.disconnect() }
+        } catch (e: Exception) { w.fail(); db.dropTmp(list, tmp, mark); throw e } finally { c.disconnect() }
     }
 
     // ---------------- Xtream ----------------
@@ -278,22 +336,24 @@ object NatLoader {
             Triple("get_live_categories", "get_live_streams", NatDb.LIVE),
             Triple("get_vod_categories", "get_vod_streams", NatDb.MOVIE),
             Triple("get_series_categories", "get_series", NatDb.SERIES))
-        var ord = 0; var failed = 0
+        var ord = 0; var failed = 0; val miss = ArrayList<String>(); var netErr: Exception? = null
         for ((ca, st, kind) in parts) {
             val what = when (kind) { 0 -> "canales"; 1 -> "películas"; else -> "series" }
             progress("$lname: leyendo $what…")
             val cm = cats(host, u, p, ca)
+            val bad = { failed++; miss.add(what); Unit }
             // Se lee título por título (sin cargar la respuesta entera en memoria: hay servidores con 100.000 títulos)
-            val c = try { Net.open(host + "/player_api.php?username=" + enc(u) + "&password=" + enc(p) + "&action=" + st, timeoutMs = 30000) } catch (e: Exception) { failed++; continue }
+            val c = try { Net.open(host + "/player_api.php?username=" + enc(u) + "&password=" + enc(p) + "&action=" + st, timeoutMs = 30000) } catch (e: Exception) { netErr = e; bad(); continue }
             try {
-                if (c.responseCode >= 400) { failed++; continue }
+                if (c.responseCode >= 400) { bad(); continue }
                 val tmp = "$list~$kind"
                 db.keepTmp(list, tmp)
+                val old = db.countKind(list, kind)
                 val w = db.writer(); var n = 0
                 try {
                     val r = android.util.JsonReader(java.io.InputStreamReader(Net.body(c), Charsets.UTF_8))
                     r.isLenient = true
-                    if (r.peek() != android.util.JsonToken.BEGIN_ARRAY) { r.close(); w.done(); failed++; continue }
+                    if (r.peek() != android.util.JsonToken.BEGIN_ARRAY) { r.close(); w.done(); bad(); continue }
                     r.beginArray()
                     while (r.hasNext()) {
                         val o = readObj(r) ?: continue
@@ -308,13 +368,16 @@ object NatLoader {
                         if (n % 5000 == 0) progress("$lname: ${"%,d".format(n)} $what…")
                     }
                     w.done()
-                } catch (e: Exception) { w.fail(); db.keepTmp(list, tmp); failed++; continue }
+                } catch (e: Exception) { w.fail(); db.keepTmp(list, tmp); netErr = e; bad(); continue }
+                // Vacía o a medias (cuenta vencida, servidor lleno…): no se borra lo que ya tenías
+                if (n == 0 && old > 0 || short(db, list, "k$kind", old, n)) { db.dropTmp(list, tmp, -1); miss.add(what); continue }
                 // Llegó completa: reemplaza lo anterior de ese tipo y se ve de una vez
                 db.replaceKind(list, tmp, kind)
                 onPart?.invoke()
             } finally { c.disconnect() }
         }
-        if (failed == parts.size) throw Exception("el servidor no respondió")
+        if (failed == parts.size) throw netErr ?: Exception("el servidor no respondió")
+        if (miss.isNotEmpty()) partial = "no llegaron completos: " + miss.joinToString(", ") + ". Se reintenta en media hora"
     }
 
     /** Un objeto del JSON como texto plano (números y textos), sin armar árboles en memoria */
@@ -349,8 +412,10 @@ object NatLoader {
         for (i in 0 until ls.length()) { val o = ls.optJSONObject(i) ?: continue; if (key(o) == item.list) { l = o; break } }
         l ?: return emptyList()
         val host = l.optString("host").trimEnd('/'); val u = l.optString("user"); val p = l.optString("pass")
-        val o = JSONObject(api(host, u, p, "get_series_info", "&series_id=$xt"))
-        val eps = o.optJSONObject("episodes") ?: return emptyList()
+        val txt = try { api(host, u, p, "get_series_info", "&series_id=$xt") } catch (e: java.io.IOException) { Thread.sleep(1500); api(host, u, p, "get_series_info", "&series_id=$xt") }
+        val o = JSONObject(txt)
+        // Algunos servidores mandan las temporadas como lista de listas en vez de «1», «2»…
+        val eps = o.optJSONObject("episodes") ?: o.optJSONArray("episodes")?.let { arr -> JSONObject().also { m -> for (i in 0 until arr.length()) arr.optJSONArray(i)?.let { x -> m.put((x.optJSONObject(0)?.optInt("season", i + 1) ?: (i + 1)).toString(), x) } } } ?: return emptyList()
         val out = ArrayList<NatDb.Ep>()
         eps.keys().forEach { s ->
             val arr = eps.optJSONArray(s) ?: return@forEach

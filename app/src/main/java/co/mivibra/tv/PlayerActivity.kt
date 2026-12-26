@@ -472,6 +472,7 @@ class PlayerActivity : ComponentActivity() {
     /** Al terminar: 3 s y pasa solo al siguiente. Si su enlace aún se está buscando (addons), espera hasta 25 s. */
     private fun onEnded() {
         if (!hasNext()) { finishWithResult(); return }
+        if (current().optBoolean("skip") && nextReady()) { goNext(); return }   // música: sin la espera de 3 s entre canciones
         val card = nextCard ?: makeNextCard().also { nextCard = it }
         card.visibility = View.VISIBLE; card.requestFocus()
         endWait = if (nextReady()) 3 else 25
@@ -933,6 +934,14 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         hideLoading()
+        // Una canción que no abre no detiene la lista: sigue con la que viene (hasta 4 seguidas; más es que no hay internet)
+        if (current().optBoolean("skip") && nextReady() && skips < 4) {
+            skips++
+            info.text = "«" + current().optString("title") + "» no abrió. Sigue la siguiente…"; info.visibility = View.VISIBLE; info.alpha = 1f
+            val at = index
+            ui.postDelayed({ if (!isFinishing && index == at) { info.visibility = View.GONE; goNext() } }, 1800)
+            return
+        }
         failedAll = true
         // Película o capítulo de tus listas que no abrió: se vuelve a MiVibra para buscarlo en tus addons
         if (!live && current().optBoolean("fallback")) {
@@ -982,7 +991,7 @@ class PlayerActivity : ComponentActivity() {
             if (!live) out.add(Attempt(u, isHls, "IPTVSmartersPro"))
             if (!live && u == url) out.add(Attempt(u, isHls, "okhttp/4.12.0"))
         }
-        return out.distinctBy { it.url + "|" + it.forceHls + "|" + it.ua }.take(if (live) 8 else 24)
+        return out.distinctBy { it.url + "|" + it.forceHls + "|" + it.ua }.take(if (live) 8 else if (item.optBoolean("skip")) 5 else 24)
     }
 
     private fun startAttempt() {
@@ -1044,6 +1053,7 @@ class PlayerActivity : ComponentActivity() {
     /** Ya se vio avanzar el video (para distinguir un corte de un enlace que nunca abrió) */
     private var played = false
     private var recon = 0
+    private var skips = 0
     private val RECON_MS = longArrayOf(1500, 3000, 5000, 8000, 10000, 15000)
     private val reconnect = Runnable {
         val p = player ?: return@Runnable
@@ -1056,7 +1066,7 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: return@Runnable
         if (p.currentPosition - progressFrom > 800) {
             if (recon > 0) info.visibility = View.GONE
-            played = true; recon = 0
+            played = true; recon = 0; skips = 0
             return@Runnable
         }
         if (!p.playWhenReady) return@Runnable

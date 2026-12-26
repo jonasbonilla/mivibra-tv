@@ -40,7 +40,7 @@ class LogoFiles(private val ctx: Context) : WebViewAssetLoader.PathHandler {
     private fun build(url: String, out: File) {
         val tmp = File(out.path + ".dl")
         try {
-            val code = Net.download(url, tmp, emptyMap(), decompress = true)
+            val code = Net.download(url, tmp, emptyMap(), decompress = true, tries = 0)
             if (code >= 400 || !tmp.exists()) return
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(tmp.path, bounds)

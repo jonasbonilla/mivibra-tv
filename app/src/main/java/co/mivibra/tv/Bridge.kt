@@ -24,6 +24,10 @@ class Bridge(private val a: MainActivity) {
     private val io = Executors.newFixedThreadPool(4)
     /** Descargas largas (MEGA, colecciones) aparte: así no traban la carga de listas ni el resto de la app. */
     private val dl = Executors.newFixedThreadPool(2)
+    /** Abrir un libro y la canción que se va a escuchar tienen su propia fila: antes esperaban detrás de las listas y de los
+     *  álbumes que se estaban descargando, y la app se quedaba en «Abriendo…» o «Preparando…» */
+    private val books = Executors.newFixedThreadPool(2)
+    private val song = Executors.newFixedThreadPool(2)
     // Carpetas de red y DLNA: aparte, para que una búsqueda larga no frene las descargas
     private val netx = Executors.newFixedThreadPool(3)
     /** Pedidos a internet (addons, listas, fichas): muchos a la vez, para que uno lento no haga esperar a los demás. */
@@ -881,18 +885,18 @@ class Bridge(private val a: MainActivity) {
      *  (las últimas 40) y se devuelve la ruta para el reproductor. */
     @JavascriptInterface
     fun audioFetch(id: String, url: String, ext0: String) {
-        dl.execute {
+        song.execute {
             try {
                 val ext = ext0.lowercase().takeIf { it.matches(Regex("mp3|m4a|aac|flac|ogg|opus|wav")) } ?: "mp3"
                 val dir = File(a.cacheDir, "music"); dir.mkdirs()
                 val f = File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length + "." + ext)
-                if (!f.isFile || f.length() < 1000) {
-                    val tmp = File(dir, f.name + ".part")
+                synchronized(("mvsong:" + f.name).intern()) { if (!f.isFile || f.length() < 1000) {
+                    val tmp = File(dir, f.name + ".tmp")
                     Fetch.get(url, tmp, decompress = false) { progress(id, it) }
                     if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
-                }
+                } }
                 f.setLastModified(System.currentTimeMillis())
-                dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+                dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".tmp") }?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
                 reply(id, true, f.absolutePath)
             } catch (e: Exception) { reply(id, false, e.message ?: "No se pudo bajar la canción") }
         }
@@ -923,7 +927,7 @@ class Bridge(private val a: MainActivity) {
     }
     @JavascriptInterface
     fun audioPackGet(id: String, json: String) {
-        dl.execute { try { Archives.setPasses(JSONObject(json)); reply(id, true, AudioPack.get(a, JSONObject(json)) { progress(id, it) }) } catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo sacar la canción del comprimido") } }
+        (if (JSONObject(json).optString("keep").isBlank()) song else dl).execute { try { Archives.setPasses(JSONObject(json)); reply(id, true, AudioPack.get(a, JSONObject(json)) { progress(id, it) }) } catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo sacar la canción del comprimido") } }
     }
     @JavascriptInterface
     fun audioKept(): String {
@@ -1024,9 +1028,9 @@ class Bridge(private val a: MainActivity) {
     /** Abre un libro, manga o cómic (descarga y prepara las páginas). */
     @JavascriptInterface
     fun openBook(id: String, json: String) {
-        io.execute {
+        books.execute {
             try { reply(id, true, Books.open(a, JSONObject(json)) { progress(id, it) }) }
-            catch (e: Exception) { reply(id, false, e.message ?: "No se pudo abrir") }
+            catch (e: Throwable) { reply(id, false, e.message ?: "No se pudo abrir") }
         }
     }
 

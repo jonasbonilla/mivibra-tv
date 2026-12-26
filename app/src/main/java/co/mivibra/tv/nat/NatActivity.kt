@@ -198,7 +198,7 @@ private fun NatApp(onClose: () -> Unit) {
     var afterAdult by remember { mutableStateOf<String?>(null) }
     var askAdult by remember { mutableStateOf(false) }
     var askCreate by remember { mutableStateOf(false) }
-    fun reload(force: Boolean) {
+    fun reload(force: Boolean, show: Boolean = false) {
         if (NatLoader.busy) { if (force) android.widget.Toast.makeText(ctx, "Ya se están actualizando tus listas", android.widget.Toast.LENGTH_SHORT).show(); return }
         scope.launch {
             loading = "Preparando…"
@@ -211,7 +211,7 @@ private fun NatApp(onClose: () -> Unit) {
             NatLoader.onPart = { scope.launch { if (first) { first = false; ver++ } } }
             errors = io(listOf("No se pudieron actualizar las listas")) { NatLoader.load(ctx, force) { t -> scope.launch { if (!had || force) loading = t } } }.let { e -> if (had && !force) emptyList() else e }
             NatLoader.onPart = null
-            loading = ""; if (!had || force) ver++
+            loading = ""; if (!had || force || show) ver++
             // La guía va después, sin apurar: las filas ya se pueden usar
             if (io(false) { NatEpg.stale(ctx) }) io(Unit) { NatEpg.load(ctx) { } }
         }
@@ -220,6 +220,10 @@ private fun NatApp(onClose: () -> Unit) {
     LaunchedEffect(ver) { withContext(Dispatchers.IO) { try { NatLoader.importWebFavs(ctx) } catch (_: Exception) {} }; NatPlay.tick.intValue++
         val n = withContext(Dispatchers.IO) { try { NatDb.get(ctx).ensureGen() } catch (_: Exception) { 0 } }; if (n > 0) { NatLoader.changed(ctx); NatLoader.keyVer.intValue++ } }
     LaunchedEffect(Unit) { if (io(false) { NatLoader.needsLoad(ctx) }) reload(false) else if (io(false) { NatEpg.stale(ctx) }) io(Unit) { NatEpg.load(ctx) { } } }
+    // Lista agregada, cambiada o quitada desde el celular con la TV abierta: se lee de una vez
+    LaunchedEffect(NatLoader.listsVer.intValue) { if (NatLoader.listsVer.intValue > 0) { kotlinx.coroutines.delay(2500); while (NatLoader.busy) kotlinx.coroutines.delay(2000); if (io(false) { NatLoader.needsLoad(ctx) }) reload(false, true) }
+        if (io(false) { NatLoader.prune(ctx) }) ver++
+        kotlinx.coroutines.delay(200_000); if (io(false) { NatLoader.prune(ctx) }) ver++ }
     // Perfil elegido: qué se ve (infantil / +18) y de quién son Continuar viendo y Mi lista
     LaunchedEffect(who, adult) { val w = who ?: return@LaunchedEffect; NatDb.get(ctx).pid = w.id; NatDb.get(ctx).kidsOnly = w.kids; NatDb.get(ctx).adultOk = adult && !w.kids; ver++ }
     if (who == null) {
@@ -827,6 +831,8 @@ private fun playNow(ctx: android.content.Context, q: List<Triple<String, String,
         val o = JSONObject().put("title", title).put("subtitle", sub).put("id", "nat:" + url.hashCode())
         // Si no abre, el reproductor vuelve y se busca en otras fuentes (no para lo que ya viene de esa búsqueda)
         if (!live && item != null && !NatFallback.busy) o.put("fallback", true)
+        // Música y pódcast: si una canción no abre, sigue con la que viene
+        if (!live && item == null && q.size > 1) o.put("skip", true)
         // Mismo canal en otras listas (sin la parte |User-Agent): si este enlace no abre, el reproductor prueba esos
         alts.getOrNull(qi)?.map { a -> a.substringBefore('|') }?.filter { a -> a.startsWith("http") && a != url.substringBefore('|') }?.distinct()?.takeIf { a -> a.isNotEmpty() }?.let { a -> o.put("alts", JSONArray(a)) }
         // Portal MAC: el reproductor pide el enlace al momento (vence en minutos)
@@ -1901,14 +1907,22 @@ private fun SearchHead(title: String, hint: String, q: String, onQ: (String) -> 
 private fun CardList(key: String, load: () -> List<NatMedia.Card>, empty: String, onPick: (List<NatMedia.Card>, Int) -> Unit) {
     var list by remember(key) { mutableStateOf<List<NatMedia.Card>?>(Mem.m[key] as? List<NatMedia.Card>) }
     var err by remember(key) { mutableStateOf("") }
-    LaunchedEffect(key) {
+    var again by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(key, again) {
         if (list != null) return@LaunchedEffect
-        try { val r = withContext(Dispatchers.IO) { load() }; Mem.m[key] = r; list = r } catch (e: Exception) { list = emptyList(); err = "No se pudo cargar: " + (e.message ?: "sin conexión") }
+        // Un corte de internet no deja la pantalla vacía: se intenta 3 veces y luego hay un botón para volver a pedir
+        for (n in 0..2) {
+            try { val r = withContext(Dispatchers.IO) { load() }; if (r.isNotEmpty()) Mem.m[key] = r; err = ""; list = r; return@LaunchedEffect }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { err = "No se pudo cargar. Revisa el internet del TV."; if (n < 2) kotlinx.coroutines.delay(1500L * (n + 1)) }
+        }
+        list = emptyList()
     }
     val l = list
     when {
         l == null -> Text("Cargando…", color = Color(0xFFB8BCC4), fontSize = 16.sp)
-        l.isEmpty() -> Text(err.ifBlank { empty }, color = Color(0xFFB8BCC4), fontSize = 16.sp)
+        l.isEmpty() -> Column { Text(err.ifBlank { empty }, color = Color(0xFFB8BCC4), fontSize = 16.sp)
+            if (err.isNotBlank()) Row(Modifier.padding(top = 10.dp)) { Pill("Intentar de nuevo", false) { list = null; again++ } } }
         else -> LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(l, key = { i, c -> c.id + i }) { i, c -> ArtCard(c.title, c.sub, c.art) { onPick(l, i) } }
@@ -1928,12 +1942,25 @@ private fun MusicScreen(pid: String, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         repeat(48) {
             kotlinx.coroutines.delay(2500)
-            val o = try { JSONObject(NatBus.data["music"] ?: "{}") } catch (_: Exception) { JSONObject() }
-            if (NatBus.data["music"] != null && !o.optBoolean("loading")) return@LaunchedEffect
+            // Solo se mira el comienzo (con miles de canciones leer todo cada vez trababa la pantalla)
+            val r = NatBus.data["music"]
+            if (r != null && !r.take(200).contains("\"loading\":true")) return@LaunchedEffect
             co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natMusic&&MV.ACT.natMusic()")
         }
     }
-    val data = remember(NatBus.data["music"]) { try { JSONObject(NatBus.data["music"] ?: "{}") } catch (_: Exception) { JSONObject() } }
+    // La lista se lee por detrás y queda guardada en el equipo: la próxima vez la música aparece de una, aunque la nube tarde
+    var data by remember { mutableStateOf(Mem.m["musicData"] as? JSONObject) }
+    val raw = NatBus.data["music"]
+    LaunchedEffect(raw) {
+        val f = java.io.File(ctx.filesDir, "nat_music.json")
+        val o = io(null as JSONObject?) {
+            if (raw != null) { val n = JSONObject(raw); if ((n.optJSONArray("store")?.length() ?: 0) > 0) { java.io.File(f.path + ".tmp").let { t -> t.writeText(raw); t.renameTo(f) }; n }
+                // La nube todavía no contesta: se sigue mostrando lo último que hubo
+                else if (n.optBoolean("loading") && f.isFile) JSONObject(f.readText()).also { c -> n.optJSONArray("local")?.let { c.put("local", it) }; c.put("scanning", n.optBoolean("scanning")) } else n }
+            else if (data == null && f.isFile) JSONObject(f.readText()) else null
+        }
+        if (o != null) { Mem.m["musicData"] = o; data = o }
+    }
     Column(Modifier.fillMaxSize().padding(end = 30.dp)) {
         SearchHead("Música", "Buscar canciones o artistas…", q, { q = it }, { sent = q.trim() }, onBack) {
             Pill("MiVibra Music Store", tab == "store") { tab = "store" }
@@ -1942,8 +1969,8 @@ private fun MusicScreen(pid: String, onBack: () -> Unit) {
             Pill("YouTube Music", false) { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://music.youtube.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
         }
         when (tab) {
-            "store" -> StoreMusic(data, q.trim())
-            "mine" -> MyMusic(data, q.trim())
+            "store" -> data.let { if (it == null) Text("Cargando la música…", color = Color(0xFFB8BCC4), fontSize = 16.sp) else StoreMusic(it, q.trim()) }
+            "mine" -> MyMusic(data ?: JSONObject(), q.trim())
             else -> {
                 Text(if (sent.isEmpty()) "Lo más escuchado hoy · música libre de Audius" else "Resultados para «$sent»", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
                 CardList("music:$sent", { NatMedia.music(sent) }, "Sin canciones.") { l, i -> play(ctx, l.map { Triple(it.url, it.title, it.sub) }, i, false, null) }
@@ -1987,11 +2014,12 @@ private fun StoreMusic(data: JSONObject, q: String) {
         }
         if (q2.isNotEmpty()) play(ctx, q2, idx, false, null)
     }
-    if (NatBus.data["music"] == null) { Text("Cargando la música…", color = Color(0xFFB8BCC4), fontSize = 16.sp); return }
+    // Si la app de atrás no contesta (Android la cerró por memoria) no se queda en «Preparando…» para siempre
+    LaunchedEffect(wait) { if (wait.isNotEmpty()) { kotlinx.coroutines.delay(60_000); wait = ""; android.widget.Toast.makeText(ctx, "Esta canción no respondió. Prueba con otra o vuelve a intentar.", android.widget.Toast.LENGTH_LONG).show() } }
     if (all.isEmpty() && data.optBoolean("loading")) { Text("Cargando las canciones de MiVibra Music Store…", color = Color(0xFFB8BCC4), fontSize = 16.sp); return }
     if (all.isEmpty()) { Text(data.optString("why").ifBlank { "Todavía no hay canciones en MiVibra Music Store." }, color = Color(0xFFB8BCC4), fontSize = 16.sp); return }
     val albums = remember(all) { all.map { it.optString("al") }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(60) }
-    val shown = all.filter { (album.isEmpty() || it.optString("al") == album) && (q.isEmpty() || (it.optString("t") + " " + it.optString("a") + " " + it.optString("al")).contains(q, true)) }
+    val shown = remember(all, album, q) { val w = norm(q); all.filter { (album.isEmpty() || it.optString("al") == album) && (w.isBlank() || norm(it.optString("t") + " " + it.optString("a") + " " + it.optString("al")).contains(w)) } }
     if (wait.isNotEmpty()) Text("Preparando la canción…", color = ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
     if (albums.isNotEmpty()) LazyRow(contentPadding = PaddingValues(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Pill("Todas · ${all.size}", album.isEmpty()) { album = "" } }
@@ -2025,7 +2053,7 @@ private fun MyMusic(data: JSONObject, q: String) {
         item { Pill("Todas · ${all.size}", folder.isEmpty()) { folder = "" } }
         items(folders, key = { it }) { f -> Pill(f, folder == f) { folder = f } }
     }
-    val shown = all.filter { (folder.isEmpty() || it.optString("s") == folder) && (q.isEmpty() || it.optString("t").contains(q, true)) }
+    val shown = remember(all, folder, q) { val w = norm(q); all.filter { (folder.isEmpty() || it.optString("s") == folder) && (w.isBlank() || norm(it.optString("t")).contains(w)) } }
     LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(shown.size) { i -> val t = shown[i]
             Pill("♪  " + t.optString("t") + "  ·  " + t.optString("s"), false) { play(ctx, shown.drop(i).take(200).map { x -> Triple(localMedia(x.optString("u")), x.optString("t"), x.optString("s")) }, 0, false, null) }

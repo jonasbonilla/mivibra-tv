@@ -19,7 +19,8 @@ object NatMedia {
         host = try { JSONObject(text("https://api.audius.co")).optJSONArray("data")?.optString(0)?.ifBlank { null } ?: "https://api.audius.co" } catch (_: Exception) { "https://api.audius.co" }
         return host
     }
-    fun music(q: String): List<Card> {
+    fun music(q: String): List<Card> = try { music0(q) } catch (e: Exception) { host = ""; music0(q) }   // ese servidor falló: se prueba otro
+    private fun music0(q: String): List<Card> {
         val h = audius()
         val u = if (q.isBlank()) "$h/v1/tracks/trending?app_name=MiVibraTV&limit=60" else "$h/v1/tracks/search?app_name=MiVibraTV&query=" + Uri.encode(q)
         val a = JSONObject(text(u)).optJSONArray("data") ?: JSONArray()

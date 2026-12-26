@@ -41,6 +41,7 @@ object Books {
             h[0] == 'R'.code.toByte() && h[1] == 'a'.code.toByte() && h[2] == 'r'.code.toByte() -> "rar"
             h[0] == '7'.code.toByte() && h[1] == 'z'.code.toByte() -> "7z"
             h[0] == 'P'.code.toByte() && h[1] == 'K'.code.toByte() -> {
+                // Sin su índice final el .zip está cortado
                 val epub = try { java.util.zip.ZipFile(f).use { z -> z.getEntry("mimetype")?.let { e -> z.getInputStream(e).use { String(it.readBytes()).trim() } } == "application/epub+zip" } } catch (_: Exception) { false }
                 if (epub) "epub" else "zip"
             }
@@ -48,22 +49,40 @@ object Books {
         }
     }
 
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val FMT = listOf("pdf", "epub", "zip", "rar", "7z")
+
+    /** Un mismo libro se prepara una sola vez a la vez (tocarlo dos veces lo bajaba doble y quedaba dañado). Si lo guardado
+     *  quedó dañado (se cortó o llegó una página en vez del archivo), se borra y se baja otra vez: antes fallaba siempre. */
     fun open(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {
         val src = o.optString("url").ifBlank { o.optString("path") }
         if (src.isBlank()) throw IllegalArgumentException("Falta el archivo")
-        val key = md5(src)
-        val base = dir(ctx)
+        val key = md5(src); val base = dir(ctx)
+        val remote = src.startsWith("http") || src.startsWith("mega:") || Mega.parse(src) != null
+        synchronized(locks.getOrPut(key) { Any() }) {
+            val had = remote && (FMT + "bin").any { File(base, "$key.$it").let { f -> f.isFile && f.length() > 0 } }
+            return try { prepare(ctx, o, src, key, base, tick) }
+            catch (e: Exception) {
+                if (remote) { (FMT + "bin").forEach { File(base, "$key.$it").delete() }; File(base, key).deleteRecursively() }
+                if (e.message.orEmpty().contains("ENOSPC")) throw IllegalStateException("El equipo no tiene espacio libre para preparar este libro")
+                if (!had) throw e
+                prepare(ctx, o, src, key, base, tick)
+            }
+        }
+    }
+
+    private fun prepare(ctx: Context, o: JSONObject, src: String, key: String, base: File, tick: (Int) -> Unit): JSONObject {
         // Descarga (o archivo del equipo)
         val isMega = src.startsWith("mega:") || Mega.parse(src) != null
         val file: File = if (isMega) {
             // MEGA: se descarga y se descifra con la clave del enlace
-            val prev = listOf("pdf", "epub", "zip", "rar", "7z").map { File(base, "$key.$it") }.firstOrNull { it.isFile && it.length() > 0 }
+            val prev = FMT.map { File(base, "$key.$it") }.firstOrNull { it.isFile && it.length() > 0 }
             val f = prev ?: File(base, "$key.bin")
             if (prev == null && (!f.isFile || f.length() == 0L)) Mega.download(src, f) { tick(it) }
             f
         } else if (src.startsWith("http")) {
             // Si ya se descargó antes (con su formato ya reconocido) no se vuelve a bajar
-            val prev = listOf("pdf", "epub", "zip", "rar", "7z").map { File(base, "$key.$it") }.firstOrNull { it.isFile && it.length() > 0 }
+            val prev = FMT.map { File(base, "$key.$it") }.firstOrNull { it.isFile && it.length() > 0 }
             val f = prev ?: File(base, "$key.bin")
             if (prev == null && (!f.isFile || f.length() == 0L)) {
                 val h = HashMap<String, String>()
@@ -83,7 +102,10 @@ object Books {
             "pdf" -> JSONObject().put("fmt", "pdf").put("url", served(ctx, if (file2.parentFile?.canonicalPath == base.canonicalPath) file2 else File(base, "$key.pdf").also { if (!it.exists()) file2.copyTo(it) }))
             "epub" -> {
                 val out = File(base, key)
-                if (!File(out, ".ok").exists()) {
+                // El lector abre el .epub entero: solo se descomprime si la app lo pide (portada y sinopsis). Abre el doble de rápido
+                val unzip = o.optBoolean("unzip")
+                java.util.zip.ZipFile(file2).use { it.size() }   // dañado → se vuelve a bajar
+                if (unzip && !File(out, ".ok").exists()) {
                     out.deleteRecursively(); out.mkdirs()
                     java.util.zip.ZipFile(file2).use { z ->
                         for (e in z.entries()) {
@@ -97,7 +119,7 @@ object Books {
                     File(out, ".ok").writeText("1")
                 }
                 val ef = if (file2.parentFile?.canonicalPath == base.canonicalPath) file2 else File(base, "$key.epub").also { if (!it.exists()) file2.copyTo(it) }
-                JSONObject().put("fmt", "epub").put("base", served(ctx, out) + "/").put("file", served(ctx, ef))
+                JSONObject().put("fmt", "epub").put("base", if (unzip) served(ctx, out) + "/" else "").put("file", served(ctx, ef))
             }
             "zip", "rar", "7z" -> {
                 val out = File(base, key)
@@ -211,10 +233,12 @@ object Books {
         return JSONObject().put("path", t.absolutePath)
     }
 
-    /** Deja solo los últimos 6 libros en la caché. */
+    /** Deja solo los últimos 10 libros en la caché. */
     private fun clean(base: File, keep: String) {
         val groups = (base.listFiles() ?: return).groupBy { it.name.substringBefore('.') }
-        val old = groups.filterKeys { it != keep }.entries.sortedByDescending { e -> e.value.maxOf { it.lastModified() } }.drop(5)
+        val old = groups.filterKeys { it != keep }.entries.sortedByDescending { e -> e.value.maxOf { it.lastModified() } }.drop(9)
+            // Lo que se está bajando o se acaba de abrir no se toca
+            .filter { e -> e.value.none { System.currentTimeMillis() - it.lastModified() < 15 * 60_000L } }
         for (e in old) for (f in e.value) f.deleteRecursively()
         groups[keep]?.forEach { it.setLastModified(System.currentTimeMillis()) }
     }

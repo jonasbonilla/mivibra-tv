@@ -9,8 +9,14 @@
 
   function $(sel) { return box && box.querySelector(sel); }
   function positions() { return MV.load('readPos', {}) || {}; }
+  // El avance se guarda mientras lees (cada pocos segundos y al salir de la app): antes solo al cerrar el libro y,
+  // si Android cerraba la app, volvías al principio
+  var posT = null;
+  function posSoon() { clearTimeout(posT); posT = setTimeout(savePos, 1500); }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) savePos(); });
   function savePos() {
-    if (!st || !st.item) return;
+    clearTimeout(posT);
+    if (!st || !st.item || !st.total) return;   // sin abrir todavía: no se toca lo guardado
     var all = positions(), p = { page: st.page || 0, chap: Math.max(0, (st.chap || 0) - (st.epub && st.epub.spine[0] === '#cover' ? 1 : 0)), y: st.yRatio || 0, mode: st.mode, total: st.total || 0, at: Date.now() };
     all[st.item.key] = p; MV.save('readPos', all);
     // "Seguir leyendo"
@@ -66,6 +72,7 @@
     st = { item: item, fmt: '', page: saved.page || 0, chap: saved.chap || 0, yRatio: saved.y || 0, total: 0,
       mode: saved.mode || (MV.device.tv || MV.device.desktop ? 'page' : (manga ? 'scroll' : 'page')),
       rtl: MV.load('readRtl:' + item.key, manga), fit: MV.load('readFit', 'height'), font: MV.load('readFont', 20), theme: MV.load('readTheme', 'dark') };
+    var me = st;   // si cierras o abres otro libro mientras este baja, su respuesta ya no se dibuja encima
     box = document.createElement('div'); box.id = 'reader'; box.className = 'rd-' + st.theme;
     box.innerHTML =
       '<div class="rdbar"><button class="rdb f" data-r="close" aria-label="Cerrar">✕</button><div class="rdt"><b>' + esc(item.name) + '</b><span id="rdPage"></span></div>' +
@@ -76,16 +83,17 @@
     document.documentElement.classList.add('reader-open');
     showBar();
     bookSrc(item).then(function (src) { return MV.call('openBook', [JSON.stringify({ url: src, path: item.path || '', ua: item.ua || '', ref: item.ref || '', auth: item.auth || '' })], function (p) {
-      var m = $('#rdMsg'); if (m) m.textContent = p >= 0 ? 'Descargando… ' + p + '%' : 'Descargando…';
+      var m = st === me && $('#rdMsg'); if (m) m.textContent = p >= 0 ? 'Descargando… ' + p + '%' : 'Descargando…';
     }); }).then(function (d) {
-      if (!box) return;
+      if (!box || st !== me) return;
       st.fmt = d.fmt;
       if (d.fmt === 'comic') { st.pages = d.pages; st.total = d.pages.length; renderComic(); if (d.pages[0]) saveCover(d.pages[0]); }
       else if (d.fmt === 'pdf') loadPdf(d.url);
       else if (d.fmt === 'epub') { if (d.file) openMb(item, d.file); else loadEpub(d.base); }
     }).catch(function (e) {
-      if (!box) return;
-      $('.rdbody').innerHTML = '<div class="rdload"><b style="color:var(--accent)">No se pudo abrir</b><p>' + esc(e.message || '') + '</p><button class="btn f" data-r="close">Volver</button></div>';
+      if (!box || st !== me) return;
+      var why = String(e.message || ''); if (/Unable to resolve|failed to connect|ECONN|timeout|timed out|unexpected end|reset/i.test(why)) why = navigator.onLine === false ? 'No hay internet en este equipo.' : 'El servidor no respondió o se cortó la descarga.';
+      $('.rdbody').innerHTML = '<div class="rdload"><b style="color:var(--accent)">No se pudo abrir</b><p>' + esc(why) + '</p><button class="btn f" data-r="retry">Intentar de nuevo</button><button class="btn ghost f" data-r="close">Volver</button></div>';
       var b = $('.rdload .btn'); if (b) b.focus();
     });
   };
@@ -163,7 +171,7 @@
     box.classList.add('rdshow'); tools();
     clearTimeout(barT); barT = setTimeout(function () { if (box && !box.querySelector('.rdbar :focus')) box.classList.remove('rdshow'); }, 3500);
   }
-  function label(t) { var p = $('#rdPage'); if (p) p.textContent = t; }
+  function label(t) { var p = $('#rdPage'); if (p) p.textContent = t; if (st && st.total) posSoon(); }
   function hint(t) { var h = $('.rdhint'); if (!h) return; h.textContent = t; h.classList.add('on'); clearTimeout(hint.t); hint.t = setTimeout(function () { h.classList.remove('on'); }, 1500); }
 
   // ---------- Cómics y mangas ----------
@@ -200,12 +208,13 @@
   // ---------- PDF (pdf.js) ----------
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('No se pudo cargar el lector de PDF')); }; document.head.appendChild(s); }); }
   function loadPdf(url) {
+    var me = st;
     var m = $('#rdMsg'); if (m) m.textContent = 'Preparando el PDF…';
     (window.pdfjsLib ? Promise.resolve() : loadScript(PDFJS + 'pdf.min.js')).then(function () {
       pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
       return pdfjsLib.getDocument({ url: url, isEvalSupported: false }).promise;
     }).then(function (pdf) {
-      if (!box) { pdf.destroy(); return; }
+      if (!box || st !== me) { pdf.destroy(); return; }
       st.pdf = pdf; st.total = pdf.numPages;
       renderPdf();
     }).catch(function (e) {
@@ -220,7 +229,12 @@
       var h = ''; for (var i = 0; i < st.total; i++) h += '<div class="rdpdfp" data-i="' + i + '"></div>';
       body.innerHTML = '<div class="rdstrip">' + h + '</div>';
       var ob = new IntersectionObserver(function (es) {
-        es.forEach(function (e) { if (e.isIntersecting && !e.target.dataset.done) { e.target.dataset.done = '1'; drawPdfPage(+e.target.dataset.i, e.target, body.clientWidth); } });
+        es.forEach(function (e) {
+          var d = e.target;
+          if (e.isIntersecting && !d.dataset.done) { d.dataset.done = '1'; drawPdfPage(+d.dataset.i, d, body.clientWidth); }
+          // Las hojas que quedaron lejos se sueltan (un PDF de 300 páginas llenaba la memoria y la app se cerraba)
+          else if (!e.isIntersecting && d.dataset.done) { d.style.minHeight = d.offsetHeight + 'px'; var c = d.querySelector('canvas'); if (c) c.width = c.height = 0; d.innerHTML = ''; d.dataset.done = ''; }
+        });
       }, { root: body, rootMargin: '150% 0px' });
       Array.prototype.forEach.call(body.querySelectorAll('.rdpdfp'), function (d) { d.style.minHeight = Math.round(body.clientWidth * 1.35) + 'px'; ob.observe(d); });
       var t = body.querySelector('[data-i="' + st.page + '"]'); if (t) setTimeout(function () { t.scrollIntoView(); }, 60);
@@ -251,7 +265,7 @@
   }
   function drawPdfPage(i, holder, width) {
     st.pdf.getPage(i + 1).then(function (page) {
-      if (!box) return;
+      if (!box || !holder.isConnected || !holder.dataset.done) return;
       var v1 = page.getViewport({ scale: 1 });
       draw(page, width / v1.width, holder);
       holder.style.minHeight = '';
@@ -362,7 +376,7 @@
   MV.bookInfo = function (item) {
     if (item && item.entry && item.packUrl && !item.path) return MV.packPath ? MV.packPath(item).then(function (p) { return MV.bookInfo(Object.assign({}, item, { path: p, url: '' })); }).catch(function () { return {}; }) : Promise.resolve({});
     if (!MV.native || !item || (!item.url && !item.path)) return Promise.resolve({});
-    return bookSrc(item).then(function (src) { return MV.call('openBook', [JSON.stringify({ url: src, path: item.path || '', ua: item.ua || '', ref: item.ref || '', auth: item.auth || '' })]); }).then(function (d) {
+    return bookSrc(item).then(function (src) { return MV.call('openBook', [JSON.stringify({ unzip: true, url: src, path: item.path || '', ua: item.ua || '', ref: item.ref || '', auth: item.auth || '' })]); }).then(function (d) {
       var out = {};
       if (d.fmt === 'comic' && d.pages && d.pages[0]) return storeCover(item.key, d.pages[0]).then(function (c) { out.cover = c; return out; });
       if (d.fmt === 'pdf' && d.url) return pdfCover(d.url).then(function (u) { return storeCover(item.key, u); }).then(function (c) { out.cover = c; return out; }).catch(function () { return out; });
@@ -533,6 +547,7 @@
     if (!st) return;
     switch (r) {
       case 'close': close(); break;
+      case 'retry': if (st && st.item) MV.openBook(st.item); break;
       case 'mode': st.mode = st.mode === 'page' ? 'scroll' : 'page'; st.fmt === 'comic' ? renderComic() : renderPdf(); hint(st.mode === 'page' ? 'Página por página' : 'Tira vertical (como webtoon)'); break;
       case 'rtl': st.rtl = !st.rtl; MV.save('readRtl:' + st.item.key, st.rtl); tools(); hint(st.rtl ? 'Lectura de manga: ◀ avanza' : 'Lectura occidental: ▶ avanza'); break;
       case 'fit': st.fit = st.fit === 'width' ? 'height' : 'width'; MV.save('readFit', st.fit); st.fmt === 'comic' ? renderComic() : renderPdf(); break;

@@ -5831,8 +5831,8 @@
     }
     function setStatus(t) { AU.status = t; var s = document.getElementById('miniSub'); if (s) s.textContent = t || (cur && cur.sub) || ''; var n = document.getElementById('npStat'); if (n) n.textContent = t || ''; }
     function start() {
-      cur = queue[idx]; triedNative = false; if (!cur) return;
-      played[idx] = 1;
+      cur = queue[idx]; triedNative = false; clearTimeout(retryT); clearTimeout(stallT); if (!cur) return;
+      plan = -2; played[idx] = 1;
       setStatus('Conectando…'); draw();
       // Con el ecualizador encendido se usa el reproductor que pasa por él (si esa canción lo permite)
       useEl(eqOn() && !cur._noEq && ensureEq() ? eqEl : plain);
@@ -5840,19 +5840,53 @@
       // Canciones de la nube (Drive, MediaFire, MEGA…): primero se averigua la dirección que se puede reproducir
       // Canciones de MiVibra guardadas en tus listas: se abren con su enlace real o la descargada
       if (!cur.src && !cur._src && MV.trackSrc) { var rs = MV.trackSrc(cur); if (rs) cur.src = rs; }
-      if (cur.src && !cur._src) { var me = cur; setStatus('Preparando…'); me.src().then(function (u) { me._src = u; if (queue[idx] === me) start(); }, function (e) { if (queue[idx] === me) { setStatus((e && e.message) || 'No se pudo abrir la canción'); draw(); } }); return; }
+      if (cur.src && !cur._src) { var me = cur; setStatus('Preparando…'); getSrc(me).then(function () { if (queue[idx] === me) start(); }, function (e) { if (queue[idx] === me) giveUp((e && e.message) || 'No se pudo abrir la canción'); }); return; }
       el.src = cur._src || cur.url;
+      if (cur._at > 1) { var ra = cur._at, e0 = el; e0.addEventListener('loadedmetadata', function f() { e0.removeEventListener('loadedmetadata', f); try { e0.currentTime = ra; } catch (e) {} }); }
+      cur._at = 0;
       var p = el.play(); if (p && p.catch) p.catch(function () {});
+      watch();
       if (cur.kind === 'radio' && cur.uuid) MV.getText(RB() + '/url/' + cur.uuid).catch(function () {});
     }
-    function nextIdx() {
+    // ---- Que la música no se corte: enlace de la siguiente listo antes de tiempo, y si algo falla se reintenta en el mismo segundo
+    var plan = -2, retryT = 0, stallT = 0, bad = 0;
+    /** Enlace real de la canción (se pide una sola vez aunque lo necesiten dos a la vez) */
+    function getSrc(t) { if (t._src || !t.src) return Promise.resolve(); return t._srcP || (t._srcP = t.src().then(function (u) { t._src = u; t._srcP = null; }, function (e) { t._srcP = null; throw e; })); }
+    /** Vuelve a abrir la canción donde iba, con un enlace nuevo (los de MediaFire y MEGA vencen) */
+    function again() { if (!cur) return; var t = el.currentTime || cur._at || 0; if (cur.src) cur._src = ''; cur._at = cur.kind === 'radio' ? 0 : t; start(); }
+    function fails() {
+      if (!cur) return;
+      if (cur.kind === 'radio' ? cur._n >= 4 : cur._n >= 3) return giveUp('No se pudo reproducir');
+      cur._n = (cur._n || 0) + 1; var me = cur, wait = [800, 3000, 7000, 12000][cur._n - 1] || 12000;
+      setStatus(navigator.onLine === false ? 'Sin internet: sigo apenas vuelva…' : 'Se cortó. Reconectando…');
+      clearTimeout(retryT);
+      if (navigator.onLine === false) { me._n = 0; var on = function () { window.removeEventListener('online', on); if (cur === me) again(); }; window.addEventListener('online', on); return; }
+      retryT = setTimeout(function () { if (cur === me) again(); }, wait);
+    }
+    /** Esta canción no abre: sigue la próxima; si van 5 seguidas se detiene (no recorre la lista entera sin sonar nada) */
+    function giveUp(msg) {
+      setStatus(msg); draw();
+      if (!cur || cur.kind === 'radio') return;
+      cur._n = 0; if (cur.src) cur._src = '';
+      var n = nextIdx(), me = cur;
+      if (n < 0) return;
+      if (++bad >= 5) { bad = 0; setStatus('Varias canciones no abrieron. Revisa tu internet y toca ▶'); return; }
+      clearTimeout(retryT); retryT = setTimeout(function () { if (cur === me) { idx = n; start(); } }, 1500);
+    }
+    /** Si se queda «Cargando…» sin avanzar 25 s, se vuelve a abrir */
+    function watch() {
+      clearTimeout(stallT); var t0 = el.currentTime, me = cur;
+      stallT = setTimeout(function () { if (cur !== me) return; if (el.paused) return watch(); if (el.currentTime === t0 && !el.ended) return fails(); watch(); }, 25000);
+    }
+    function nextIdx() { if (plan === -2 || plan >= queue.length) plan = nextIdx0(); return plan; }
+    function nextIdx0() {
       if (!shuffle || queue.length < 3) return idx < queue.length - 1 ? idx + 1 : -1;
       var left = []; for (var i = 0; i < queue.length; i++) if (!played[i]) left.push(i);
       return left.length ? left[Math.floor(Math.random() * left.length)] : -1;
     }
     function bind(a) {
       a.preload = 'none';
-      a.addEventListener('playing', function () { if (a === el) { setStatus(''); draw(); } });
+      a.addEventListener('playing', function () { if (a === el) { if (cur) cur._ok = 1; setStatus(''); draw(); } });
       a.addEventListener('pause', function () { if (a === el) draw(); });
       a.addEventListener('waiting', function () { if (a === el) setStatus('Cargando…'); });
       a.addEventListener('ended', function () {
@@ -5862,40 +5896,44 @@
         if (n < 0 && repeat === 'all' && queue.length) { played = {}; n = shuffle && queue.length > 2 ? Math.floor(Math.random() * queue.length) : 0; }
         if (n >= 0) { idx = n; start(); } else draw();
       });
-      a.addEventListener('timeupdate', function () { if (a === el && MV.npTick) MV.npTick(); });
+      a.addEventListener('timeupdate', function () {
+        if (a !== el) return; if (MV.npTick) MV.npTick();
+        if (!cur || a.currentTime < 3) return;
+        if (cur._n || bad) { cur._n = 0; bad = 0; }
+        // Faltan 40 s: se deja listo el enlace de la siguiente (o se baja, si está en MEGA), y así no hay silencio entre canciones
+        if (a.duration && isFinite(a.duration) && a.duration - a.currentTime < 40) { var n = nextIdx(), t = queue[n]; if (t && !t._pre) { t._pre = 1; if (!t.src && !t._src && MV.trackSrc) { var rs = MV.trackSrc(t); if (rs) t.src = rs; } getSrc(t).catch(function () {}); } }
+      });
       a.addEventListener('loadedmetadata', function () { if (a === el) { a.playbackRate = rate; if (MV.npTick) MV.npTick(); } });
       a.addEventListener('error', function () {
         if (a !== el || !cur || !a.getAttribute('src')) return;
         // El servidor no deja pasar la canción por el ecualizador: se reproduce normal
-        if (a === eqEl && !cur._noEq) { cur._noEq = true; var t = el.currentTime; useEl(plain); el.src = cur.url; if (t) el.currentTime = t; var p = el.play(); if (p && p.catch) p.catch(function () {}); return; }
+        if (a === eqEl && !cur._noEq) { cur._noEq = true; var t = el.currentTime; useEl(plain); el.src = cur._src || cur.url; if (t) el.currentTime = t; var p = el.play(); if (p && p.catch) p.catch(function () {}); return; }
         // Emisoras HLS o formatos que el navegador no abre: se pasan al reproductor del equipo
-        if (cur.kind === 'radio' && !triedNative && A) {
+        if (cur.kind === 'radio' && !triedNative && !cur._ok && A) {
           triedNative = true; var c = cur; AU.stop();
           launch({ queue: [{ id: 'radio:' + (c.uuid || c.url), url: c.url, title: c.title, subtitle: c.sub || 'Radio', alts: [] }], index: 0, live: true }, { item: { key: 'radio:' + c.url, name: c.title }, noRecord: true });
           return;
         }
-        setStatus('No se pudo reproducir');
-        var n = nextIdx();
-        if (cur.kind !== 'radio' && n >= 0) setTimeout(function () { idx = n; start(); }, 1200);
+        fails();
       });
     }
     bind(plain);
     return {
       status: '',
-      play: function (list, i) { queue = list; played = {}; idx = i || 0; start(); },
+      play: function (list, i) { queue = list.slice(); played = {}; bad = 0; idx = i || 0; if (queue[idx]) queue[idx]._n = 0; start(); },
       /** Añadir a la cola: a continuación (next) o al final; si no suena nada, empieza a sonar */
-      enqueue: function (t, next) { if (!cur || !queue.length) { queue = [t]; played = {}; idx = 0; start(); return; } if (next) queue.splice(idx + 1, 0, t); else queue.push(t); draw(); },
-      toggle: function () { if (!cur) return; if (el.paused) { if (el === eqEl && ctx && ctx.state === 'suspended') ctx.resume().catch(function () {}); el.play(); } else el.pause(); draw(); },
+      enqueue: function (t, next) { if (!cur || !queue.length) { queue = [t]; played = {}; idx = 0; start(); return; } if (next) { queue.splice(idx + 1, 0, t); if (!shuffle) plan = -2; } else queue.push(t); if (plan === -1) plan = -2; draw(); },
+      toggle: function () { if (!cur) return; if (el.paused && (el.error || !el.getAttribute('src'))) { cur._n = 0; again(); draw(); return; } if (el.paused) { if (el === eqEl && ctx && ctx.state === 'suspended') ctx.resume().catch(function () {}); var pp = el.play(); if (pp && pp.catch) pp.catch(function () {}); } else { clearTimeout(retryT); el.pause(); } draw(); },
       next: function () { var n = nextIdx(); if (n >= 0) { idx = n; start(); } },
       prev: function () { if (el.currentTime > 5) el.currentTime = 0; else if (idx > 0) { idx--; start(); } },
-      stop: function () { el.pause(); el.removeAttribute('src'); el.load(); cur = null; queue = []; draw(); },
+      stop: function () { clearTimeout(retryT); clearTimeout(stallT); el.pause(); el.removeAttribute('src'); el.load(); cur = null; queue = []; draw(); },
       current: function () { return cur; },
       time: function () { return el.currentTime || 0; },
-      shuffle: function (v) { if (v != null) { shuffle = !!v; MV.save('auShuffle', shuffle); draw(); } return shuffle; },
+      shuffle: function (v) { if (v != null) { shuffle = !!v; plan = -2; MV.save('auShuffle', shuffle); draw(); } return shuffle; },
       // Cambios del ecualizador: se aplican al momento; si se enciende con algo sonando, se pasa al reproductor con ecualizador
       eqChanged: function () {
         applyEq();
-        if (cur && eqOn() && el === plain && !cur._noEq && ensureEq()) { var t = el.currentTime, playing = !el.paused; useEl(eqEl); applyEq(); el.src = cur.url; el.currentTime = t; if (playing) { if (ctx.state === 'suspended') ctx.resume().catch(function () {}); el.play().catch(function () {}); } }
+        if (cur && eqOn() && el === plain && !cur._noEq && ensureEq()) { var t = el.currentTime, playing = !el.paused; useEl(eqEl); applyEq(); el.src = cur._src || cur.url; el.currentTime = t; if (playing) { if (ctx.state === 'suspended') ctx.resume().catch(function () {}); el.play().catch(function () {}); } }
         draw();
       },
       draw: draw,

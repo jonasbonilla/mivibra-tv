@@ -377,12 +377,18 @@ private fun LoadRow(title: String, items: List<NatDb.Item>?, more: (() -> Unit)?
     val first = remember { FocusRequester() }
     var here by remember { mutableStateOf(false) }
     var shown by remember { mutableStateOf(items) }
-    LaunchedEffect(items) {
-        val had = here && shown == null
-        if (had && items != null && items.isEmpty()) try { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) } catch (_: Exception) {}
-        shown = items
-        if (had && !items.isNullOrEmpty()) { kotlinx.coroutines.delay(40); try { first.requestFocus() } catch (_: Exception) {} }
+    var take by remember { mutableStateOf(false) }
+    LaunchedEffect(items, here) {
+        if (items == null || shown != null) return@LaunchedEffect
+        if (here && items.isEmpty()) {
+            // Fila vacía con el control encima: primero pasa a otra y solo entonces desaparece (si no, el control saltaba al menú)
+            kotlinx.coroutines.delay(50)
+            try { if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) } catch (_: Exception) {}
+            return@LaunchedEffect
+        }
+        take = here; shown = items
     }
+    LaunchedEffect(take) { if (take) { for (n in 0 until 5) { kotlinx.coroutines.delay(30); if (try { first.requestFocus(); true } catch (_: Exception) { false }) break }; take = false } }
     val l = shown
     if (l == null) {
         Column(Modifier.padding(top = 14.dp).fillMaxWidth().height(250.dp).onFocusChanged { here = it.isFocused }.focusable()) {

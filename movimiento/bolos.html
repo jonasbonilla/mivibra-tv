@@ -63,6 +63,20 @@ body.touch #connect{padding:6px}body.touch #connect:not(:has(.mvh-selfbtn)){disp
 #menu.pistas>h1{left:0;right:0;text-align:center;font-size:20px;top:max(3%,calc(env(safe-area-inset-top) + 8px))}#menu.pistas .redondo,.tot{top:max(3%,calc(env(safe-area-inset-top) + 8px))}.tot{font-size:15px;max-width:110px;overflow:hidden;white-space:nowrap}
 .ligas{display:none}.lcab{position:absolute;left:4%;right:4%;top:calc(3% + 62px);display:flex;align-items:center;gap:8px;padding:14px;border-radius:28px 28px 0 0;color:#fff;text-align:center}.lcab div{flex:1}#menu .lcab h2{font-size:28px;font-weight:800;letter-spacing:-.04em;line-height:1}.lcab u{display:block;margin:10px auto 0;width:160px;height:9px;border-radius:5px;background:rgba(13,12,11,.4);overflow:hidden}.lcab u i{display:block;height:100%;background:#FFC14D}#menu .lcab p{margin-top:7px;font-size:13px;font-weight:800}.fl2{width:46px;height:46px;border-radius:50%;background:rgba(13,12,11,.3);display:grid;place-items:center;padding:0;color:#fff}.fl2 svg{width:46%}.fl2.der{transform:scaleX(-1)}
 .cards{left:4%;right:4%;top:calc(3% + 176px);grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:#0D0C0B;padding:14px;border-radius:0 0 28px 28px}.pi{border-radius:18px}.pi img{height:min(15.5vh,130px)}.pi>span{font-size:15px}#menu.pistas .dice{bottom:128px;left:6%;right:6%;font-size:16px}#menu.pistas .fila{left:4%;right:4%;bottom:26px}#menu.pistas .fila .bt{flex:1}#menu.pistas .fila .cl{flex:1 0 100%;background:#FF6900;font-size:18px}.dat div{flex:1;font-size:13px;padding:12px}}
+.pl>i+span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menu.tabla .bt:not(.na),#menu.podio .bt:not(.na){background:#3A352F}.pl>i{width:calc(var(--u)*13);height:calc(var(--u)*13);border-radius:50%;flex:none}
+.tg{position:absolute;left:3.4%;right:3.4%;top:14%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*16)}.ti{position:relative;padding:0;height:calc(var(--u)*154);border-radius:calc(var(--u)*22);overflow:hidden;background:#1C1917;color:#fff;text-align:left}.ti img{display:block;width:100%;height:calc(var(--u)*92);object-fit:cover}.ti span{display:block;padding:calc(var(--u)*8) calc(var(--u)*14);font-size:calc(var(--u)*20);line-height:1.15;font-weight:800;letter-spacing:-.02em}.ti small{display:block;margin-top:.1em;font-size:.74em;font-weight:600;letter-spacing:0;color:#DAD3CB}.ti.sel:not(.f){box-shadow:0 0 0 3px #F3EFEA}
+.tb{position:absolute;left:3.4%;right:3.4%;bottom:4.2%;display:flex;align-items:center;gap:calc(var(--u)*14)}.tb .bt{flex:none}#menu .tb p{order:9;margin-left:calc(var(--u)*8);font-size:calc(var(--u)*19);font-weight:600;color:#E3DDD6;line-height:1.3}.tb p b{display:none}
+.bt.na{background:#FF6900;color:#14100C;font-weight:800}
+#menu.tabla{background:rgba(13,12,11,.84)}.tcab{position:absolute;left:4.7%;right:4.7%;top:6%;display:flex;align-items:flex-end;justify-content:space-between}.tcab p,#menu.podio p{font-size:calc(var(--u)*22);font-weight:700;color:#FFB37A}#menu.tabla h1{margin-top:calc(var(--u)*4);font-size:calc(var(--u)*66);line-height:1;font-weight:800;letter-spacing:-.045em}
+.paso{width:calc(var(--u)*470);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:calc(var(--u)*10)}.paso>i{height:calc(var(--u)*52);border-radius:99px;display:grid;place-items:center;background:#3A352F;color:#DAD3CB;font-style:normal;font-weight:800;font-size:calc(var(--u)*17)}.paso .ya{background:#FF6900;color:#14100C}.paso .va{background:#F3EFEA;color:#14100C}.paso.lar{display:flex;align-items:center;gap:1em;font-weight:800;font-size:calc(var(--u)*20)}.paso.lar u{flex:1;height:calc(var(--u)*16);border-radius:99px;background:#3A352F;overflow:hidden}.paso.lar u i{display:block;height:100%;background:#FF6900}.paso.lar b{white-space:nowrap}
+#menu.tabla ol{position:absolute;left:4.7%;top:29%;width:calc(var(--u)*610);gap:calc(var(--u)*12)}#menu.tabla li{height:calc(var(--u)*86);border-radius:calc(var(--u)*40);padding:0 calc(var(--u)*28);gap:calc(var(--u)*14);font-size:calc(var(--u)*27);font-weight:800;background:#2B2723;animation:sube .35s both}#menu.tabla li:nth-child(2){animation-delay:.07s}#menu.tabla li:nth-child(3){animation-delay:.14s}#menu.tabla li:nth-child(4){animation-delay:.21s}@keyframes sube{from{transform:translateY(24px);opacity:0}}#menu.tabla li.yo{background:#F3EFEA}#menu.tabla li i{width:.55em;height:.55em}#menu.tabla li span{flex:1}#menu.tabla li em{font-style:normal;font-size:.88em;font-weight:700;color:#FFC14D}#menu.tabla li.yo em{color:#8A3500}#menu.tabla li b{margin:0;min-width:1.9em;text-align:right;font-size:1.25em;letter-spacing:-.03em}
+#menu.tabla section{position:absolute;right:4.7%;top:29%;width:calc(var(--u)*500);background:#221F1C;border-radius:calc(var(--u)*34);overflow:hidden}#menu.tabla section img{display:block;width:100%;height:calc(var(--u)*214);object-fit:cover;background:#1C1917}#menu.tabla section>div{padding:calc(var(--u)*20) calc(var(--u)*28) calc(var(--u)*26)}#menu.tabla section p{font-size:calc(var(--u)*19);font-weight:600;color:#DAD3CB}#menu.tabla section h2{margin:calc(var(--u)*2) 0 calc(var(--u)*16);font-size:calc(var(--u)*36);font-weight:800;letter-spacing:-.035em}#menu.tabla .na{flex:1}
+#menu.podio{background:linear-gradient(90deg,rgba(13,12,11,.94) 0%,rgba(13,12,11,.8) 30%,rgba(13,12,11,0) 52%)}#menu.podio section{position:absolute;left:4.7%;top:0;bottom:0;width:calc(var(--u)*520);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*20)}#menu.podio h1{margin-top:calc(var(--u)*-16);font-size:calc(var(--u)*88);line-height:.95;font-weight:800;letter-spacing:-.05em}#menu.podio .dat{width:calc(var(--u)*430)}#menu.podio .dat div{flex:1}
+@media (max-aspect-ratio:1/1){.pl>i{width:10px;height:10px}#score.lv.tor{display:grid;grid-template-columns:1fr 1fr;gap:6px}#score.tor .pl{min-width:0;height:36px;gap:8px}#menu.tabla .bt,#menu.podio .bt{font-size:16px}#menu.tor{display:flex;flex-direction:column;padding-top:calc(max(3%,env(safe-area-inset-top) + 8px) + 56px)}.tg{position:static;flex:1;min-height:0;overflow-y:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:5px 16px 16px;align-content:start}.ti{height:152px;border-radius:22px}.ti img{height:96px}.ti span{padding:9px 14px;font-size:16px}.ti small{font-size:14px}
+.tb{position:static;flex:none;flex-wrap:wrap;gap:10px;background:#221F1C;border-radius:28px 28px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}#menu .tb p{order:0;flex:1 0 100%;margin:0 0 4px;font-size:16px;color:#DAD3CB}.tb p b{display:block;font-size:24px;letter-spacing:-.03em;color:#fff}.tb .bt{flex:1;height:50px;font-size:16px;background:#3A352F}.tb .cl{order:3;flex:1 0 100%;height:58px;background:#FF6900;font-size:19px}.tb .sg{order:2;flex:1 0 100%}
+#menu.tabla{display:flex;flex-direction:column;gap:16px;padding:calc(max(22px,env(safe-area-inset-top) + 10px)) 16px 24px}.tcab,#menu.tabla ol,#menu.tabla section{position:static;width:auto}.tcab{flex-direction:column;align-items:stretch;gap:16px}.tcab p,#menu.podio p{font-size:16px}#menu.tabla h1{font-size:42px}.paso{width:auto;gap:6px}.paso>i{height:40px;font-size:17px}.paso.lar{font-size:16px}.paso.lar u{height:12px}
+#menu.tabla ol{gap:8px}#menu.tabla li{height:56px;border-radius:26px;padding:0 18px;font-size:18px;gap:12px}#menu.tabla section{margin-top:auto;border-radius:28px}#menu.tabla section img{height:min(17vh,138px)}#menu.tabla section>div{padding:14px 16px 16px}#menu.tabla section p{font-size:15px}#menu.tabla section h2{font-size:25px;margin-bottom:12px}#menu.tabla .bt{height:56px}
+#menu.podio{background:linear-gradient(180deg,rgba(13,12,11,0) 50%,rgba(13,12,11,.96) 66%)}#menu.podio section{left:16px;right:16px;top:auto;bottom:30px;width:auto;gap:14px}#menu.podio h1{margin-top:-8px;font-size:50px}#menu.podio .dat{width:auto}#menu.podio .dat div{font-size:15px}#menu.podio .bt{height:58px;flex:1}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
 </head>
@@ -92,7 +106,7 @@ import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
 import { bolera } from '../bolera.js';
 import { salon, pista } from '../niveles.js';
-import { NIVELES, LIGAS, bola as bolaNueva, rueda, sueltos, ordena, ensaya, busca } from '../pistas.js';
+import { NIVELES, LIGAS, TIPOS, variante, bola as bolaNueva, rueda, sueltos, ordena, ensaya, busca } from '../pistas.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k;
@@ -118,11 +132,11 @@ const TOUCH = !IS_TV && ('ontouchstart' in window || navigator.maxTouchPoints > 
 const LW = 1.066, HEAD = -18.29, GUT = LW / 2 + 0.12, BR = 0.108;
 const BOLAS = [['Naranja', '#FF6900', '#A83F00'], ['Verde azulado', '#1F8A8C', '#0C4A4C'], ['Amarilla', '#FFC14D', '#B87A10'], ['Roja', '#E5344C', '#8A1426'], ['Morada', '#7A5CFF', '#3F2AA8'], ['Negra', '#2B3650', '#0D1220']];
 const SALAS = [['clasica', 'La clásica'], ['cosmica', 'La cósmica']], GENTE = [['cpu', 'Contra MiVibra'], ['n2', '2 jugadores'], ['n3', '3 jugadores'], ['n4', '4 jugadores'], ['n1', 'Jugar solo']], NIVEL = ['Fácil', 'Normal', 'Difícil'];
-const EL = { pista: 0, sala: 0, bola: 0, gente: 0, nivel: 1 }; try { const o = JSON.parse(localStorage.getItem('mv-bolos') || '{}'); [['sala', 2], ['bola', 6], ['gente', 5], ['nivel', 3], ['pista', NIVELES.length]].forEach(([k, n]) => { if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < n) EL[k] = o[k]; }); } catch (e) {}
+const EL = { pista: 0, sala: 0, bola: 0, gente: 0, nivel: 1, tt: 2, tg: 0, tn: 1 }; try { const o = JSON.parse(localStorage.getItem('mv-bolos') || '{}'); [['sala', 2], ['bola', 6], ['gente', 5], ['nivel', 3], ['tt', 12], ['tg', 4], ['tn', 3], ['pista', NIVELES.length]].forEach(([k, n]) => { if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < n) EL[k] = o[k]; }); } catch (e) {}
 const PINS = [];
 let SALA = null;
 // LV: la pista que se juega (null = partida clásica de diez turnos). YO: a qué altura están los pinos
-let LV = null, SALON = null, YO = 0, LB = null, RT = 0;
+let TOR = null, POD = null, LV = null, SALON = null, YO = 0, LB = null, RT = 0;
 function ponSala() {
   if (SALA) SALA.quita(); PINS.length = 0;
   if (LV) { if (!SALON) SALON = salon(S, R, Q); SALA = pista(S, R, Q, LV.def); SALA.F.id = LV.def.id; } else { if (SALON) { SALON.quita(); SALON = null; } SALA = bolera(S, R, Q, SALAS[EL.sala][0]); }
@@ -367,7 +381,9 @@ function marks(f, rolls = G.rolls) {
 }
 const suma = (p) => scores(p.rolls).filter((x) => x !== null).pop() || 0;
 function drawScore() {
-  $('score').classList.toggle('lv', !!LV); if (LV) { const uno = G.np === 1, P0 = PL[G.cur], tp = topeLV(); $('hud').innerHTML = `${LV.def.n}<span>Turno ${Math.min(LV.turnos, G.frame + 1)} de ${LV.turnos}, bola ${G.dos ? 2 : 1}</span>`;
+  $('score').classList.toggle('lv', !!LV); $('score').classList.toggle('tor', !!(TOR && LV)); if (TOR && LV) { $('hud').innerHTML = `${LV.def.n}<span>Pista ${TOR.i + 1} de ${TOR.L.length}, bola ${G.dos ? 2 : 1}</span>`;
+    $('score').innerHTML = TOR.J.map((j, k) => { const yo = k === G.cur, viva = k < TOR.hum && G.state !== 'menu'; return `<div class="pl${yo ? ' yo' : ''}"><i style="background:${j.c}"></i><span>${limpia(j.n)}</span><b>${j.tot + (viva ? ptsLV(PL[k]) : 0)}</b></div>`; }).join(''); return; }
+  if (LV) { const uno = G.np === 1, P0 = PL[G.cur], tp = topeLV(); $('hud').innerHTML = `${LV.def.n}<span>Turno ${Math.min(LV.turnos, G.frame + 1)} de ${LV.turnos}, bola ${G.dos ? 2 : 1}</span>`;
     $('score').innerHTML = uno ? `<div class="una"><b>${ptsLV(P0)}</b><div><u><i style="width:${Math.min(100, ptsLV(P0) / tp * 100)}%"></i></u>${META.map((m) => `<svg viewBox="0 0 24 24" class="${ptsLV(P0) >= Math.ceil(m * tp) ? 'on' : ''}" style="left:${m * 100}%"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>`).join('')}</div></div>` : PL.slice(0, G.np).map((p, k) => `<div class="pl${k === G.cur ? ' yo' : ''}"><span>${p.name.replace(/[<&]/g, '')}</span>${ESTR(estLV(p))}<b>${ptsLV(p)}</b></div>`).join(''); return; }
   $('score').innerHTML = PL.slice(0, G.np || 1).map((p, k) => { const yo = k === G.cur; return `<div class="fl${yo ? ' yo' : ''}"><span>${p.name.replace(/[<&]/g, '')}</span>${Array.from({ length: 10 }, (_, f) => `<i${yo && f === G.frame && G.state !== 'end' ? ' class="a"' : ''}>${marks(f, p.rolls).filter((x) => x !== '').join(' ')}</i>`).join('')}<b>${suma(p)}</b></div>`; }).join('');
   const r = G.rolls[G.frame] || []; $('hud').textContent = (G.np > 1 && !(G.cpu && G.cur === 0) ? PL[G.cur].name + ', turno ' : 'Turno ') + (G.frame + 1) + ', ' + ['primera', 'segunda', 'tercera'][Math.min(2, r.length)] + ' bola';
@@ -505,7 +521,7 @@ function settle() {
 // ---------- Pistas: tres turnos de dos bolas; las estrellas salen de los puntos ----------
 const META = [0.4, 0.65, 0.87], CLAVE = 'mv-bolos-estrellas';
 let EST = {}; try { EST = JSON.parse(localStorage.getItem(CLAVE) || '{}') || {}; } catch (e) {}
-const totalEst = () => NIVELES.reduce((a, n) => a + (EST[n.id] || 0), 0), topeLV = () => LV.turnos * 10, ptsLV = (P) => (P.lv || []).reduce((a, b) => a + b, 0), estLV = (P) => META.filter((m) => ptsLV(P) >= Math.ceil(m * topeLV())).length;
+const totalEst = () => NIVELES.reduce((a, n) => a + (EST[n.id] || 0), 0), topeLV = () => LV.turnos * 10, ptsLV = (P) => (P.lv || []).reduce((a, b) => a + b, 0), estLV = (P) => TOR ? 0 : META.filter((m) => ptsLV(P) >= Math.ceil(m * topeLV())).length;
 const ESTR = (n, cls = '') => '<span class="es ' + cls + '">' + [0, 1, 2].map((i) => `<svg viewBox="0 0 24 24" aria-hidden="true"${i < n ? ' class="on"' : ''}><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>`).join('') + '</span>';
 function subeAro(dt) {   // la bola trepa por el tablero y cae en el aro
   const A = LV.sube; A.t += dt; const an = -Math.PI / 2 + 0.98, k = Math.min(1, A.t / 0.55), s0 = A.s * (1 - (1 - k) * (1 - k)), c = Math.cos(an + Math.PI / 2), z = Math.sin(an + Math.PI / 2); let baja = 0, x = A.x;
@@ -528,18 +544,18 @@ function cpuLV() {
 function settleLV() {
   const P = PL[G.cur], n = PINS.length, aro = LV.F.blanco === 'aros', antes = P.lv[G.frame] || 0, pr = !G.dos, tum = PINS.filter((p) => p.down || p.gone).length, dn = aro ? (LV.sube ? LV.sube.p / 5 : 0) : Math.round(tum / n * 10) - antes, e0 = estLV(P); P.lv[G.frame] = antes + dn;
   const todo = !aro && tum === n, chu = todo && pr, cosa = { latas: 'latas', billar: 'bolas' }[LV.F.blanco] || 'pinos', nuevos = tum - (G.tum || 0); G.tum = tum;
-  const msg = aro ? [dn ? LV.sube.p + ' puntos' : '¡Uy!', dn >= 8 ? '¡Qué puntería!' : pr ? 'Te queda una bola' : ''] : chu ? ['¡Chuza!', 'Todo de una'] : todo ? ['¡Spare!', 'Todo en dos bolas'] : [nuevos ? nuevos + ' ' + (nuevos === 1 ? { latas: 'lata', bolas: 'bola' }[cosa] || 'pino' : cosa) : '¡Uy!', pr ? 'Te queda una bola' : 'Turno: ' + P.lv[G.frame] + ' de 10'];
+  const msg = aro ? [dn ? LV.sube.p + ' puntos' : '¡Uy!', dn >= 8 ? '¡Qué puntería!' : pr ? 'Te queda una bola' : ''] : chu ? ['¡Chuza!', 'Todo de una'] : todo ? ['¡Spare!', 'Todo en dos bolas'] : [nuevos ? nuevos + ' ' + (nuevos === 1 ? { latas: 'lata', bolas: 'bola' }[cosa] || 'pino' : cosa) : '¡Uy!', pr ? 'Te queda una bola' : (TOR ? 'Pista: ' : 'Turno: ') + P.lv[G.frame] + ' de 10'];
   if (chu) P.chu = (P.chu || 0) + 1; const e1 = estLV(P), fiesta = todo || dn >= 8 && aro || e1 > e0; $('big').classList.toggle('strike', chu);
   if (fiesta) { FX.confetti(chu || e1 > e0); G.cel = 2.3; CEL.t = 0; CEL.style = null; SND.ding(chu ? 988 : 784); const s0 = turnSlot(); MVLink.say(msg[0], true, s0 >= 0 ? s0 : undefined); }
   big(msg[0], e1 > e0 && !P.cpu ? ['', 'Ganaste una estrella', 'Dos estrellas', 'Tres estrellas'][e1] : msg[1]); drawScore();
   const pasa = !pr || todo, ult = pasa && G.cur === G.np - 1 && G.frame === LV.turnos - 1; if (ult) { G.state = 'end'; enJuego(false); $('credit').classList.add('hide'); setTimeout(finLV, 2300); return; }
   G.state = 'sweep'; G.t = 0; enJuego(false); $('credit').classList.add('hide'); G.sw0 = G.cel > 0 ? 2.5 : 0.9; G.swFull = pasa; pinsetter.antes = undefined; LV.arm = 0; if (G.cel > 0) G.cel = 2.4;
   G.sigue = () => { G.sigue = null; maquinaQuieta(); $('big').classList.remove('on'); resetPins(pasa); PINS.forEach((p) => { p.lift = 0; });
-    if (pasa) { G.dos = false; G.tum = 0; const nx = (G.cur + 1) % G.np; if (nx === 0) G.frame++; if (G.np > 1) { setCur(nx); $('big').classList.remove('strike'); big(turnName(PL[nx]), 'Turno ' + (G.frame + 1) + ' de ' + LV.turnos, 1600); const s1 = turnSlot(); if (s1 >= 0) MVLink.say('¡Es tu turno! Lanza la bola', true, s1); } } else G.dos = true;
+    if (pasa) { G.dos = false; G.tum = 0; const nx = (G.cur + 1) % G.np; if (nx === 0) G.frame++; if (G.np > 1) { setCur(nx); $('big').classList.remove('strike'); big(turnName(PL[nx]), TOR ? 'Pista ' + (TOR.i + 1) + ' de ' + TOR.L.length : 'Turno ' + (G.frame + 1) + ' de ' + LV.turnos, 1600); const s1 = turnSlot(); if (s1 >= 0) MVLink.say('¡Es tu turno! Lanza la bola', true, s1); } } else G.dos = true;
     maquinaQuieta(); enJuego(true); newRoll(); };
 }
 function finLV() {
-  if (!LV) return; MVHand.pauseEnabled = false; CEL.t = 0; CEL.style = null; const t = PL.slice(0, G.np).map(ptsLV), wi = t.indexOf(Math.max(...t)), e = estLV(PL[0]), id = LV.def.id, antes = EST[id] || 0; if (e > antes) { EST[id] = e; try { localStorage.setItem(CLAVE, JSON.stringify(EST)); } catch (x) {} }
+  if (!LV) return; if (TOR) return finTor(); MVHand.pauseEnabled = false; CEL.t = 0; CEL.style = null; const t = PL.slice(0, G.np).map(ptsLV), wi = t.indexOf(Math.max(...t)), e = estLV(PL[0]), id = LV.def.id, antes = EST[id] || 0; if (e > antes) { EST[id] = e; try { localStorage.setItem(CLAVE, JSON.stringify(EST)); } catch (x) {} }
   G.cpuWon = !!PL[wi].cpu && !e; setCur(G.cpuWon || PL[wi].cpu ? 0 : wi); drawScore(); enJuego(false); $('credit').classList.add('hide');
   const listo = () => { if (G.state !== 'end' || !LV) return; const k = LV.i, sg = NIVELES[k + 1], ab = sg && totalEst() >= LIGAS[(k + 1) >> 2][2], falta = Math.ceil(META[0] * topeLV()) - t[0];
     panel(G.np > 1 ? (G.cpu ? (wi === 0 ? '¡Ganaste!' : 'Gana MiVibra') : '¡Gana ' + PL[wi].name + '!') : e ? '¡Pista superada!' : 'Casi, casi', e ? LV.def.n + (e === 3 ? ', con las tres estrellas' : '') : 'Te faltaron ' + falta + ' puntos para la primera estrella', [ab && e ? ['sig', 'Siguiente pista'] : ['again', 'Otra vez'], ...(ab && e ? [['again', 'Repetir']] : []), ['pistas', 'Ver ligas'], ['exit', 'Salir']],
@@ -549,18 +565,97 @@ function finLV() {
 }
 function jugarLV(i) { EL.pista = i; LV = { i, def: NIVELES[i], turnos: 3 }; cierra(); $('loading').style.display = ''; $('loading').textContent = 'Armando la pista…'; requestAnimationFrame(() => setTimeout(() => { ponSala(); LV.F = SALA.F; menuPick(GENTE[EL.gente][0]); }, 30)); }
 let LIG = 0;
+// ---------- Torneo: 7 pistas de un tipo (o las 32), un turno de dos bolas en cada una y tabla entre pista y pista ----------
+const TT = [['gran', 'Gran torneo', 'Las 32 pistas, una por una', 'locura'], ...Object.entries(TIPOS).map(([k, t]) => [k, t.n, t.d, t.img])], TN = ['Suave', 'Normal', 'Difícil'], CTOR = 'mv-bolos-torneo';
+const TNOM = { gran: 'Gran torneo', cancha: 'Torneo de la cancha', feria: 'Torneo de la feria', minas: 'Torneo del campo minado', trasteo: 'Torneo del trasteo' }, limpia = (t) => String(t).replace(/[<&]/g, '');
+// Rivales: nombre, color, cuánto suman frente al nivel, qué tan parejos son y su muñeco
+const RIV = [['Kiara', '#1F8A8C', 0.5, 1.6, { pelo: 'afro', peloColor: '#2a1b16', piel: '#8d5a3b', arriba: 'chaqueta', color: '#ffc93c', c3: '#ff3d8b', abajo: 'corto', p1: '#ffffff', t1: '#ff3d8b', boca: 1, gafas: 'sol', gafasColor: '#ff3d8b' }],
+  ['Don Beto', '#FFC14D', 0, 1, { pelo: 'copete', peloColor: '#8a8f96', piel: '#c58b62', arriba: 'sudadera', color: '#1f8a8c', c2: '#ffffff', abajo: 'largo', p1: '#2a3142', t1: '#2a1b16' }],
+  ['Luna', '#E86FB0', -0.3, 2.6, { pelo: 'cola', peloColor: '#ff6fb0', piel: '#f8cfae', arriba: 'sin_mangas', color: '#17b3b8', dibujo: 4, abajo: 'falda', p1: '#7a5cff', ojos: 4, boca: 1, t1: '#ffffff', t2: '#ff3d8b' }]], RAV = [];
+const pistasDe = (id) => id === 'gran' ? NIVELES.slice() : Array.from({ length: 7 }, (_, k) => variante(id, k)), nomTor = (id) => TNOM[id] || 'Torneo de ' + TIPOS[id].n;
+const guardado = () => { try { const o = JSON.parse(localStorage.getItem(CTOR) || 'null'); return o && (o.id === 'gran' || TIPOS[o.id]) && o.i > 0 && o.i < pistasDe(o.id).length && o.J.length === 4 ? o : null; } catch (e) { return null; } };
+const guardaTor = (o) => { try { o ? localStorage.setItem(CTOR, JSON.stringify(o)) : localStorage.removeItem(CTOR); } catch (e) {} };
+const puestos = () => TOR.J.map((j, k) => ({ ...j, k })).sort((a, b) => b.tot - a.tot || a.k - b.k);
+function reposo() {
+  G.state = 'menu'; G.sigue = null; G.cel = 0; G.aimX = -0.35; ball2.live = false; enJuego(false); $('credit').classList.add('hide'); resetPins(true); maquinaQuieta(); $('big').classList.remove('on'); $('connect').classList.add('off');
+  PL.forEach((p, k) => { p.av.scene.visible = k === 0; }); if (PL[0] && G.cur) { G.cur = 0; av = PL[0].av; hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; }
+}
+function menuTorneo() {
+  TOR = null; quitaPodio(); reposo(); const V = cam.aspect < 1, c = V ? 2 : 4, F = []; for (let i = 0; i < 12; i += c) F.push(Array.from({ length: c }, (_, j) => 't' + (i + j))); const sv = guardado();
+  abre({ cls: 'pistas tor', filas: [['atras'], ...F, V && sv ? ['tg', 'tn'] : ['emp', 'tg', 'tn', ...(sv ? ['seguir'] : [])], ...(V && sv ? [['emp'], ['seguir']] : V ? [] : [])], atras: 'atras', dib: (m) => { const g = m.querySelector('.tg'), y = g ? g.scrollTop : 0, x = TT[EL.tt];
+    m.innerHTML = `${bot('atras', 'redondo', ICO.atras, 'aria-label="Volver"')}<h1>${V ? 'Torneo' : 'Escoge el torneo'}</h1><div class="tg">${TT.map((q, i) => bot('t' + i, 'ti' + (i === EL.tt ? ' sel' : ''), `<img src="../tienda/m/pista_${q[3]}.jpg" alt=""><span>${q[1]}<small>${i ? 7 : NIVELES.length} pistas</small></span>`)).join('')}</div>
+    <div class="tb"><p><b>${x[1]}</b>${x[2]}.${EL.tt ? ' 7 pistas.' : ''}</p>${bot('emp', 'bt cl', ICO.play + 'Empezar')}${bot('tg', 'bt', (EL.tg + 1) + (EL.tg ? ' jugadores' : ' jugador'))}${bot('tn', 'bt', TN[EL.tn])}${sv ? bot('seguir', 'bt sg', 'Seguir ' + nomTor(sv.id).replace(/^Torneo del? (la )?/, '') + ', pista ' + (sv.i + 1)) : ''}</div>`;
+    const g2 = m.querySelector('.tg'); g2.scrollTop = y; const f = g2.querySelector('.f'); if (f && g2.scrollHeight > g2.clientHeight + 4) f.scrollIntoView({ block: 'nearest' }); },
+    hace: (id) => { if (id === 'atras') return menuPistas(); if (id === 'emp') return empiezaTor(); if (id === 'seguir') return empiezaTor(guardado()); if (id === 'tg') EL.tg = (EL.tg + 1) % 4; else if (id === 'tn') EL.tn = (EL.tn + 1) % 3; else if (id[0] === 't') { const k = +id.slice(1); if (k === EL.tt && menuTorneo.k === k) return empiezaTor(); EL.tt = k; menuTorneo.k = k; } dibuja(); },
+    alFoco: (id) => { if (/^t\d/.test(id)) EL.tt = +id.slice(1); } });
+  menuTorneo.k = -1; PAN.f = 1 + Math.floor(EL.tt / c); PAN.c = EL.tt % c; dibuja();
+}
+function empiezaTor(sv) {
+  SND.init(); const id = sv ? sv.id : TT[EL.tt][0], hum = sv ? sv.hum : EL.tg + 1; if (sv) EL.tn = sv.tn;
+  TOR = { id, n: nomTor(id), L: pistasDe(id), i: sv ? sv.i : 0, desde: sv ? sv.i : 0, hum, tn: EL.tn, J: sv ? sv.J : [...Array.from({ length: hum }, (_, k) => ({ n: k ? 'Jugador ' + (k + 1) : hum > 1 ? 'Jugador 1' : 'Tú', c: ['#FF6900', '#7A5CFF', '#2AC97A', '#5EC8FF'][k], tot: 0, ult: 0, chu: 0 })), ...RIV.slice(0, 4 - hum).map((r, k) => ({ n: r[0], c: r[1], r: k, tot: 0, ult: 0, chu: 0 }))] };
+  cierra(); $('loading').style.display = ''; $('loading').textContent = 'Armando la pista…'; requestAnimationFrame(() => setTimeout(() => { ponTor(); menuPick('n' + hum); }, 30));
+}
+function ponTor() { LV = { i: 0, def: TOR.L[TOR.i], turnos: 1 }; ponSala(); LV.F = SALA.F; }
+// Lo que hace un rival en una pista: según el nivel, su manera de jugar y lo difícil que va el torneo
+function puntosRival(j) { const r = RIV[j.r], m = [4.6, 6.2, 7.7][TOR.tn] + r[2] - TOR.i / TOR.L.length * 1.2, x = m + (Math.random() + Math.random() - 1) * r[3] * 1.9; return Math.random() < 0.05 + TOR.tn * 0.05 ? 10 : clamp(Math.round(x), 0, 10); }
+// Foto de la pista que sigue, sacada del juego mismo
+function fotoPista() {
+  const oc = [ball, aim, ...PL.map((p) => p.av.scene)].map((o) => [o, o.visible]); oc.forEach(([o]) => { o.visible = false; }); const c = fotoPista.c || (fotoPista.c = new THREE.PerspectiveCamera(46, 1.8, 0.05, 120)); c.aspect = 2.1; c.fov = 44; c.updateProjectionMatrix(); c.position.set(1.7, 3.1 + YO * 0.4, 1.4); c.lookAt(-0.05, 0.1 + YO * 0.3, -10);
+  if (SALA.tick) SALA.tick(RT); let u = ''; try { const W = innerWidth, H = Math.min(innerHeight, W / 2.1); c.aspect = W / H; c.updateProjectionMatrix(); R.setViewport(0, 0, W, H); R.render(S, c); R.setViewport(0, 0, W, innerHeight); const e = R.domElement, k = document.createElement('canvas'), w = e.width, h = Math.round(e.height * H / innerHeight); k.width = Math.min(640, w); k.height = Math.round(k.width * h / w); k.getContext('2d').drawImage(e, 0, e.height - h, w, h, 0, 0, k.width, k.height); u = k.toDataURL('image/jpeg', 0.82); } catch (e) {} oc.forEach(([o, v]) => { o.visible = v; }); return u;
+}
+function finTor() {
+  MVHand.pauseEnabled = false; TOR.J.forEach((j, k) => { j.ult = j.r === undefined ? ptsLV(PL[k]) : puntosRival(j); if (j.r === undefined) j.chu += PL[k].chu || 0; j.tot += j.ult; });
+  TOR.i++; if (TOR.L.length - TOR.i < 2) munecos(); if (TOR.i >= TOR.L.length) { guardaTor(null); return podio(); }
+  guardaTor({ id: TOR.id, i: TOR.i, hum: TOR.hum, tn: TOR.tn, J: TOR.J }); $('big').classList.remove('on'); ponTor(); reposo(); tablaTor(fotoPista());
+}
+const PU = ['primero', 'segundo', 'tercero', 'cuarto'];
+function tablaTor(img) {
+  const O = puestos(), n = TOR.L.length, mio = O.findIndex((j) => j.k === 0), t = TOR.hum > 1 ? (O[0].tot === O[1].tot ? 'Van empatados' : 'Va ganando ' + O[0].n) : 'Vas de ' + PU[mio];
+  if (TOR.hum > 1) O.forEach((j, i) => { if (j.r === undefined && MVLink.players[j.k]) MVLink.say('Vas de ' + PU[i] + ' con ' + j.tot + ' puntos', i === 0, j.k); });
+  const pasos = n <= 7 ? `<div class="paso" role="img" aria-label="${TOR.i} de ${n} pistas jugadas">${TOR.L.map((_, i) => `<i class="${i < TOR.i ? 'ya' : i === TOR.i ? 'va' : ''}">${i + 1}</i>`).join('')}</div>` : `<div class="paso lar" role="img" aria-label="${TOR.i} de ${n} pistas jugadas"><u><i style="width:${TOR.i / n * 100}%"></i></u><b>${TOR.i} de ${n}</b></div>`;
+  abre({ cls: 'tabla', filas: [['jug', 'dejar']], atras: 'dejar', hace: (id) => { if (id === 'dejar') return menuTorneo(); menuPick('n' + TOR.hum); }, dib: (m) => { m.innerHTML = `<div class="tcab"><div><p>${TOR.n}</p><h1>${limpia(t)}</h1></div>${pasos}</div>
+    <ol>${O.map((j, i) => `<li class="${j.k === 0 ? 'yo' : ''}">${i + 1}<i style="background:${j.c}"></i><span>${limpia(j.n)}</span><em>+${j.ult}</em><b>${j.tot}</b></li>`).join('')}</ol>
+    <section><img src="${img}" alt=""><div><p>Sigue la pista ${TOR.i + 1}</p><h2>${LV.def.n}</h2><div class="fila">${bot('jug', 'bt na', ICO.play + 'Jugar')}${bot('dejar', 'bt', 'Dejarlo aquí')}</div></div></section>`; } });
+}
+// ---- Podio: los tres primeros en sus cajones y la copa en la mano del campeón
+function munecos() { RIV.forEach((r, k) => { if (!RAV[k] && k < 4 - TOR.hum) RAV[k] = buildAvatar(Object.assign({ v: 2, name: r[0] }, r[4]), { lite: Q === 0 }).then((a) => { a.scene.traverse((o) => { if (o.isMesh) o.castShadow = Q > 0; }); if (ANIMS) a.anim = new Animator(a, ANIMS); a.scene.visible = false; S.add(a.scene); return a; }); }); return Promise.all(RAV); }
+function quitaPodio() { if (!POD) return; S.remove(POD.g); POD.g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); POD.A.forEach((x) => { x.av.scene.visible = false; x.av.scene.position.y = 0; x.av.scene.rotation.y = Math.PI; }); if (PL[0]) PL[0].av.scene.visible = true; POD = null; }
+const LUG = [[0, 0.72, '#ff6900'], [-1.1, 0.46, '#1f8a8c'], [1.1, 0.28, '#ffc14d']];
+function hazPodio() {
+  const g = new THREE.Group(), M = (o) => Q === 0 ? new THREE.MeshLambertMaterial({ color: o.color }) : new THREE.MeshStandardMaterial(o), mk = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = Q > 0; g.add(m); return m; };
+  LUG.forEach(([x, h, c], i) => { mk(new THREE.BoxGeometry(1.05, h, 0.95), M({ color: c, roughness: 0.45 }), x, h / 2, 1.6); mk(new THREE.BoxGeometry(1.1, 0.05, 1), M({ color: '#fff6e6', roughness: 0.4 }), x, h, 1.6);
+    const t = tex(128, 128, (q) => { q.fillStyle = '#fff'; q.font = '800 104px Inter, Arial'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(i + 1, 64, 70); }), z = i === 2 ? 0.24 : 0.3; mk(new THREE.PlaneGeometry(z, z), new THREE.MeshBasicMaterial({ map: t, transparent: true }), x, h / 2, 2.085).castShadow = false; });
+  const copa = new THREE.Group(), or = M({ color: '#ffb52e', roughness: 0.2, metalness: 0.75 }); copa.add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.09, 0], [0.09, 0.03], [0.03, 0.06], [0.025, 0.13], [0.08, 0.17], [0.12, 0.25], [0.13, 0.34], [0.115, 0.34], [0.1, 0.24], [0, 0.18]].map((q) => new THREE.Vector2(...q)), Q ? 28 : 16), or));
+  [-1, 1].forEach((k) => { const a = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 8, 18), or); a.position.set(k * 0.145, 0.265, 0); copa.add(a); }); copa.scale.setScalar(1.25); g.add(copa); g.copa = copa; S.add(g); return g;
+}
+function podio() {
+  const O = puestos(), gana = O[0], mio = O.findIndex((j) => j.k === 0); G.state = 'end'; G.cel = 0; G.cpuWon = false; $('big').classList.remove('on'); const T = TOR; $('loading').style.display = ''; $('loading').textContent = 'Armando el podio…';
+  munecos().then(() => { if (TOR !== T) return; $('loading').style.display = 'none'; PL.forEach((p) => { p.av.scene.visible = false; }); setCur(gana.k < T.hum ? gana.k : 0); PL.forEach((p) => { p.av.scene.visible = false; }); ball2.live = false; const g = hazPodio();
+    const A = O.slice(0, 3).map((j, i) => { const a = j.r === undefined ? PL[j.k].av : RAV[j.r]; return { av: a, k: j.r === undefined ? j.k : -1, st: { t: i * 0.7 }, x: LUG[i][0], y: LUG[i][1] + 0.025, on: false }; });
+    Promise.all(A.map((a) => a.av)).then((v) => { if (TOR !== T) return; A.forEach((a, i) => { a.av = v[i]; }); A.forEach((a, i) => { const s = a.av.scene; s.visible = true; s.position.set(a.x, a.y, 1.6); s.rotation.y = [0, 0.1, -0.1][i]; }); POD = { g, A, t: 0, f: 0 };
+      SND.ding(988); FXC.flash('#FFE600', 0.2); const yo = T.J[0], h = T.hum > 1, d = h ? gana.tot - O[1].tot : mio === 0 ? yo.tot - O[1].tot : gana.tot - yo.tot, Y = h ? T.J[gana.k] : yo;
+      if (h) O.forEach((j, i) => { if (j.r === undefined && MVLink.players[j.k]) MVLink.say(i ? 'Quedaste de ' + PU[i] : '¡Campeón! ' + j.tot + ' puntos', i === 0, j.k); });
+      abre({ cls: 'podio', filas: [['otro', 'salir']], atras: 'salir', hace: (id) => { if (id === 'otro') return menuTorneo(); LV = null; ponSala(); maquinaQuieta(); startMenu(); }, dib: (m) => { m.innerHTML = `<section><p>${T.n}</p><h1>${h ? '¡Gana ' + limpia(gana.n) + '!' : ['¡Campeón!', '¡Segundo!', '¡Tercero!', 'Casi, casi'][mio]}</h1><div class="dat">${[[Y.tot, 'puntos'], ...(gana.r !== undefined && h ? [] : [[Y.chu, Y.chu === 1 ? 'chuza' : 'chuzas']]), [(h || mio === 0 ? '+' : '') + d, h || mio === 0 ? 'ventaja' : 'te faltaron']].map((x) => `<div><b>${x[0]}</b>${x[1]}</div>`).join('')}</div><div class="fila">${bot('otro', 'bt na', 'Otro torneo')}${bot('salir', 'bt', 'Salir')}</div></section>`; } }); }); });
+}
+const pv = new THREE.Vector3(), pw = new THREE.Vector3();
+function podTick(dt) {
+  POD.t += dt; POD.A.forEach((a, i) => { if (a.av.anim && !a.on) { a.on = true; a.av.anim.play('Idle', { fade: 0.01 }); } if (a.av.anim) a.av.anim.update(dt); const e = a.k < 0 ? null : EJ[a.k] && EJ[a.k].fresh() ? EJ[a.k] : a.k === 0 && TOR && TOR.hum === 1 ? EJ.find((q) => q.fresh()) : null; if (i === 0 || e || POD.t % 7 > 2.5 + i * 1.5) celebrate(a.av, dt, e, a.st, true); a.av.update(dt); });
+  const w = POD.A[0].av; w.scene.updateMatrixWorld(true); w.humanoid.getRawBoneNode('rightHand').getWorldPosition(pv); w.humanoid.getRawBoneNode('leftHand').getWorldPosition(pw); if (pw.y > pv.y + 0.12) pv.copy(pw); POD.g.copa.position.lerp(pv, POD.t < 0.1 ? 1 : 1 - Math.exp(-dt * 18));
+  POD.f -= dt; if (POD.f <= 0) { POD.f = POD.t < 6 ? 1.3 : 4.5; FXC.confetti([0, 2.6, 1.4], true, 1.3); if (POD.t < 5) FXC.fireworks([0, 0.8, -4], 4, 3, 3); }
+}
 function menuPistas() {
+  TOR = null; quitaPodio();
   G.state = 'menu'; G.sigue = null; G.cel = 0; G.aimX = -0.35; ball2.live = false; enJuego(false); $('credit').classList.add('hide'); resetPins(true); maquinaQuieta(); $('big').classList.remove('on'); $('connect').classList.add('off');
   PL.forEach((p, k) => { p.av.scene.visible = k === 0; }); if (PL[0] && G.cur) { G.cur = 0; av = PL[0].av; hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; }
   let sel = EL.pista || 0; LIG = sel >> 2; const T = totalEst(), van = (l) => NIVELES.slice(l * 4, l * 4 + 4).reduce((a, n) => a + (EST[n.id] || 0), 0);
   const va = (l) => { LIG = (l + LIGAS.length) % LIGAS.length; sel = LIG * 4; PAN.filas[2] = [0, 1, 2, 3].map((i) => 'p' + (LIG * 4 + i)); };
-  abre({ cls: 'pistas', filas: [['atras', 'lant', 'lsig'], LIGAS.map((_, i) => 'l' + i), [0, 1, 2, 3].map((i) => 'p' + (LIG * 4 + i)), ['jugar', 'gente', 'nivel']], atras: 'atras', dib: (m) => { const L = LIGAS[LIG], ab = T >= L[2];
+  abre({ cls: 'pistas', filas: [['atras', 'lant', 'lsig'], LIGAS.map((_, i) => 'l' + i), [0, 1, 2, 3].map((i) => 'p' + (LIG * 4 + i)), ['jugar', 'gente', 'nivel', 'torneo']], atras: 'atras', dib: (m) => { const L = LIGAS[LIG], ab = T >= L[2];
     m.innerHTML = `${bot('atras', 'redondo', ICO.atras, 'aria-label="Volver"')}<h1>Elige la pista</h1><div class="tot">${ESTR(1)}${T} de ${NIVELES.length * 3}</div>
     <div class="lcab" style="background:${L[1]}">${bot('lant', 'fl2', ICO.atras, 'aria-label="Liga anterior"')}<div><h2>${L[0]}</h2><u><i style="width:${van(LIG) / 12 * 100}%"></i></u><p>${van(LIG)} de 12 estrellas</p></div>${bot('lsig', 'fl2 der', ICO.atras, 'aria-label="Liga siguiente"')}</div>
     <div class="ligas">${LIGAS.map((x, i) => bot('l' + i, 'lg' + (i === LIG ? ' sel' : ''), `${x[0]}<span>${T < x[2] ? 'Pide ' + x[2] : van(i) + ' de 12'}</span>`)).join('')}</div>
     <div class="cards${ab ? '' : ' cer'}">${NIVELES.slice(LIG * 4, LIG * 4 + 4).map((n, i) => bot('p' + (LIG * 4 + i), 'pi' + (sel === LIG * 4 + i ? ' sel' : ''), `<img src="../tienda/m/pista_${n.id}.jpg" alt=""><span>${n.n}${ESTR(EST[n.id] || 0)}</span>`)).join('')}</div>
-    <p class="dice">${ab ? NIVELES[sel].d : 'Te faltan ' + (L[2] - T) + ' estrellas para abrir esta liga.'}</p><div class="fila">${bot('jugar', 'bt cl' + (ab ? '' : ' hide'), ICO.play + 'Jugar')}${bot('gente', 'bt', GENTE[EL.gente][1])}${bot('nivel', 'bt' + (GENTE[EL.gente][0] === 'cpu' ? '' : ' hide'), NIVEL[EL.nivel])}</div>`; },
-    hace: (id) => { if (id === 'atras') { if (LV) { LV = null; ponSala(); maquinaQuieta(); } return startMenu(); } if (id === 'jugar') return T >= LIGAS[LIG][2] && jugarLV(sel); if (id === 'gente') EL.gente = (EL.gente + 1) % GENTE.length; else if (id === 'nivel') EL.nivel = (EL.nivel + 1) % 3; else if (id === 'lant' || id === 'lsig') va(LIG + (id === 'lsig' ? 1 : -1)); else if (id[0] === 'l') { va(+id[1]); PAN.f = 1; PAN.c = LIG; } else if (id[0] === 'p') { const k = +id.slice(1); if (k === sel && T >= LIGAS[LIG][2]) return jugarLV(k); sel = k; } dibuja(); },
+    <p class="dice">${ab ? NIVELES[sel].d : 'Te faltan ' + (L[2] - T) + ' estrellas para abrir esta liga.'}</p><div class="fila">${bot('jugar', 'bt cl' + (ab ? '' : ' hide'), ICO.play + 'Jugar')}${bot('gente', 'bt', GENTE[EL.gente][1])}${bot('nivel', 'bt' + (GENTE[EL.gente][0] === 'cpu' ? '' : ' hide'), NIVEL[EL.nivel])}${bot('torneo', 'bt', ICO.copa + 'Torneo')}</div>`; },
+    hace: (id) => { if (id === 'torneo') return menuTorneo(); if (id === 'atras') { if (LV) { LV = null; ponSala(); maquinaQuieta(); } return startMenu(); } if (id === 'jugar') return T >= LIGAS[LIG][2] && jugarLV(sel); if (id === 'gente') EL.gente = (EL.gente + 1) % GENTE.length; else if (id === 'nivel') EL.nivel = (EL.nivel + 1) % 3; else if (id === 'lant' || id === 'lsig') va(LIG + (id === 'lsig' ? 1 : -1)); else if (id[0] === 'l') { va(+id[1]); PAN.f = 1; PAN.c = LIG; } else if (id[0] === 'p') { const k = +id.slice(1); if (k === sel && T >= LIGAS[LIG][2]) return jugarLV(k); sel = k; } dibuja(); },
     alFoco: (id) => { if (id[0] === 'p') sel = +id.slice(1); } });
   PAN.f = 2; PAN.c = sel % 4; dibuja();
 }
@@ -588,22 +683,22 @@ function endGame(after) {
   panel(G.np === 1 ? tot + ' puntos' : G.cpu ? (gana ? '¡Ganaste!' : 'Gana MiVibra') : '¡Gana ' + rk[0].p.name + '!', G.np === 1 ? (tot >= 150 ? '¡Juegazo!' : tot >= 90 ? '¡Muy bien!' : 'La próxima sale mejor') : gana && G.cpu ? 'Le sacaste ' + (rk[0].t - rk[1].t) + ' puntos' : 'Por ' + (rk[0].t - rk[1].t) + ' puntos',
     [['again', 'Otra vez'], ['menu', 'Cambiar bolera'], ['exit', 'Salir']], G.np > 1 ? '<ol>' + rk.map((x, i) => `<li class="${i ? '' : 'yo'}">${i + 1}<i style="background:${x.p.color}"></i>${x.p.name.replace(/[<&]/g, '')}<b>${x.t}</b></li>`).join('') + '</ol>' : '');
 }
-function pause() { if (!$('menu').classList.contains('hide') || G.state === 'menu' || G.state === 'load' || CINE.activa) return; G.paused = true; panel('Pausa', LV ? LV.def.n + ', turno ' + (G.frame + 1) + ' de ' + LV.turnos : $('hud').textContent, [['resume', 'Continuar'], ['again', 'Reiniciar'], ['menu', LV ? 'Ver ligas' : 'Cambiar bolera'], ['exit', 'Salir']]); }
+function pause() { if (!$('menu').classList.contains('hide') || G.state === 'menu' || G.state === 'load' || CINE.activa) return; G.paused = true; if (TOR) return panel('Pausa', TOR.n + ', pista ' + (TOR.i + 1) + ' de ' + TOR.L.length, [['resume', 'Continuar'], ['dejar', 'Dejar el torneo'], ['exit', 'Salir']]); panel('Pausa', LV ? LV.def.n + ', turno ' + (G.frame + 1) + ' de ' + LV.turnos : $('hud').textContent, [['resume', 'Continuar'], ['again', 'Reiniciar'], ['menu', LV ? 'Ver ligas' : 'Cambiar bolera'], ['exit', 'Salir']]); }
 function menuPick(id) {
-  G.paused = false; if (id === 'pistas' || (id === 'menu' && LV)) return menuPistas(); if (id === 'sig') return jugarLV(LV.i + 1); cierra();
+  G.paused = false; if (id === 'dejar') return menuTorneo(); if (id === 'pistas' || (id === 'menu' && LV)) return menuPistas(); if (id === 'sig') return jugarLV(LV.i + 1); cierra();
   if (id === 'resume') return;
   if (/^n[1-4]$/.test(id) || id === 'cpu' || id === 'again') { const cpu = id === 'cpu' || (id === 'again' && G.cpu), n = id === 'again' ? (G.np || 1) - (G.cpu ? 1 : 0) : id === 'cpu' ? 1 : +id[1]; SND.init(); G.state = 'load'; $('loading').style.display = ''; $('loading').textContent = n > 1 ? 'Preparando jugadores…' : 'Preparando…';
     try { localStorage.setItem('mv-bolos', JSON.stringify(EL)); } catch (e) {}
     setPlayers(n, cpu).then(() => { $('loading').style.display = 'none'; G.frame = 0; G.sigue = null; G.cel = 0; G.standing = 10; G.dos = false; G.tum = 0; PL.forEach((p) => { p.lv = []; p.chu = 0; }); if (LV) ordena(LV.F); resetPins(true); maquinaQuieta(); const ya = () => { enJuego(true); if (n > 1) { $('big').classList.remove('strike'); big(turnName(PL[0]), n + ' jugadores', 1600); MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < n ? (k === 0 ? 'Empiezas tú' : 'Eres ' + PL[k].name + '. Espera tu turno') : 'Esta partida es de ' + n, true, k); }); } newRoll(); };
-      if (id === 'again') return ya(); G.state = 'intro'; G.aimX = 0; if (av) { av.scene.position.set(0, 0, 0.4); av.scene.rotation.y = 0.15; }
-      CINE.entrada({ c: [0, 0.6, -9], r: LV ? 8 : 6, y: LV ? 2.9 : 1.7, a0: 0.12, giro: 0.24, kicker: LV ? 'Liga ' + LIGAS[LV.i >> 2][0] : SALAS[EL.sala][1], titulo: LV ? LV.def.n : 'Chuza total', lema: LV ? LV.def.d : 'Diez pinos, una línea perfecta y todos callados.', jugadores: [{ av: PL[0].av, nombre: PL[0].name, color: '#FF6900', sub: 'Listo para ganar' }], limita: (p) => { p.x = Math.max(-2.2, Math.min(2.2, p.x)); }, sfx: () => {}, fin: ya }); }); return; }
+      if (id === 'again') return ya(); if (TOR && TOR.i !== TOR.desde) { ya(); if (n === 1) { $('big').classList.remove('strike'); big(LV.def.n, 'Pista ' + (TOR.i + 1) + ' de ' + TOR.L.length, 1700); } return; } G.state = 'intro'; G.aimX = 0; if (av) { av.scene.position.set(0, 0, 0.4); av.scene.rotation.y = 0.15; }
+      CINE.entrada({ c: [0, 0.6, -9], r: LV ? 8 : 6, y: LV ? 2.9 : 1.7, a0: 0.12, giro: 0.24, kicker: TOR ? TOR.n : LV ? 'Liga ' + LIGAS[LV.i >> 2][0] : SALAS[EL.sala][1], titulo: LV ? LV.def.n : 'Chuza total', lema: LV ? LV.def.d || (TOR && TIPOS[TOR.id] || {}).d || '' : 'Diez pinos, una línea perfecta y todos callados.', jugadores: [{ av: PL[0].av, nombre: PL[0].name, color: '#FF6900', sub: 'Listo para ganar' }], limita: (p) => { p.x = Math.max(-2.2, Math.min(2.2, p.x)); }, sfx: () => {}, fin: ya }); }); return; }
   if (id === 'menu') return startMenu();
   if (id === 'edit') { location.href = '../editor/' + location.search; return; }
   if (id === 'exit') { if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); }
 }
 // ---- Pantallas: elegir bolera, pausa y resultado. Se manejan con control, dedo, ratón o la mano frente a la cámara
 const PAN = { filas: [], f: 0, c: 0, hace: null, atras: null, dib: null };
-const ICO = { atras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3l15 9-15 9z"></path></svg>' };
+const ICO = { copa: '<svg viewBox="0 0 24 24" fill="none" stroke="#FFC14D" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 4h10v6a5 5 0 01-10 0zM7 6H3.5a3.5 3.5 0 003.7 4M17 6h3.5a3.5 3.5 0 01-3.7 4M12 15v4M8 20h8"></path></svg>', atras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3l15 9-15 9z"></path></svg>' };
 const bot = (id, cls, html, ex = '') => `<button class="${cls}${PAN.filas[PAN.f][PAN.c] === id ? ' f' : ''}" data-id="${id}" ${ex}>${html}</button>`;
 function dibuja() { const m = $('menu'); if (PAN.alFoco) PAN.alFoco(PAN.filas[PAN.f][PAN.c]); PAN.dib(m); m.querySelectorAll('button').forEach((b) => { b.onclick = () => { foco(b.dataset.id); PAN.hace(b.dataset.id); }; }); }
 function foco(id) { PAN.filas.forEach((f, y) => { const x = f.indexOf(id); if (x >= 0) { PAN.f = y; PAN.c = x; } }); }
@@ -613,7 +708,7 @@ function panel(titulo, sub, acc, extra = '', antes = '') { abre({ cls: 'panel', 
 function startMenu() {
   G.state = 'menu'; G.sigue = null; G.cel = 0; G.aimX = -0.35; ball2.live = false; enJuego(false); resetPins(true); maquinaQuieta(); $('big').classList.remove('on'); $('connect').classList.remove('off');
   PL.forEach((p, k) => { p.av.scene.visible = k === 0; }); if (PL[0] && G.cur) { G.cur = 0; av = PL[0].av; hy0 = av.humanoid.getNormalizedBoneNode('hips').position.y; }
-  const S0 = [...SALAS.map((_, i) => 's' + i), 'pistas'], B0 = BOLAS.map((_, i) => 'b' + i);
+  TOR = null; quitaPodio(); const S0 = [...SALAS.map((_, i) => 's' + i), 'pistas'], B0 = BOLAS.map((_, i) => 'b' + i);
   abre({ filas: [['atras'], [...S0, ...B0], ['gente', 'nivel', 'jugar']], atras: 'exit', dib: (m) => { m.innerHTML = `<div class="velo"></div>${bot('atras', 'redondo', ICO.atras, 'aria-label="Volver a GameStore"')}<section class="pie"><div><h1>${SALAS[EL.sala][1]}</h1><div class="salas">${SALAS.map((x, i) => bot('s' + i, 'sala' + (i === EL.sala ? ' sel' : ''), `<img src="../tienda/m/bolera_${x[0]}.jpg" alt=""><span>${x[1]}</span>`)).join('')}${bot('pistas', 'sala', `<img src="../tienda/m/pista_rio.jpg" alt=""><span>Pistas locas</span>`)}</div></div>
     <div><h2>Tu bola</h2><div class="bolas">${BOLAS.map((x, i) => bot('b' + i, 'bo' + (i === EL.bola ? ' sel' : ''), '', `aria-label="Bola ${x[0].toLowerCase()}" style="background:radial-gradient(circle at 34% 28%,#fff 0%,${x[1]} 26%,${x[1]} 60%,${x[2]} 100%)"`)).join('')}</div><div class="fila">${bot('gente', 'bt', GENTE[EL.gente][1])}${bot('nivel', 'bt' + (GENTE[EL.gente][0] === 'cpu' ? '' : ' hide'), NIVEL[EL.nivel])}</div></div>${bot('jugar', 'bt cl', ICO.play + 'A la línea')}</section>`; },
     hace: (id) => { if (id === 'atras') return menuPick('exit'); if (id === 'jugar') return menuPick(GENTE[EL.gente][0]); if (id === 'pistas') return menuPistas(); if (id === 'exit') return menuPick('exit'); if (id === 'gente') EL.gente = (EL.gente + 1) % GENTE.length; else if (id === 'nivel') EL.nivel = (EL.nivel + 1) % 3; else if (id[0] === 'b') { EL.bola = +id[1]; pintaBola(); } else if (id[0] === 's' && +id[1] !== EL.sala) { EL.sala = +id[1]; dibuja(); requestAnimationFrame(() => setTimeout(() => { ponSala(); maquinaQuieta(); placePins(); }, 0)); return; } dibuja(); } });
@@ -658,6 +753,7 @@ addEventListener('keydown', (e) => {
 const cp = new THREE.Vector3(), cl = new THREE.Vector3(), tP = new THREE.Vector3(), tL = new THREE.Vector3();
 const CINE = new Cine(cam);
 function camera(dt) {
+  if (POD) { const v = cam.aspect < 1, k = Math.min(1, (POD.t || 0) / 2.4), a = (1 - k * (2 - k)) * 0.5; cam.position.set(v ? a : -1.45 + a, v ? 1.75 : 1.6, (v ? 9.6 : 7.6) - a * 3); cp.copy(cam.position); cl.set(v ? 0 : -1.45, v ? 0.12 : 1.2, 1.6); cam.lookAt(cl); return; }
   if (CINE.update(dt)) { cp.copy(cam.position); cl.copy(CINE.l); return; }
   const xa = av ? av.scene.position.x : 0, za = av ? av.scene.position.z : 0.4, V9 = cam.aspect < 1;
   if (G.state === 'menu' || G.state === 'load') { if (V9) { tP.set(0.6, 2.0, 7.4); tL.set(0.1, 0.2, -8); } else { tP.set(2.3, 2.35, 8.2); tL.set(-0.1, 0.75, -8); } }
@@ -685,7 +781,7 @@ function loop(now, uno) {
   if (G.paused) dt = 0;
   const rdt = dt; dt = FXC.time(dt);
   G.t += dt; RT += dt; if (LV && SALA.tick) { SALA.tick(RT); SALON.tick(RT); }
-  if (av) {
+  if (POD) podTick(dt); else if (av) {
     const ax = G.state === 'aim' || G.state === 'swing' || G.state === 'menu' ? G.aimX : (av.scene.position.x);
     let z = G.state === 'menu' || G.state === 'load' ? 1.1 : G.state === 'intro' ? 0.4 : 2.3, p = Object.assign({}, P_HOLD, { sp: Math.sin(now / 450) * 0.03 });
     if (G.state === 'swing') {
@@ -738,7 +834,7 @@ MVLink.open((txt, ok) => { $('cst').textContent = txt.replace(/…? ?\(.*\)$/, '
 ponSala(); G.standing = 10; maquinaQuieta();
 requestAnimationFrame(loop);
 loadAvatar().then(() => { $('loading').style.display = 'none'; startMenu(); }).catch((e) => { console.error(e); $('loading').textContent = 'No se pudo cargar el avatar'; });
-window.MVB = { LV: () => LV, LB: () => LB, jugarLV, menuPistas, EST, ensaya, busca, RT: () => RT, G, PL, end: () => endGame(), pick: (id) => { MVHand.close(); menuPick(id); }, EJ, EL, cam, CINE, R, S, SALA: () => SALA, pinsetter, paso: (dt) => loop(last + dt * 1000, true), hace: (id) => PAN.hace(id), knockSome: (n) => PINS.slice(0, n).forEach((p) => { p.down = true; p.tilt = 1.5; p.x += (Math.random() - 0.5) * 0.3; }), setPlayers, ball2, PINS, settle: () => settle(), release: (p, h) => { startSwing(); release(p, h); }, scores };
+window.MVB = { TOR: () => TOR, POD: () => POD, menuTorneo, empiezaTor, finLV, LV: () => LV, LB: () => LB, jugarLV, menuPistas, EST, ensaya, busca, RT: () => RT, G, PL, end: () => endGame(), pick: (id) => { MVHand.close(); menuPick(id); }, EJ, EL, cam, CINE, R, S, SALA: () => SALA, pinsetter, paso: (dt) => loop(last + dt * 1000, true), hace: (id) => PAN.hace(id), knockSome: (n) => PINS.slice(0, n).forEach((p) => { p.down = true; p.tilt = 1.5; p.x += (Math.random() - 0.5) * 0.3; }), setPlayers, ball2, PINS, settle: () => settle(), release: (p, h) => { startSwing(); release(p, h); }, scores };
 </script>
 </body>
 </html>

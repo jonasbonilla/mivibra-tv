@@ -321,7 +321,8 @@
       return altId(type, id).then(function (a) { return a && a !== id ? rawStreams(type, a, only, emit).then(function (r) { if (!r.length) r.failed = (r.failed || 0) + (st.failed || 0); return r; }) : st; });
     });
     ent.p = p; ST_MEM[k] = ent;
-    p.then(function () { ent.subs = []; }, function () { ent.subs = []; });
+    // Los addons lentos siguen sumando sus enlaces después de los primeros (hasta 20 s)
+    var fin = function () { setTimeout(function () { ent.subs = []; }, 20000); }; p.then(fin, fin);
     // Solo se guarda si respondieron todos (si alguno falló, la próxima vez se vuelve a preguntar)
     p.then(function (st) { if (!st.length || st.failed) delete ST_MEM[k]; }, function () { delete ST_MEM[k]; });
     var ks = Object.keys(ST_MEM); if (ks.length > 60) delete ST_MEM[ks[0]];

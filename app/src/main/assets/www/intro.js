@@ -154,6 +154,15 @@
     try { if (window.Android && Android.introState) Android.introState(true); } catch (e) {}
     void el.offsetWidth; el.classList.add('play');
     sfx();
+    // La apariencia se aplica después y volvía a poner «sin animaciones» con la intro ya andando. Además se comprueba que
+    // las escenas de verdad se vean; si no, se pasan a mano (así nunca queda solo la música sobre el fondo)
+    var yo = el, visto = false, mira = function () { try { return yo.querySelector('.iv-s1') && +getComputedStyle(yo.querySelector('.iv-s1')).opacity > 0.05; } catch (e) { return true; } };
+    [250, 500, 800, 1100].forEach(function (t) { setTimeout(function () { if (el === yo && mira()) visto = true; }, t); });
+    setTimeout(function () {
+      if (el !== yo || visto) return; yo.classList.add('fijo');
+      var sc = yo.querySelectorAll('.iv-sc'), ds = yo.querySelectorAll('.iv-dots i'), pon = function (n) { if (el !== yo) return; for (var i = 0; i < sc.length; i++) { sc[i].classList.toggle('ver', i === n); if (ds[i]) ds[i].classList.toggle('ver', i <= n); } };
+      pon(0); setTimeout(pon, 1200, 1); setTimeout(pon, 5200, 2); setTimeout(pon, 7700, 3);
+    }, 1250);
     endT = setTimeout(finish, 11300);
   };
   // Atrás del control también la salta

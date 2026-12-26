@@ -7,8 +7,8 @@
 #intro,#intro:focus,#intro:focus-visible{outline:none!important;box-shadow:none!important}
 /* Luces de color detrás del vidrio */
 #intro .iv-orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55;will-change:transform}
-#intro .iv-o1{width:42vmax;height:42vmax;left:-10vmax;top:-14vmax;background:#FF8A3D;animation:iv-drift 11.5s ease-in-out both}
-#intro .iv-o2{width:36vmax;height:36vmax;right:-10vmax;bottom:-14vmax;background:#7AA7FF;animation:iv-drift 11.5s ease-in-out reverse both}
+#intro .iv-o1{width:42vmax;height:42vmax;left:-10vmax;top:-14vmax;background:#FF8A3D;animation:iv-drift 11.5s ease-in-out both!important}
+#intro .iv-o2{width:36vmax;height:36vmax;right:-10vmax;bottom:-14vmax;background:#7AA7FF;animation:iv-drift 11.5s ease-in-out reverse both!important}
 #intro .iv-o3{width:24vmax;height:24vmax;left:52%;top:40%;background:#E8EAEC;opacity:.22}
 @keyframes iv-drift{to{transform:translate(6vmax,3vmax) scale(1.15)}}
 #intro .iv-stage{position:absolute;left:50%;top:50%;transform-origin:center;transform:translate(-50%,-50%)}
@@ -18,10 +18,10 @@
 #intro img{display:block}
 @keyframes iv-show{0%{opacity:0}8%{opacity:1}88%{opacity:1}100%{opacity:0}}
 @keyframes iv-up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-#intro.play .iv-s1{animation:iv-show 2.25s .15s both}
-#intro.play .iv-s2{animation:iv-show 4.35s 2.1s both}
-#intro.play .iv-s3{animation:iv-show 3s 6.3s both}
-#intro.play .iv-s4{animation:iv-show 2.3s 9s both}
+#intro.play .iv-s1{animation:iv-show 2.25s .15s both!important}
+#intro.play .iv-s2{animation:iv-show 4.35s 2.1s both!important}
+#intro.play .iv-s3{animation:iv-show 3s 6.3s both!important}
+#intro.play .iv-s4{animation:iv-show 2.3s 9s both!important}
 
 /* 1. Logo en baldosa de vidrio */
 #intro .iv-tile{width:210px;height:210px;border-radius:52px;display:grid;place-items:center;position:relative;overflow:hidden}
@@ -29,10 +29,10 @@
 #intro .iv-tile::after{content:"";position:absolute;top:-30%;bottom:-30%;width:40%;left:-70%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);transform:skewX(-18deg)}
 #intro .iv-ring{position:absolute;width:210px;height:210px;border-radius:56px;border:2px solid rgba(255,255,255,.7);opacity:0;top:50%;left:50%;margin:-105px 0 0 -105px;margin-top:-131px}
 #intro .iv-cap{margin-top:34px;font-size:13px;font-weight:700;letter-spacing:.32em;color:#E4E6E8;opacity:0}
-#intro.play .iv-tile{animation:iv-pop 1.65s .22s cubic-bezier(.16,1,.3,1) both}
-#intro.play .iv-tile::after{animation:iv-sweep .9s 1.15s ease-out both}
-#intro.play .iv-ring{animation:iv-ring 1.6s .83s ease-out both}
-#intro.play .iv-cap{animation:iv-up .8s .7s both}
+#intro.play .iv-tile{animation:iv-pop 1.65s .22s cubic-bezier(.16,1,.3,1) both!important}
+#intro.play .iv-tile::after{animation:iv-sweep .9s 1.15s ease-out both!important}
+#intro.play .iv-ring{animation:iv-ring 1.6s .83s ease-out both!important}
+#intro.play .iv-cap{animation:iv-up .8s .7s both!important}
 @keyframes iv-pop{0%{transform:scale(1.6);opacity:0;filter:blur(18px)}55%{opacity:1;filter:blur(0)}100%{transform:scale(1);opacity:1;filter:blur(0)}}
 @keyframes iv-sweep{to{left:140%}}
 @keyframes iv-ring{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.2);opacity:0}}
@@ -45,9 +45,9 @@
 #intro .iv-pl img{max-width:100%;max-height:44px;object-fit:contain}
 #intro .iv-sub{margin-top:26px;display:flex;gap:10px}
 #intro .iv-sub b{padding:7px 14px;border-radius:99px;font-weight:700;font-size:13px;color:#F4F5F6;opacity:0}
-#intro.play h2{animation:iv-up .9s 2.25s both}
-#intro.play .iv-pl{animation:iv-card .8s calc(2.47s + var(--i)*.2s) cubic-bezier(.16,1,.3,1) both}
-#intro.play .iv-sub b{animation:iv-up .6s calc(4.5s + var(--i)*.09s) both}
+#intro.play h2{animation:iv-up .9s 2.25s both!important}
+#intro.play .iv-pl{animation:iv-card .8s calc(2.47s + var(--i)*.2s) cubic-bezier(.16,1,.3,1) both!important}
+#intro.play .iv-sub b{animation:iv-up .6s calc(4.5s + var(--i)*.09s) both!important}
 @keyframes iv-card{from{opacity:0;transform:translateY(26px) scale(.9)}to{opacity:1;transform:none}}
 
 /* 3. Consolas: filas que se deslizan en sentidos opuestos */
@@ -56,9 +56,9 @@
 #intro .iv-lane{width:1500px;display:flex;gap:16px;margin:8px 0;flex:none}
 #intro .iv-cl{flex:none;width:176px;height:96px;border-radius:22px;display:grid;place-items:center;padding:16px 20px}
 #intro .iv-cl img{max-width:100%;max-height:52px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
-#intro.play .iv-big{animation:iv-pop 1.05s 6.45s cubic-bezier(.16,1,.3,1) both}
-#intro.play .iv-lane.iv-a{animation:iv-la 3s 6.3s linear both}
-#intro.play .iv-lane.iv-b{animation:iv-lb 3s 6.3s linear both}
+#intro.play .iv-big{animation:iv-pop 1.05s 6.45s cubic-bezier(.16,1,.3,1) both!important}
+#intro.play .iv-lane.iv-a{animation:iv-la 3s 6.3s linear both!important}
+#intro.play .iv-lane.iv-b{animation:iv-lb 3s 6.3s linear both!important}
 @keyframes iv-la{from{transform:translateX(60px)}to{transform:translateX(-200px)}}
 @keyframes iv-lb{from{transform:translateX(-200px)}to{transform:translateX(60px)}}
 
@@ -70,10 +70,10 @@
 #intro .iv-card h1 span{color:#2A2C2E;background:#F4F5F6;border-radius:16px;padding:0 14px;margin-left:8px}
 #intro .iv-card p{margin:16px 0 0;font-size:18px;color:#E4E6E8;opacity:0}
 #intro .iv-line{margin-top:22px;height:3px;width:0;border-radius:3px;background:linear-gradient(90deg,transparent,#fff,transparent)}
-#intro.play .iv-card{animation:iv-fin 2.3s 9.07s cubic-bezier(.16,1,.3,1) both}
-#intro.play .iv-card h1{animation:iv-up .9s 9.38s both}
-#intro.play .iv-card p{animation:iv-up .9s 9.68s both}
-#intro.play .iv-line{animation:iv-line 1s 9.7s cubic-bezier(.16,1,.3,1) both}
+#intro.play .iv-card{animation:iv-fin 2.3s 9.07s cubic-bezier(.16,1,.3,1) both!important}
+#intro.play .iv-card h1{animation:iv-up .9s 9.38s both!important}
+#intro.play .iv-card p{animation:iv-up .9s 9.68s both!important}
+#intro.play .iv-line{animation:iv-line 1s 9.7s cubic-bezier(.16,1,.3,1) both!important}
 @keyframes iv-fin{0%{opacity:0;transform:scale(.94)}20%{opacity:1;transform:none}100%{opacity:1;transform:scale(1.02)}}
 @keyframes iv-line{to{width:420px}}
 
@@ -81,14 +81,14 @@
 #intro .iv-dots{position:absolute;left:28px;bottom:28px;display:flex;gap:6px;z-index:2}
 #intro .iv-dots i{width:22px;height:4px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}
 #intro .iv-dots b{display:block;height:100%;width:0;background:#fff}
-#intro.play .iv-d1 b{animation:iv-bar 2.1s .15s linear both}
-#intro.play .iv-d2 b{animation:iv-bar 4.2s 2.1s linear both}
-#intro.play .iv-d3 b{animation:iv-bar 2.7s 6.3s linear both}
-#intro.play .iv-d4 b{animation:iv-bar 2.3s 9s linear both}
+#intro.play .iv-d1 b{animation:iv-bar 2.1s .15s linear both!important}
+#intro.play .iv-d2 b{animation:iv-bar 4.2s 2.1s linear both!important}
+#intro.play .iv-d3 b{animation:iv-bar 2.7s 6.3s linear both!important}
+#intro.play .iv-d4 b{animation:iv-bar 2.3s 9s linear both!important}
 @keyframes iv-bar{to{width:100%}}
 #intro .skip{position:absolute;right:28px;bottom:24px;display:flex;align-items:center;gap:8px;font-size:14px;color:#E4E6E8;z-index:2;opacity:0}
 #intro .skip i{font-style:normal;font-weight:800;font-size:11px;padding:4px 9px;border-radius:99px}
-#intro.play .skip{animation:iv-show 10.8s .6s both}
+#intro.play .skip{animation:iv-show 10.8s .6s both!important}
 
 /* Vertical (celular / tablet de pie) */
 #intro.iv-port .iv-tile{width:150px;height:150px;border-radius:38px}
@@ -107,8 +107,8 @@
 #intro.iv-port .iv-lane{width:900px;gap:12px;margin:6px 0}
 #intro.iv-port .iv-cl{width:140px;height:78px;border-radius:18px;padding:12px 14px}
 #intro.iv-port .iv-cl img{max-height:42px}
-#intro.iv-port.play .iv-lane.iv-a{animation-name:iv-pa}
-#intro.iv-port.play .iv-lane.iv-b{animation-name:iv-pb}
+#intro.iv-port.play .iv-lane.iv-a{animation-name:iv-pa!important}
+#intro.iv-port.play .iv-lane.iv-b{animation-name:iv-pb!important}
 @keyframes iv-pa{from{transform:translateX(120px)}to{transform:translateX(-120px)}}
 @keyframes iv-pb{from{transform:translateX(-120px)}to{transform:translateX(120px)}}
 #intro.iv-port .iv-card{width:330px;padding:36px 22px 30px;border-radius:32px}
@@ -117,20 +117,29 @@
 #intro.iv-port .iv-card h1{font-size:42px}
 #intro.iv-port .iv-card h1 span{border-radius:12px;padding:0 10px}
 #intro.iv-port .iv-card p{font-size:15px}
-#intro.iv-port.play .iv-line{animation-name:iv-pline}
+#intro.iv-port.play .iv-line{animation-name:iv-pline!important}
 @keyframes iv-pline{to{width:220px}}
 #intro.iv-port .skip{right:20px;bottom:30px}
 #intro.iv-port .iv-dots{left:20px;bottom:34px}
 
 /* TV y equipos lentos: sin desenfoques (el vidrio queda translúcido sin difuminar) para que no se trabe */
 html.tv #intro .iv-gl,html.lite #intro .iv-gl{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.10))}
-html.tv #intro .iv-orb,html.lite #intro .iv-orb{filter:none;opacity:.35;animation:none;background:radial-gradient(circle,currentColor,transparent 70%)}
+html.tv #intro .iv-orb,html.lite #intro .iv-orb{filter:none;opacity:.35;animation:none!important;background:radial-gradient(circle,currentColor,transparent 70%)}
 html.tv #intro .iv-o1,html.lite #intro .iv-o1{color:#FF8A3D;background:radial-gradient(circle,rgba(255,138,61,.7),transparent 70%)}
 html.tv #intro .iv-o2,html.lite #intro .iv-o2{background:radial-gradient(circle,rgba(122,167,255,.7),transparent 70%)}
 html.tv #intro .iv-o3,html.lite #intro .iv-o3{background:radial-gradient(circle,rgba(232,234,236,.5),transparent 70%)}
 @keyframes iv-pop-tv{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
-html.tv #intro.play .iv-tile{animation:iv-pop-tv 1.2s .22s ease-out both}
-html.tv #intro.play .iv-big{animation:iv-pop-tv 1s 6.45s ease-out both}
+html.tv #intro.play .iv-tile{animation:iv-pop-tv 1.2s .22s ease-out both!important}
+html.tv #intro.play .iv-big{animation:iv-pop-tv 1s 6.45s ease-out both!important}
 html.tv #intro .iv-cl img{filter:none}
 html.tv #intro.out{transform:none}
 #intro.skipped *{animation:none!important}
+
+/* Respaldo: si el equipo no corre animaciones, las escenas se pasan una por una desde intro.js */
+#intro.fijo .iv-sc{animation:none!important;opacity:0;transition:opacity .35s}
+#intro.fijo .iv-sc.ver{opacity:1}
+#intro.fijo .iv-sc *,#intro.fijo .skip{animation:none!important;opacity:1}
+#intro.fijo .iv-ring{display:none}
+#intro.fijo .iv-line{width:260px}
+#intro.fijo .iv-dots b{animation:none!important}
+#intro.fijo .iv-dots i.ver b{width:100%}

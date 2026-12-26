@@ -312,7 +312,7 @@ function camera(dt) {
 // ---------- Menús con la mano ----------
 function startMenu() {
   G.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); $('keys').classList.remove('on'); const n = MVLink.count();
-  MVHand.menu({ kicker: 'MIVIBRA MOVIMIENTO · PLAYA', title: 'Voleibol de playa', sub: '2 contra 2. ' + (n >= 2 ? 'Dos celulares: juegan juntos en el mismo equipo.' : n ? 'Celular conectado.' : 'Conecta el celular o usa el control.'),
+  MVHand.menu({ inicio: true, title: 'Voleibol de playa', sub: 'Brazos juntos para recibir; brazo arriba rápido, o un salto, para rematar. ' + (n >= 2 ? 'Los dos juegan en el mismo equipo.' : 'Juegas con una compañera.'),
     items: [{ id: 'play', label: n >= 2 ? 'Jugar (J1 y J2 contra MiVibra)' : 'Jugar con una compañera', icon: '▶' }, { id: 'lvl', label: LVL[G.lvl].name + ' · a ' + G.winTo + ' puntos', icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
 }
 function pause() { if (G.state === 'menu' || G.state === 'end' || MVHand.open) return; G.paused = true;

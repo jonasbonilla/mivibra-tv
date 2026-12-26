@@ -279,7 +279,7 @@ export async function startGame(cfg) {
     ctx.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); ui.keys(''); ui.touch([]); ui.meter(null); $('pauseBtn').classList.remove('on');
     if (cfg.pant) return cfg.pant.menu(ctx, menuPick);
     const n = MVLink.count();
-    MVHand.menu({ kicker: cfg.kicker || 'MIVIBRA MOVIMIENTO', title: cfg.title, sub: (cfg.sub || '') + ' ' + (n ? 'Celular conectado.' : 'Conecta el celular, usa la pantalla o el control.'),
+    MVHand.menu({ inicio: true, title: cfg.title, sub: cfg.how || cfg.sub || '',
       items: MODES.concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
   }
   function pause() {

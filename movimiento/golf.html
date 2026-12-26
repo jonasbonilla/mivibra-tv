@@ -231,7 +231,7 @@ function pickWorld(c) {
   return new Promise((ok) => {
     const items = WORLDS.map((w, i) => ({ id: 'w' + i, label: (i < prog.open ? '' : '🔒 ') + w.name + ' · ' + w.lv + (prog.stars[i] ? ' · ' + '★'.repeat(prog.stars[i]) : ''), icon: '' + (i + 1) }));
     items.push({ id: 'all', label: 'Torneo: los 15 hoyos', icon: '🏆' }, { id: 'back', label: 'Volver', icon: '↩' });
-    MVHand.menu({ kicker: 'GOLFITO', title: 'Elige el mundo', sub: 'Cada mundo se abre al terminar el anterior.', items, back: 'back', onPick: (id) => {
+    MVHand.menu({ elegir: true, title: 'Elige el mundo', sub: 'Cada mundo se abre al terminar el anterior.', items, back: 'back', onPick: (id) => {
       if (id === 'back') return ok(null); if (id === 'all') return ok('all'); const i = +id.slice(1);
       if (i >= prog.open) { c.ui.cue('Termina ' + WORLDS[i - 1].name + ' para abrir este mundo', true); return setTimeout(() => pickWorld(c).then(ok), 300); } ok(i); } });
   });

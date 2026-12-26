@@ -32,7 +32,7 @@ const TITLE = { vallas: '200 m con vallas', planos: '100 m planos', salto: 'Salt
 const ctx = await startGame({
   id: MODE, title: TITLE, titulo: { vallas: 'Rompevallas', planos: 'Relámpago', salto: 'Salto al infinito' }[MODE], lema: { vallas: 'Doscientos metros, diez vallas y nadie te va a esperar.', planos: 'Cien metros. Un disparo. Corre como si te persiguieran.', salto: 'Tres intentos para volar más lejos que nadie.' }[MODE], kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Marcando la pista…', fov: 55, players: MODE === 'salto' ? 2 : 4,
   sub: MODE === 'vallas' ? '200 metros y 10 vallas. Corre y salta a tiempo.' : MODE === 'planos' ? '100 metros a toda velocidad.' : '3 intentos: corre y salta justo antes de la tabla.',
-  how: 'Trota en tu sitio (rápido = más velocidad) y salta de verdad para pasar las vallas.', turns: MODE === 'salto', startSound: 'disparo',
+  how: { vallas: 'Trota en tu sitio y salta de verdad para pasar las vallas. Entre más rápido trotes, más corres.', planos: 'Trota en tu sitio lo más rápido que puedas: esa es tu velocidad.', salto: 'Trota en tu sitio para tomar carrera y salta de verdad justo antes de la tabla.' }[MODE], turns: MODE === 'salto', startSound: 'disparo',
   cpuName: (k) => ['', 'Rayito', 'Chispa', 'Turbo'][k],
   modes: MODE === 'salto' ? [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }] : [{ id: 'cpu', label: 'Contra 3 MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores + 2 MiVibra', icon: '⚔', two: true }],
   orbit: { c: [R0, 1, -30], r: 40, y: 18 },

@@ -219,7 +219,7 @@ function pickCourse(c) {
   return new Promise((ok) => {
     const items = COURSES.map((co) => ({ id: co.id, label: co.name + (best[co.id] ? ' · récord ' + best[co.id] : ''), icon: co.id === 'all' ? '🏆' : '⛳' }));
     items.push({ id: 'back', label: 'Volver', icon: '↩' });
-    MVHand.menu({ kicker: 'MINIGOLF', title: 'Elige el recorrido', sub: 'Cada jugador juega el hoyo completo y luego el siguiente.', items, back: 'back', onPick: (id) => ok(id === 'back' ? null : COURSES.find((x) => x.id === id)) });
+    MVHand.menu({ elegir: true, title: 'Elige el recorrido', sub: 'Cada jugador juega el hoyo completo y luego el siguiente.', items, back: 'back', onPick: (id) => ok(id === 'back' ? null : COURSES.find((x) => x.id === id)) });
   });
 }
 async function startHole(c) {

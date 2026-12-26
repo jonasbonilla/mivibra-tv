@@ -28,7 +28,7 @@ class GameWebActivity : Activity() {
     private inner class Js {
         @JavascriptInterface fun avatarGet() { co.mivibra.tv.MainActivity.runJs("MV.natAvatarGet&&MV.natAvatarGet()") }
         @JavascriptInterface fun avatarSave(json: String) { co.mivibra.tv.MainActivity.runJs("MV.natAvatarSave&&MV.natAvatarSave(" + JSONObject.quote(json) + ")") }
-        @JavascriptInterface fun lan(): String = co.mivibra.tv.RemoteServer.localIp(this@NatGameWeb).orEmpty()
+        @JavascriptInterface fun lan(): String = co.mivibra.tv.RemoteServer.localIp(applicationContext).orEmpty()
         @JavascriptInterface fun close() { runOnUiThread { finish() } }
     }
     @SuppressLint("SetJavaScriptEnabled")

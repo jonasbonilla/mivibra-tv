@@ -28,7 +28,8 @@ object NatEpg {
         if (urls.isEmpty()) return
         val want = db.channelIds(); if (want.isEmpty()) return
         val now = System.currentTimeMillis(); val from = now - 3 * 3600_000L; val to = now + 24 * 3600_000L
-        db.clearEpg()
+        // La guía anterior se queda hasta que llegue la nueva (antes, si el servidor fallaba, quedabas 8 horas sin guía)
+        val mark = db.epgMark()
         val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
         fun time(s: String?): Long { if (s.isNullOrBlank()) return 0; return try { fmt.parse(if (s.length > 14 && s[14] != ' ') s.substring(0, 14) + " " + s.substring(14) else if (s.length == 14) "$s +0000" else s)?.time ?: 0 } catch (_: Exception) { 0 } }
         val w = db.writer(); var n = 0
@@ -66,6 +67,8 @@ object NatEpg {
             }
             w.done()
         } catch (e: Exception) { w.fail() }
-        db.setMeta("epgts", System.currentTimeMillis().toString())
+        if (n > 0) db.clearEpg(mark)
+        // Si no llegó nada se intenta otra vez en 1 hora
+        db.setMeta("epgts", (System.currentTimeMillis() - (if (n > 0) 0L else MAX_AGE - 3600_000L)).toString())
     }
 }

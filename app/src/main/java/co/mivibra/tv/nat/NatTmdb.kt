@@ -93,14 +93,21 @@ object NatTmdb {
 
     /** "Matrix (1999) [4K] Latino" → "Matrix" y "1999" */
     fun clean(name: String): Pair<String, String> {
-        val y = Regex("\\((19|20)\\d{2}\\)").find(name)?.value?.trim('(', ')').orEmpty()
-        val t = name.replace(Regex("\\[[^]]*]|\\([^)]*\\)"), " ")
-            .replace(Regex("(?i)\\b(4k|uhd|fhd|hd|sd|1080p|720p|2160p|latino|castellano|español|sub(titulado)?|dual|vose?|cam|ts)\\b"), " ")
-            .replace(Regex("^[A-Z]{2,3}\\s*[:|-]\\s*"), "")
-            .replace(Regex("(?i)\\b(s\\d{1,2}(\\s?e\\d{1,3})?|temporada\\s*\\d+|season\\s*\\d+|completa|miniserie)\\b"), " ")
-            .replace(Regex("\\s{2,}"), " ").trim(' ', '-', '|', ':', '.')
+        val y = C0.find(name)?.value?.trim('(', ')').orEmpty()
+        val t = name.replace(C1, " ")
+            .replace(C2, " ")
+            .replace(C3, "")
+            .replace(C4, " ")
+            .replace(C5, " ").trim(' ', '-', '|', ':', '.')
         return (t.ifBlank { name }) to y
     }
+
+    private val C0 = Regex("\\((19|20)\\d{2}\\)")
+    private val C1 = Regex("\\[[^]]*]|\\([^)]*\\)")
+    private val C2 = Regex("(?i)\\b(4k|uhd|fhd|hd|sd|1080p|720p|2160p|latino|castellano|español|sub(titulado)?|dual|vose?|cam|ts)\\b")
+    private val C3 = Regex("^[A-Z]{2,3}\\s*[:|-]\\s*")
+    private val C4 = Regex("(?i)\\b(s\\d{1,2}(\\s?e\\d{1,3})?|temporada\\s*\\d+|season\\s*\\d+|completa|miniserie)\\b")
+    private val C5 = Regex("\\s{2,}")
 
     fun info(ctx: Context, it: NatDb.Item): Info? {
         val k = key(ctx); if (k.isBlank() || it.kind == NatDb.LIVE) return null
@@ -151,7 +158,7 @@ object NatTmdb {
         val bearer = key.startsWith("eyJ")
         val url = "https://api.themoviedb.org/3$path?language=$lang$params" + (if (bearer) "" else "&api_key=" + java.net.URLEncoder.encode(key, "UTF-8"))
         val c = Net.open(url, if (bearer) mapOf("Authorization" to "Bearer $key", "Accept" to "application/json") else emptyMap(), 15000)
-        try { return JSONObject(Net.body(c).bufferedReader().readText()) } finally { c.disconnect() }
+        try { if (c.responseCode >= 400 && c.responseCode != 404) throw Exception("TMDB respondió " + c.responseCode); return JSONObject(Net.body(c).bufferedReader().readText()) } finally { c.disconnect() }
     }
 
     private fun parse(h: JSONObject, kind: Int): Info {

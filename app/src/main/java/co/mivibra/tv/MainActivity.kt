@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
         /** La versión nativa pide a la app que le vuelva a mandar listas, perfiles y la clave de TMDB */
         fun runJs(code: String) { inst?.get()?.js(code) }
         fun keep(on: Boolean) { inst?.get()?.let { a -> a.runOnUiThread { a.keepAlive(on) } } }
+        /** Pedidos que llegaron mientras la página estaba cerrada por falta de memoria: se hacen al volver a abrirla */
+        private val late = java.util.Collections.synchronizedList(ArrayList<String>())
         fun alive() = inst?.get() != null
         fun syncNative() { inst?.get()?.js("window.MV&&MV.natSyncNow&&MV.natSyncNow()") }
     }
@@ -44,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private val pending = HashMap<Int, (Int, Intent?) -> Unit>()
     private var reqSeq = 100
     private var pageReady = false
+    private var started = false
+    /** La página se cerró por memoria mientras la versión nativa estaba al frente: se vuelve a abrir solo cuando haga falta */
+    private var dead = false
     private val queue = mutableListOf<String>()
     private var lastAxisNav = 0L
 
@@ -87,17 +92,6 @@ class MainActivity : ComponentActivity() {
         // Carátulas guardadas en el equipo y reducidas al tamaño de pantalla (más rápido y menos memoria)
         try { ImgCache.init(this, BuildConfig.FLAVOR == "tv" || (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature("android.software.leanback")) } catch (_: Throwable) {}
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        // Si la app se cierra por un error, se guarda qué pasó para mostrarlo al abrirla de nuevo (y poder arreglarlo)
-        val prev = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            try {
-                val sw = java.io.StringWriter(); e.printStackTrace(java.io.PrintWriter(sw))
-                val mem = Runtime.getRuntime().let { r -> "memoria " + (r.totalMemory() - r.freeMemory()) / 1048576 + "/" + r.maxMemory() / 1048576 + " MB" }
-                File(filesDir, "crash.txt").writeText("Versión " + BuildConfig.VERSION_NAME + " · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE + " · " + mem + " · hilo " + t.name + "\n" + sw.toString().take(3500))
-            } catch (_: Throwable) {}
-            prev?.uncaughtException(t, e)
-        }
-
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/net/", WebViewAssetLoader.InternalStoragePathHandler(this, File(cacheDir, "net").apply { mkdirs() }))
@@ -140,7 +134,7 @@ class MainActivity : ComponentActivity() {
                 if (System.currentTimeMillis() - gone < 6 * 3600_000L) web.evaluateJavascript("window.MV&&(MV.lowMem=true)", null)
                 try { nativeExit() } catch (_: Throwable) {}
                 try { val cf = File(filesDir, "crash.txt"); if (cf.exists()) { val txt = cf.readText(); cf.delete(); web.evaluateJavascript("window.MV&&MV.showCrash&&MV.showCrash(" + org.json.JSONObject.quote(txt) + ")", null) } } catch (_: Exception) {}
-                val list = queue.toList()
+                val list = queue.toList() + synchronized(late) { late.toList().also { late.clear() } }
                 queue.clear()
                 list.forEach { web.evaluateJavascript(it, null) }
             }
@@ -157,6 +151,9 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) { "" }
                 getSharedPreferences("mv", MODE_PRIVATE).edit().putLong("rendererGone", System.currentTimeMillis()).putString("rendererWhy", why).apply()
                 try { (view.parent as? android.view.ViewGroup)?.removeView(view); view.destroy() } catch (_: Exception) {}
+                pageReady = false
+                // Detrás de la versión nativa (o de un video) no se reabre enseguida: con la memoria llena se cerraba y abría sin parar
+                if (!started && co.mivibra.tv.nat.NatActivity.open) { dead = true; return true }
                 try { recreate() } catch (_: Exception) { finish() }
                 return true
             }
@@ -184,6 +181,8 @@ class MainActivity : ComponentActivity() {
         // Sin el recuadro de foco que Android TV dibuja alrededor de toda la página (se veía naranja sobre la intro)
         if (android.os.Build.VERSION.SDK_INT >= 26) web.defaultFocusHighlightEnabled = false
         web.requestFocus()
+        // En TV, si falta memoria Android cierra primero esta página (que está detrás) y no la app completa
+        if (co.mivibra.tv.nat.NatActivity.isTv(this)) keepAlive(false)
         web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
         // Android TV: abre directo la versión nativa (más liviana) si ya tiene tus listas y no la apagaste
         if (savedInstanceState == null && co.mivibra.tv.nat.NatActivity.autoStart(this)) startActivity(android.content.Intent(this, co.mivibra.tv.nat.NatActivity::class.java))
@@ -264,8 +263,15 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 26) try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !on) } catch (_: Exception) {}
     }
 
+    override fun onStart() {
+        super.onStart()
+        started = true
+        if (dead) { dead = false; recreate() }
+    }
+
     override fun onStop() {
         super.onStop()
+        started = false
         // La vista previa del Inicio se apaga (libera el decodificador para el reproductor y no suena en segundo plano)
         preview.release()
         js("window.MV&&MV.onPreview&&MV.onPreview('stopped')")
@@ -290,6 +296,13 @@ class MainActivity : ComponentActivity() {
 
     fun js(code: String) {
         runOnUiThread {
+            if (dead) {
+                if (code.startsWith("window.MV&&MV.on")) return@runOnUiThread   // avisos de pantalla: ya no aplican
+                late.add(code)
+                // Guardar lo visto puede esperar; lo que pide una pantalla (Ajustes, Música…) la vuelve a abrir
+                if (!code.startsWith("MV.natRecordPlay")) { dead = false; try { recreate() } catch (_: Exception) {} }
+                return@runOnUiThread
+            }
             if (pageReady) web.evaluateJavascript(code, null) else queue.add(code)
         }
     }

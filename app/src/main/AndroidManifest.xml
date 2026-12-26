@@ -106,6 +106,7 @@
     </queries>
 
     <application
+        android:name=".App"
         android:allowBackup="true"
         android:banner="@drawable/banner"
         android:hardwareAccelerated="true"

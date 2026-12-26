@@ -200,34 +200,37 @@ class NatDb private constructor(private val appCtx: Context) : SQLiteOpenHelper(
         } finally { db.endTransaction() }
     }
 
-    /** Guarda en bloques (una transacción por bloque: rápido y sin llenar la memoria). */
+    /** Guarda en bloques. Las filas se juntan en memoria y cada bloque se escribe en una transacción corta: antes la base quedaba
+     *  ocupada mientras se bajaba la lista de internet y todo lo demás (Mi lista, avance, historial) esperaba y la TV se trababa. */
     class Writer(private val db: SQLiteDatabase) {
-        private var n = 0
         private val item = db.compileStatement("INSERT OR REPLACE INTO items(id,kind,name,norm,grp,logo,url,list,ord,extra,tvg,kids,adult,dk,tags,plat) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         private val epg = db.compileStatement("INSERT INTO epg(ch,start,stop,title,descr) VALUES(?,?,?,?,?)")
         private val ep = db.compileStatement("INSERT INTO eps(sid,season,ep,name,url,logo) VALUES(?,?,?,?,?,?)")
-        init { db.beginTransaction() }
-        private fun tick() { if (++n % 2000 == 0) { db.setTransactionSuccessful(); db.endTransaction(); db.beginTransaction() } }
+        private val buf = ArrayList<Pair<android.database.sqlite.SQLiteStatement, Array<Any>>>(BLOCK)
+        private fun add(st: android.database.sqlite.SQLiteStatement, vararg v: Any) { buf.add(st to arrayOf(*v)); if (buf.size >= BLOCK) flush() }
+        private fun flush() {
+            if (buf.isEmpty()) return
+            db.beginTransaction()
+            try {
+                for ((st, v) in buf) {
+                    st.clearBindings()
+                    v.forEachIndexed { i, x -> if (x is Long) st.bindLong(i + 1, x) else st.bindString(i + 1, x.toString()) }
+                    st.executeInsert()
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction(); buf.clear() }
+        }
         fun item(id: String, kind: Int, name: String, grp: String, logo: String, url: String, list: String, ord: Int, extra: String = "", tvg: String = "") {
-            item.clearBindings()
-            val g = Cls.group(grp)
-            item.bindString(1, id); item.bindLong(2, kind.toLong()); item.bindString(3, name); item.bindString(4, norm(name)); item.bindString(5, g)
-            item.bindString(6, logo); item.bindString(7, url); item.bindString(8, list); item.bindLong(9, ord.toLong()); item.bindString(10, extra)
-            item.bindString(11, tvg.lowercase()); item.bindLong(12, if (Rules.kids(kind, grp, name)) 1 else 0); item.bindLong(13, if (Rules.adult(grp) || Rules.adultName(name)) 1 else 0)
-            item.bindString(14, if (kind == LIVE) id else Cls.dk(name)); item.bindLong(15, Cls.tags(kind, grp, name).toLong()); item.bindString(16, Cls.plat(grp, name))
-            item.executeInsert(); tick()
+            add(item, id, kind.toLong(), name, norm(name), Cls.group(grp), logo, url, list, ord.toLong(), extra, tvg.lowercase(),
+                if (Rules.kids(kind, grp, name)) 1L else 0L, if (Rules.adult(grp) || Rules.adultName(name)) 1L else 0L,
+                if (kind == LIVE) id else Cls.dk(name), Cls.tags(kind, grp, name).toLong(), Cls.plat(grp, name))
         }
-        fun prog(ch: String, start: Long, stop: Long, title: String, descr: String) {
-            epg.clearBindings(); epg.bindString(1, ch); epg.bindLong(2, start); epg.bindLong(3, stop); epg.bindString(4, title); epg.bindString(5, descr)
-            epg.executeInsert(); tick()
-        }
-        fun ep(sid: String, season: Int, e: Int, name: String, url: String, logo: String) {
-            ep.clearBindings()
-            ep.bindString(1, sid); ep.bindLong(2, season.toLong()); ep.bindLong(3, e.toLong()); ep.bindString(4, name); ep.bindString(5, url); ep.bindString(6, logo)
-            ep.executeInsert(); tick()
-        }
-        fun done() { db.setTransactionSuccessful(); db.endTransaction() }
-        fun fail() { try { db.endTransaction() } catch (_: Exception) {} }
+        fun prog(ch: String, start: Long, stop: Long, title: String, descr: String) = add(epg, ch, start, stop, title, descr)
+        fun ep(sid: String, season: Int, e: Int, name: String, url: String, logo: String) = add(ep, sid, season.toLong(), e.toLong(), name, url, logo)
+        private fun close() { listOf(item, epg, ep).forEach { try { it.close() } catch (_: Exception) {} } }
+        fun done() { flush(); close() }
+        fun fail() { buf.clear(); close() }
+        private companion object { const val BLOCK = 500 }
     }
     fun writer() = Writer(writableDatabase)
 
@@ -363,7 +366,9 @@ class NatDb private constructor(private val appCtx: Context) : SQLiteOpenHelper(
             val out = ArrayList<Prog2>(); while (c.moveToNext()) out.add(Prog2(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3) ?: "")); out }
     }
     fun channelIds(): Set<String> = readableDatabase.rawQuery("SELECT DISTINCT tvg FROM items WHERE kind=0 AND tvg<>''", null).use { c -> val s = HashSet<String>(); while (c.moveToNext()) s.add(c.getString(0)); s }
-    fun clearEpg() { writableDatabase.execSQL("DELETE FROM epg") }
+    fun epgMark(): Long = readableDatabase.rawQuery("SELECT IFNULL(MAX(rowid),0) FROM epg", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+    /** Borra la guía anterior (lo guardado hasta esa marca), cuando la nueva ya llegó */
+    fun clearEpg(mark: Long) { writableDatabase.execSQL("DELETE FROM epg WHERE rowid<=?", arrayOf<Any>(mark)) }
 
     data class Ep(val season: Int, val ep: Int, val name: String, val url: String, val logo: String)
     fun episodes(sid: String): List<Ep> = readableDatabase.rawQuery("SELECT season,ep,name,url,logo FROM eps WHERE sid=? ORDER BY season,ep", arrayOf(sid)).use { c ->
@@ -372,7 +377,9 @@ class NatDb private constructor(private val appCtx: Context) : SQLiteOpenHelper(
 }
 
 private val ACC = Regex("\\p{Mn}+")
-fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(ACC, "").replace(Regex("[^a-z0-9ñ ]+"), " ").replace(Regex("\\s+"), " ").trim()
+private val NOALNUM = Regex("[^a-z0-9ñ ]+")
+private val SPACES = Regex("\\s+")
+fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(ACC, "").replace(NOALNUM, " ").replace(SPACES, " ").trim()
 
 /** Reglas iguales a las de la app: qué es infantil y qué es +18 */
 object Rules {
@@ -411,16 +418,21 @@ object Cls {
         if ('|' in g) g = g.substringAfterLast('|').trim()
         val parts = g.split(';', ',').map { it.trim() }.filter { it.isNotBlank() }
         if (parts.size > 1) g = parts.firstOrNull { it.lowercase() !in SKIP } ?: parts.first()
-        g = g.replace(Regex("^(?i)(vod|pel[ií]culas?|movies?|series)\\s*[-:»>]+\\s*"), "").trim()
+        g = g.replace(G0, "").trim()
         // "DRAMA (DUAL AUDIO)" y "Drama" son la misma categoría; "*(2024) ENGLISH RELEASE*" → "Estrenos 2024 (inglés)"
-        Regex("(?i)\\(?(\\d{4})\\)?\\s*english release").find(g)?.let { return "Estrenos " + it.groupValues[1] + " (inglés)" }
-        g = g.replace(Regex("(?i)\\((dual audio|dual|latino|castellano|subtitulad[ao]s?|sub|esp|español|multi ?audio|hd|fhd|4k|1080p?|720p?)\\)"), "")
-            .replace(Regex("[*★☆•]+"), "").replace(Regex("\\s{2,}"), " ").trim(' ', '-', '|', ':')
+        G1.find(g)?.let { return "Estrenos " + it.groupValues[1] + " (inglés)" }
+        g = g.replace(G2, "")
+            .replace(G3, "").replace(G4, " ").trim(' ', '-', '|', ':')
         // TODO EN MAYÚSCULAS → Primera en mayúscula
         if (g.length > 3 && g == g.uppercase() && g.any { it.isLetter() }) g = g.lowercase().replaceFirstChar { it.uppercase() }
         TR[g.lowercase()]?.let { return it }
         return g.ifBlank { "Otros" }
     }
+    private val G0 = Regex("^(?i)(vod|pel[ií]culas?|movies?|series)\\s*[-:»>]+\\s*")
+    private val G1 = Regex("(?i)\\(?(\\d{4})\\)?\\s*english release")
+    private val G2 = Regex("(?i)\\((dual audio|dual|latino|castellano|subtitulad[ao]s?|sub|esp|español|multi ?audio|hd|fhd|4k|1080p?|720p?)\\)")
+    private val G3 = Regex("[*★☆•]+")
+    private val G4 = Regex("\\s{2,}")
     /** Clave para juntar repetidos: título limpio + año */
     fun dk(name: String): String { val (t, y) = NatTmdb.clean(name); return norm(t) + "|" + y }
     private val ANI = Regex("(?i)\\b(anime|animes|crunchyroll|shonen|shounen|isekai|manga)\\b")

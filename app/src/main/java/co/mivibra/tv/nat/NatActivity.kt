@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.border
 import androidx.compose.ui.composed
@@ -68,7 +70,7 @@ class NatActivity : ComponentActivity() {
         // No abrió desde tu lista: como en el celular, se busca en tus otras listas y en tus addons
         if (o.optBoolean("failed")) { NatFallback.run(this, p.item, q); return@registerForActivityResult }
         val pos = o.optLong("position"); val dur = o.optLong("duration")
-        Thread {
+        bg {
             val db = NatDb.get(this)
             db.saveProgress(p.item, q.first, q.third, pos, dur)
             if (pos > 15_000) db.addHist(p.item, q.third)
@@ -110,6 +112,17 @@ class NatActivity : ComponentActivity() {
     }
     override fun onDestroy() { super.onDestroy(); NatPlay.launch = null; open = false }
 }
+
+/** Trabajo en segundo plano que nunca cierra la app: si algo falla (base ocupada, disco lleno, dato raro) queda el valor por defecto */
+suspend fun <T> io(def: T, f: () -> T): T = withContext(Dispatchers.IO) { try { f() } catch (e: Exception) { android.util.Log.w("MiVibra", e); def } }
+fun bg(f: () -> Unit) = Thread { try { f() } catch (e: Exception) { android.util.Log.w("MiVibra", e) } }
+
+/** Dónde estaba el control antes de abrir una ficha: al cerrarla vuelve a esa misma tarjeta (antes saltaba al menú) */
+object LastFocus { var cur: FocusRequester? = null; var back: FocusRequester? = null }
+private fun Modifier.backHere(): Modifier = composed { val fr = remember { FocusRequester() }; focusRequester(fr).onFocusChanged { if (it.isFocused) LastFocus.cur = fr } }
+/** La ficha tapa la pantalla: el control no se sale hacia lo que quedó detrás */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.keepFocus(): Modifier = focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()
 
 /** Lo que se está reproduciendo (para guardar «Continuar viendo» al volver del reproductor) */
 object NatPlay {
@@ -163,26 +176,27 @@ private fun NatApp(onClose: () -> Unit) {
     var askAdult by remember { mutableStateOf(false) }
     var askCreate by remember { mutableStateOf(false) }
     fun reload(force: Boolean) {
+        if (NatLoader.busy) { if (force) android.widget.Toast.makeText(ctx, "Ya se están actualizando tus listas", android.widget.Toast.LENGTH_SHORT).show(); return }
         scope.launch {
             loading = "Preparando…"
             // Lo primero que llega ya se muestra (no espera a que terminen todas las listas)
             // Si ya había contenido no se redibuja nada al terminar (antes la pantalla se reiniciaba sola mientras la usabas)
-            val had = withContext(Dispatchers.IO) { NatDb.get(ctx).let { d -> d.count(NatDb.MOVIE) + d.count(NatDb.LIVE) + d.count(NatDb.SERIES) } } > 0
+            val had = io(0) { NatDb.get(ctx).let { d -> d.count(NatDb.MOVIE) + d.count(NatDb.LIVE) + d.count(NatDb.SERIES) } } > 0
             var first = !had
             // Con contenido guardado todo aparece de una vez y la actualización va por detrás, sin avisos en pantalla
             if (had && !force) loading = ""
             NatLoader.onPart = { scope.launch { if (first) { first = false; ver++ } } }
-            errors = withContext(Dispatchers.IO) { NatLoader.load(ctx, force) { t -> scope.launch { if (!had || force) loading = t } } }.let { e -> if (had && !force) emptyList() else e }
+            errors = io(listOf("No se pudieron actualizar las listas")) { NatLoader.load(ctx, force) { t -> scope.launch { if (!had || force) loading = t } } }.let { e -> if (had && !force) emptyList() else e }
             NatLoader.onPart = null
             loading = ""; if (!had || force) ver++
             // La guía va después, sin apurar: las filas ya se pueden usar
-            if (withContext(Dispatchers.IO) { NatEpg.stale(ctx) }) { withContext(Dispatchers.IO) { NatEpg.load(ctx) { } } }
+            if (io(false) { NatEpg.stale(ctx) }) io(Unit) { NatEpg.load(ctx) { } }
         }
     }
     // Categorías automáticas: se marcan una vez por título en segundo plano; al terminar aparecen las filas
     LaunchedEffect(ver) { withContext(Dispatchers.IO) { try { NatLoader.importWebFavs(ctx) } catch (_: Exception) {} }; NatPlay.tick.intValue++
         val n = withContext(Dispatchers.IO) { try { NatDb.get(ctx).ensureGen() } catch (_: Exception) { 0 } }; if (n > 0) { NatLoader.changed(ctx); NatLoader.keyVer.intValue++ } }
-    LaunchedEffect(Unit) { if (NatLoader.needsLoad(ctx)) reload(false) else if (withContext(Dispatchers.IO) { NatEpg.stale(ctx) }) { withContext(Dispatchers.IO) { NatEpg.load(ctx) { } } } }
+    LaunchedEffect(Unit) { if (io(false) { NatLoader.needsLoad(ctx) }) reload(false) else if (io(false) { NatEpg.stale(ctx) }) io(Unit) { NatEpg.load(ctx) { } } }
     // Perfil elegido: qué se ve (infantil / +18) y de quién son Continuar viendo y Mi lista
     LaunchedEffect(who, adult) { val w = who ?: return@LaunchedEffect; NatDb.get(ctx).pid = w.id; NatDb.get(ctx).kidsOnly = w.kids; NatDb.get(ctx).adultOk = adult && !w.kids; ver++ }
     if (who == null) {
@@ -198,14 +212,16 @@ private fun NatApp(onClose: () -> Unit) {
     // Atrás en el Inicio sale de la app (antes dejaba ver la versión normal que está detrás)
     val act = ctx as? android.app.Activity
     BackHandler(enabled = true) { if (coll != null) coll = null else if (series != null) series = null else if (detail != null) detail = null else if (tab != 0) tab = 0 else act?.moveTaskToBack(true) }
-    val go: (NatDb.Item) -> Unit = { open(ctx, it, onSeries = { s -> series = s }, onMovie = { m -> detail = m }) }
+    val go: (NatDb.Item) -> Unit = { if (detail == null && series == null) LastFocus.back = LastFocus.cur; open(ctx, it, onSeries = { s -> series = s }, onMovie = { m -> detail = m }) }
 
     val navFirst = remember { FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); try { navFirst.requestFocus() } catch (_: Exception) {} }
+    // Al cerrar una ficha el control vuelve a la tarjeta desde donde se abrió
+    LaunchedEffect(detail, series) { if (detail == null && series == null) LastFocus.back?.let { f -> LastFocus.back = null; kotlinx.coroutines.delay(60); try { f.requestFocus() } catch (_: Exception) {} } }
     MaterialTheme(colorScheme = darkColorScheme(primary = ACCENT, surface = BG, background = BG)) {
         Box(Modifier.fillMaxSize().background(BG).background(Brush.radialGradient(listOf(ACCENT.copy(alpha = .16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(200f, 0f), radius = 1100f))) {
             Row(Modifier.fillMaxSize()) {
-                SideBar(NAV, sel = coll ?: tab.toString(), onPick = { n ->
+                SideBar(if (me.kids) NAV.filter { it.key != "adult" } else NAV, sel = coll ?: tab.toString(), onPick = { n ->
                     More.cur.value = null
                     when {
                         n.key.startsWith("web:") -> openWeb(ctx, n.key.removePrefix("web:"), me.id)   // Música, Juegos… de la app
@@ -352,15 +368,22 @@ private fun Empty() {
     }
 }
 
+/** Mientras una fila se lee ocupa su sitio. Antes medía cero y la pantalla pedía las 40 filas a la vez: por eso se trababa al abrir */
+@Composable
+private fun RowGap(title: String) {
+    Column(Modifier.padding(top = 14.dp).fillMaxWidth().height(260.dp)) { Text(title, color = Color(0x66FFFFFF), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp)) }
+}
+
 @Composable
 private fun CatRow(kind: Int, grp: String, title: String, onOpen: (NatDb.Item) -> Unit) {
     val ctx = LocalContext.current
-    var items by remember { mutableStateOf<List<NatDb.Item>>(emptyList()) }
+    var got by remember { mutableStateOf<List<NatDb.Item>?>(null) }
     val t = if (kind == -1 || kind == -2) NatPlay.tick.intValue else 0   // Mi lista y Continuar viendo se actualizan solos
     LaunchedEffect(kind, grp, t) {
-        items = withContext(Dispatchers.IO) { val db = NatDb.get(ctx); when { kind == -1 -> db.progress(30).map { it.item }; kind == -2 -> db.favs(); kind == -3 -> db.estrenos(NatDb.MOVIE, 30); kind == -4 -> db.estrenos(NatDb.SERIES, 30)
+        got = io(emptyList()) { val db = NatDb.get(ctx); when { kind == -1 -> db.progress(30).map { it.item }; kind == -2 -> db.favs(); kind == -3 -> db.estrenos(NatDb.MOVIE, 30); kind == -4 -> db.estrenos(NatDb.SERIES, 30)
             kind <= -100 -> db.byTag(-100 - kind, 30); grp.isEmpty() -> db.latest(kind, 30); else -> db.byGroup(kind, grp, 30) } }
     }
+    val items = got ?: run { RowGap(title); return }
     if (items.isEmpty()) return
     Column(Modifier.padding(top = 14.dp)) {
         Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
@@ -379,12 +402,12 @@ private fun Poster(it: NatDb.Item, onOpen: (NatDb.Item) -> Unit) {
     val w = if (live) 168.dp else 112.dp; val h = if (live) 94.dp else 168.dp
     val ctx = LocalContext.current
     var img by remember(it.id) { mutableStateOf(it.logo) }
-    if (img.isBlank() && !live) LaunchedEffect(it.id) { withContext(Dispatchers.IO) { NatTmdb.info(ctx, it) }?.poster?.takeIf { p -> p.isNotBlank() }?.let { p -> img = p } }
+    if (img.isBlank() && !live) LaunchedEffect(it.id) { io(null) { NatTmdb.info(ctx, it) }?.poster?.takeIf { p -> p.isNotBlank() }?.let { p -> img = p } }
     val year = Regex("\\((19|20)\\d{2}\\)").find(it.name)?.value?.trim('(', ')')
     val sub = if (live) it.grp else listOfNotNull(year, if (it.kind == NatDb.SERIES) "Serie" else "Película").joinToString(" · ")
     Surface(
         onClick = { onOpen(it) },
-        modifier = Modifier.width(w),
+        modifier = Modifier.width(w).backHere(),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x12FFFFFF), focusedContainerColor = Color(0x26FFFFFF)),
         border = ClickableSurfaceDefaults.border(border = Border(androidx.compose.foundation.BorderStroke(1.dp, Color(0x1AFFFFFF))),
@@ -439,7 +462,7 @@ private fun GroupGrid(kind: Int, grp: String, onOpen: (NatDb.Item) -> Unit, onBa
     var items by remember(grp) { mutableStateOf<List<NatDb.Item>>(emptyList()) }
     var order by remember(grp) { mutableStateOf("year") }
     var limit by remember(grp, order) { mutableIntStateOf(120) }
-    LaunchedEffect(grp, limit, order) { items = withContext(Dispatchers.IO) { NatDb.get(ctx).byGroup(kind, grp, limit, 0, order) } }
+    LaunchedEffect(grp, limit, order) { items = io(items) { NatDb.get(ctx).byGroup(kind, grp, limit, 0, order) } }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
             Pill("‹ Volver", false) { onBack() }
@@ -467,7 +490,7 @@ private fun SearchScreen(onOpen: (NatDb.Item) -> Unit) {
     LaunchedEffect(q) {
         kotlinx.coroutines.delay(250)
         ctx.getSharedPreferences("nat", 0).edit().putString("q", q).apply()
-        res = if (q.trim().length < 2) emptyList() else withContext(Dispatchers.IO) { NatDb.get(ctx).search(q) }
+        res = if (q.trim().length < 2) emptyList() else io(emptyList()) { NatDb.get(ctx).search(q) }
         // También en tus addons (lo que no está en sus primeras páginas), un poco después para no frenar al escribir
         add = null
         if (q.trim().length >= 3) { kotlinx.coroutines.delay(700); val have = res.map { NatTmdb.clean(it.name).first.lowercase() }.toSet()
@@ -500,7 +523,7 @@ private fun SearchScreen(onOpen: (NatDb.Item) -> Unit) {
             val ad = add
             if (!ad.isNullOrEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("En tus addons", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp)) }
-                itemsIndexed(ad, key = { _, it -> "ad:" + it.id }) { _, it -> Poster(it, onOpen) }
+                itemsIndexed(ad, key = { i, it -> "ad:" + it.id + "#" + i }) { _, it -> Poster(it, onOpen) }
             }
             if (res.isEmpty() && ad != null && ad.isEmpty() && q.trim().length >= 3)
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("Sin resultados en tus listas ni en tus addons.", color = Color(0xFFB8BCC4), fontSize = 16.sp) }
@@ -513,7 +536,7 @@ private fun SearchScreen(onOpen: (NatDb.Item) -> Unit) {
 private fun useInfo(it: NatDb.Item): NatTmdb.Info? {
     val ctx = LocalContext.current
     var info by remember(it.id) { mutableStateOf<NatTmdb.Info?>(null) }
-    LaunchedEffect(it.id) { info = withContext(Dispatchers.IO) { NatTmdb.info(ctx, it) } }
+    LaunchedEffect(it.id) { info = io(null) { NatTmdb.info(ctx, it) } }
     return info
 }
 
@@ -541,8 +564,8 @@ private fun Facts(info: NatTmdb.Info?, fallback: String) {
 private fun FavPill(it: NatDb.Item) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var fav by remember(it.id) { mutableStateOf(false) }
-    LaunchedEffect(it.id) { fav = withContext(Dispatchers.IO) { NatDb.get(ctx).isFav(it.id) } }
-    Pill(if (fav) "✓ En Mi lista" else "+ Mi lista", fav) { scope.launch { fav = withContext(Dispatchers.IO) { NatDb.get(ctx).toggleFav(it) }; NatPlay.tick.intValue++
+    LaunchedEffect(it.id) { fav = io(false) { NatDb.get(ctx).isFav(it.id) } }
+    Pill(if (fav) "✓ En Mi lista" else "+ Mi lista", fav) { scope.launch { fav = io(fav) { NatDb.get(ctx).toggleFav(it) }; NatPlay.tick.intValue++
         android.widget.Toast.makeText(ctx, if (fav) "Agregado a Mi lista" else "Quitado de Mi lista", android.widget.Toast.LENGTH_SHORT).show() } }
 }
 
@@ -552,10 +575,12 @@ private fun DetailScreen(m: NatDb.Item, onClose: () -> Unit, onOpen: (NatDb.Item
     val info = useInfo(m)
     var prog by remember(m.id) { mutableStateOf<NatDb.Prog?>(null) }
     val tick by NatPlay.tick
-    LaunchedEffect(m.id, tick) { prog = withContext(Dispatchers.IO) { NatDb.get(ctx).progressOf(m.id) } }
+    LaunchedEffect(m.id, tick) { prog = io(null) { NatDb.get(ctx).progressOf(m.id) } }
     val first = remember { FocusRequester() }
     LaunchedEffect(m.id) { kotlinx.coroutines.delay(50); try { first.requestFocus() } catch (_: Exception) {} }
-    Box(Modifier.fillMaxSize()) {
+    // Atrás cierra la ficha y nada más (antes, desde Anime o Novelas, cerraba la sección y dejaba la ficha encima del Inicio)
+    BackHandler { onClose() }
+    Box(Modifier.fillMaxSize().keepFocus()) {
         Backdrop(info)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 40.dp), verticalAlignment = Alignment.Top) {
@@ -583,7 +608,7 @@ private fun DetailScreen(m: NatDb.Item, onClose: () -> Unit, onOpen: (NatDb.Item
                 }
                 // Otras fuentes del mismo título (otra lista o calidad)
                 var src by remember(m.id) { mutableStateOf<List<NatDb.Item>>(emptyList()) }
-                LaunchedEffect(m.id) { src = withContext(Dispatchers.IO) { NatDb.get(ctx).sources(m) }.filter { s -> s.id != m.id } }
+                LaunchedEffect(m.id) { src = io(emptyList()) { NatDb.get(ctx).sources(m) }.filter { s -> s.id != m.id } }
                 if (src.isNotEmpty()) Row(Modifier.padding(top = 12.dp)) {
                     Text("Otras fuentes:", color = Color(0xFFA39C94), fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp, top = 8.dp))
                     src.take(5).forEachIndexed { i, s -> Pill("Fuente " + (i + 2) + (s.grp.takeIf { g -> g.isNotBlank() }?.let { g -> " · " + g.take(14) } ?: ""), false) { play(ctx, listOf(Triple(s.url, s.name, s.grp)), 0, false, m) } }
@@ -615,7 +640,7 @@ private fun SeriesScreen(s: NatDb.Item, onClose: () -> Unit) {
     val playBtn = remember { FocusRequester() }
     val info = useInfo(s)
     var epInfo by remember(s.id, season) { mutableStateOf<Map<Int, NatTmdb.EpInfo>>(emptyMap()) }
-    LaunchedEffect(info?.id, season) { val i = info ?: return@LaunchedEffect; if (season >= 0) epInfo = withContext(Dispatchers.IO) { NatTmdb.season(ctx, i, season) } }
+    LaunchedEffect(info?.id, season) { val i = info ?: return@LaunchedEffect; if (season >= 0) epInfo = io(emptyMap()) { NatTmdb.season(ctx, i, season) } }
     var tick by remember { mutableIntStateOf(0) }
     val prog = remember(s.id, tick) { NatDb.get(ctx).progressOf(s.id) }
     BackHandler { onClose() }
@@ -625,7 +650,7 @@ private fun SeriesScreen(s: NatDb.Item, onClose: () -> Unit) {
     val shown = list.orEmpty().filter { it.season == season }
     fun epTitle(e: NatDb.Ep) = epInfo[e.ep]?.name?.takeIf { it.isNotBlank() && !it.matches(Regex("(?i)(episodio|episode|cap[ií]tulo) ?\\d+")) } ?: e.name.ifBlank { "Episodio ${e.ep}" }
     fun playFrom(l: List<NatDb.Ep>, i: Int) = play(ctx, l.map { Triple(it.url, s.name, "T${it.season} · E${it.ep} " + epTitle(it)) }, i, false, s)
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().keepFocus()) {
         Backdrop(info)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 30.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item(key = "head") {
@@ -655,7 +680,7 @@ private fun SeriesScreen(s: NatDb.Item, onClose: () -> Unit) {
                     Spacer(Modifier.width(10.dp))
                     FavPill(s)
                     if (info != null) Pill("▶ Tráiler", false) {
-                        Thread { val id = NatTmdb.trailer(ctx, info); android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        bg { val id = NatTmdb.trailer(ctx, info); android.os.Handler(android.os.Looper.getMainLooper()).post {
                             val u = if (id.isNotBlank()) "https://www.youtube.com/watch?v=$id" else "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(info.title + " tráiler", "UTF-8")
                             try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (_: Exception) {} } }.start()
                     }
@@ -675,7 +700,7 @@ private fun SeriesScreen(s: NatDb.Item, onClose: () -> Unit) {
                     }
                 }
             }
-            itemsIndexed(shown, key = { _, e -> "e" + e.season + "_" + e.ep + "_" + e.url.hashCode() }) { i, e ->
+            itemsIndexed(shown, key = { i, e -> "e" + e.season + "_" + e.ep + "_" + i }) { i, e ->
                 val ti = epInfo[e.ep]
                 var foc by remember { mutableStateOf(false) }
                 Surface(onClick = { playFrom(shown, i) }, modifier = Modifier.fillMaxWidth().widthIn(max = 1000.dp).onFocusChanged { foc = it.isFocused },
@@ -710,7 +735,7 @@ private fun open(ctx: android.content.Context, it: NatDb.Item, onSeries: (NatDb.
     if (it.kind == NatDb.MOVIE) { onMovie(it); return }
     if (it.kind == NatDb.LIVE) {
         // En vivo: la cola es la categoría (arriba/abajo cambia de canal en el reproductor)
-        Thread {
+        bg {
             val db = NatDb.get(ctx)
             val g = db.byGroup(NatDb.LIVE, it.grp, 400).let { l -> if (l.any { x -> x.id == it.id }) l else listOf(it) + l }
             val idx = g.indexOfFirst { x -> x.id == it.id }.coerceAtLeast(0)
@@ -722,8 +747,8 @@ private fun open(ctx: android.content.Context, it: NatDb.Item, onSeries: (NatDb.
 
 /** Continuar viendo: abre justo donde quedaste (series: con los capítulos siguientes en la cola) */
 private fun resume(ctx: android.content.Context, it: NatDb.Item) {
-    Thread {
-        val p = NatDb.get(ctx).progressOf(it.id) ?: return@Thread
+    bg {
+        val p = NatDb.get(ctx).progressOf(it.id) ?: return@bg
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         if (it.kind == NatDb.SERIES) {
             val eps = try { NatLoader.episodes(ctx, it) } catch (_: Exception) { emptyList() }
@@ -740,7 +765,7 @@ private fun play(ctx: android.content.Context, q: List<Triple<String, String, St
     if (sel != null && sel.first.startsWith("stremio:") && ctx is android.app.Activity) { SourcePicker.open(ctx, sel, live, item, startMs); return }
     if (sel != null && sel.first.startsWith("stremio:")) {
         android.widget.Toast.makeText(ctx, "Buscando enlaces en tus addons…", android.widget.Toast.LENGTH_SHORT).show()
-        Thread {
+        bg {
             val s = try { NatStremio.streams(ctx, sel.first) } catch (_: Exception) { emptyList() }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 if (s.isEmpty()) android.widget.Toast.makeText(ctx, "Ningún addon dio un enlace directo para este título", android.widget.Toast.LENGTH_LONG).show()
@@ -906,12 +931,12 @@ private fun LiveScreen(onOpen: (NatDb.Item) -> Unit) {
     LaunchedEffect(q, finding) {
         if (!finding || q.trim().length < 2) { found = null; return@LaunchedEffect }
         kotlinx.coroutines.delay(250)
-        found = withContext(Dispatchers.IO) { NatDb.get(ctx).search(q, 300, NatDb.LIVE) }
+        found = io(emptyList()) { NatDb.get(ctx).search(q, 300, NatDb.LIVE) }
     }
     LaunchedEffect(finding) { if (finding) { kotlinx.coroutines.delay(60); try { qf.requestFocus() } catch (_: Exception) {} } }
     if (finding) BackHandler { finding = false; q = "" }
-    LaunchedEffect(Unit) { groups = (Mem.m["groups:${NatDb.LIVE}"] as? List<Pair<String, Int>>) ?: withContext(Dispatchers.IO) { NatDb.get(ctx).groups(NatDb.LIVE) }.also { Mem.m["groups:${NatDb.LIVE}"] = it }; if (sel.isEmpty()) sel = groups.firstOrNull()?.first.orEmpty() }
-    LaunchedEffect(sel, limit) { if (sel.isNotEmpty()) items = withContext(Dispatchers.IO) { NatDb.get(ctx).byGroup(NatDb.LIVE, sel, limit) } }
+    LaunchedEffect(Unit) { groups = (Mem.m["groups:${NatDb.LIVE}"] as? List<Pair<String, Int>>) ?: io(emptyList<Pair<String, Int>>()) { NatDb.get(ctx).groups(NatDb.LIVE) }.also { Mem.m["groups:${NatDb.LIVE}"] = it }; if (sel.isEmpty()) sel = groups.firstOrNull()?.first.orEmpty() }
+    LaunchedEffect(sel, limit) { if (sel.isNotEmpty()) items = io(items) { NatDb.get(ctx).byGroup(NatDb.LIVE, sel, limit) } }
     if (groups.isEmpty()) { Empty(); return }
     // Ventana: desde la media hora actual, 3 horas
     val from = remember { val n = System.currentTimeMillis(); n - n % (30 * 60_000L) }
@@ -951,7 +976,7 @@ private fun LiveScreen(onOpen: (NatDb.Item) -> Unit) {
 private fun EpgRow(ch: NatDb.Item, num: Int, from: Long, onOpen: (NatDb.Item) -> Unit) {
     val ctx = LocalContext.current
     var pr by remember(ch.id) { mutableStateOf<List<NatDb.Prog2>>(emptyList()) }
-    LaunchedEffect(ch.id) { pr = withContext(Dispatchers.IO) { val db = NatDb.get(ctx); db.window(db.tvgOf(ch.id), from, from + SPAN) } }
+    LaunchedEffect(ch.id) { pr = io(emptyList()) { val db = NatDb.get(ctx); db.window(db.tvgOf(ch.id), from, from + SPAN) } }
     var foc by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     Surface(onClick = { onOpen(ch) }, modifier = Modifier.fillMaxWidth().height(64.dp).onFocusChanged { foc = it.isFocused },
@@ -999,7 +1024,7 @@ private fun EpgRow(ch: NatDb.Item, num: Int, from: Long, onOpen: (NatDb.Item) ->
 private fun FavScreen(onOpen: (NatDb.Item) -> Unit) {
     val ctx = LocalContext.current
     var items by remember { mutableStateOf<List<NatDb.Item>>(emptyList()) }
-    LaunchedEffect(Unit) { items = withContext(Dispatchers.IO) { NatDb.get(ctx).favs() } }
+    LaunchedEffect(Unit) { items = io(emptyList()) { NatDb.get(ctx).favs() } }
     if (items.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Todavía no tienes nada en Mi lista. En la ficha de una película o serie toca «+ Mi lista».", color = Color(0xFFB8BCC4), fontSize = 18.sp) }; return }
     LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, end = 30.dp, bottom = 60.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1049,7 +1074,7 @@ private fun CollectionScreen(k: String, onOpen: (NatDb.Item) -> Unit, onKey: (St
             k == "plat" -> {
                 // Plataformas detectadas en tus listas, con su logo
                 var plats by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-                LaunchedEffect(Unit) { plats = (Mem.m["plats"] as? List<Pair<String, Int>>) ?: withContext(Dispatchers.IO) { NatDb.get(ctx).platforms() }.also { Mem.m["plats"] = it } }
+                LaunchedEffect(Unit) { plats = (Mem.m["plats"] as? List<Pair<String, Int>>) ?: io(emptyList<Pair<String, Int>>()) { NatDb.get(ctx).platforms() }.also { Mem.m["plats"] = it } }
                 val loader = remember { coil.ImageLoader.Builder(ctx).components { add(coil.decode.SvgDecoder.Factory()) }.build() }
                 if (plats.isEmpty()) Text("Tus listas no traen categorías de plataformas (Netflix, Disney+, Max…).", color = Color(0xFFB8BCC4), fontSize = 17.sp, modifier = Modifier.padding(top = 30.dp))
                 LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, end = 40.dp, bottom = 60.dp),
@@ -1080,7 +1105,7 @@ private fun CollectionScreen(k: String, onOpen: (NatDb.Item) -> Unit, onKey: (St
                 var finding by remember(k) { mutableStateOf(false) }
                 if (finding) { SectionSearch(title.lowercase(), { q -> NatDb.get(ctx).search(q, 200, -1, tag).let { l -> val have = l.map { NatTmdb.clean(it.name).first.lowercase() }.toSet(); l + (if (q.trim().length >= 3) (try { NatStremio.search(ctx, q.trim()) } catch (_: Exception) { emptyList() }).filter { NatTmdb.clean(it.name).first.lowercase() !in have } else emptyList()) } }, onOpen, tag = tag) { finding = false }; return@Column }
                 var groups by remember(k) { mutableStateOf<List<Pair<String, Int>>?>(null) }
-                LaunchedEffect(k) { groups = withContext(Dispatchers.IO) { NatDb.get(ctx).tagGroups(tag) } }
+                LaunchedEffect(k) { groups = io(emptyList()) { NatDb.get(ctx).tagGroups(tag) } }
                 val g = groups
                 if (g != null && g.isEmpty()) Text("Tus listas no traen contenido de esta sección.", color = Color(0xFFB8BCC4), fontSize = 17.sp, modifier = Modifier.padding(top = 30.dp))
                 LazyColumn(contentPadding = PaddingValues(bottom = 60.dp)) {
@@ -1098,7 +1123,7 @@ private fun CollectionScreen(k: String, onOpen: (NatDb.Item) -> Unit, onKey: (St
 /** Fila con título que se llena desde la base solo cuando aparece en pantalla */
 @Composable
 private fun FetchRow(title: String, onOpen: (NatDb.Item) -> Unit, onAll: (() -> Unit)? = null, ck: String = title, load: (Int) -> List<NatDb.Item>) {
-    val items = memo("row:$ck", emptyList<NatDb.Item>()) { load(ROW) }
+    val items = memo<List<NatDb.Item>?>("row:$ck", null) { try { load(ROW) } catch (_: Exception) { emptyList() } } ?: run { RowGap(title); return }
     if (items.isEmpty()) return
     Column(Modifier.padding(top = 14.dp)) {
         Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
@@ -1119,7 +1144,7 @@ private fun MoreGrid(r: MoreReq, onOpen: (NatDb.Item) -> Unit, onBack: () -> Uni
     var limit by remember(r) { mutableIntStateOf(120) }
     var items by remember(r) { mutableStateOf<List<NatDb.Item>>(emptyList()) }
     BackHandler { onBack() }
-    LaunchedEffect(r, limit) { items = withContext(Dispatchers.IO) { r.load(limit) } }
+    LaunchedEffect(r, limit) { items = io(items) { r.load(limit) } }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
             Pill("‹ Volver", false) { onBack() }
@@ -1149,12 +1174,13 @@ fun <T> memo(key: String, empty: T, load: () -> T): T {
     LaunchedEffect(key) {
         // Guardado y vigente (las listas no han cambiado desde entonces): no se vuelve a pedir nada
         if (!Mem.m.containsKey(key)) {
-            val r = withContext(Dispatchers.IO) { load() }
+            val r = io(empty) { load() }
             // lo vacío no se guarda (p. ej. el Top 10 antes de tener la clave de TMDB)
             if (r != null && !(r is Collection<*> && r.isEmpty()) && !(r is String && r.isEmpty())) {
                 Mem.m[key] = r as Any
                 withContext(Dispatchers.IO) { try { Snap.write(ctx, key, r) } catch (_: Exception) {} }
-            }
+            // Fila vacía: se recuerda mientras la app está abierta (no se vuelve a pedir cada vez que pasa por la pantalla)
+            } else if (r is Collection<*> && key.startsWith("row:") && !NatLoader.busy) Mem.m[key] = r as Any
             v = r
         }
     }
@@ -1217,10 +1243,10 @@ private fun RatePill(it: NatDb.Item) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var stars by remember(it.id) { mutableIntStateOf(0) }
     var open by remember { mutableStateOf(false) }
-    LaunchedEffect(it.id) { stars = withContext(Dispatchers.IO) { NatDb.get(ctx).rating(it) } }
+    LaunchedEffect(it.id) { stars = io(0) { NatDb.get(ctx).rating(it) } }
     if (!open) Pill(if (stars > 0) "★".repeat(stars) else "☆ Calificar", stars > 0) { open = true }
     else Row {
-        (1..5).forEach { n -> Pill(if (n <= stars) "★" else "☆", n <= stars) { stars = n; open = false; scope.launch { withContext(Dispatchers.IO) { NatDb.get(ctx).rate(it, n) } } } }
+        (1..5).forEach { n -> Pill(if (n <= stars) "★" else "☆", n <= stars) { stars = n; open = false; scope.launch { io(Unit) { NatDb.get(ctx).rate(it, n) } } } }
     }
 }
 
@@ -1229,7 +1255,7 @@ private fun RatePill(it: NatDb.Item) {
 private fun CastRow(info: NatTmdb.Info) {
     val ctx = LocalContext.current
     var people by remember(info.id) { mutableStateOf<List<NatTmdb.Person>>(emptyList()) }
-    LaunchedEffect(info.id) { people = withContext(Dispatchers.IO) { NatTmdb.cast(ctx, info) } }
+    LaunchedEffect(info.id) { people = io(emptyList()) { NatTmdb.cast(ctx, info) } }
     if (people.isEmpty()) return
     Column(Modifier.padding(top = 14.dp)) {
         Text("Actores y actrices", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
@@ -1270,11 +1296,12 @@ private fun Greeting(name: String) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun Moments(onGo: (String) -> Unit) {
+    val h = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val list = listOf(
-        listOf("tab:1", "Mañana informativa", "Noticias en vivo"), listOf("tab:2", "Noche de películas", "Películas para ver"),
-        listOf("tag:${Cls.KIDS}", "Hora de los niños", "Contenido infantil"), listOf("web:nav|games", "Juegos", "Consolas y juegos"),
+        listOf("tab:1", if (h in 5..11) "Mañana informativa" else "En vivo", "Noticias y canales"), listOf("tab:2", if (h in 5..11) "Películas" else if (h in 12..17) "Tarde de películas" else "Noche de películas", "Películas para ver"),
+        listOf("tag:${Cls.KIDS}", "Hora de los niños", "Contenido infantil"), listOf("games", "Juegos", "Consolas y juegos"),
         listOf("tag:${Cls.ANIME}", "Anime", "Series y películas"), listOf("tag:${Cls.NOVELA}", "Novelas", "Para seguir"), listOf("plat", "Plataformas", "Netflix, Disney+, Max…"))
-    val icons = mapOf("tab:1" to Ic.live, "tab:2" to Ic.movie, "tag:${Cls.KIDS}" to Ic.kids, "web:nav|games" to Ic.games, "tag:${Cls.ANIME}" to Ic.anime, "tag:${Cls.NOVELA}" to Ic.novela, "plat" to Ic.star)
+    val icons = mapOf("tab:1" to Ic.live, "tab:2" to Ic.movie, "tag:${Cls.KIDS}" to Ic.kids, "games" to Ic.games, "tag:${Cls.ANIME}" to Ic.anime, "tag:${Cls.NOVELA}" to Ic.novela, "plat" to Ic.star)
     LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 14.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(list) { (k, t, sub) ->
             var foc by remember { mutableStateOf(false) }
@@ -1320,7 +1347,7 @@ private fun Top10Row(tv: Boolean, onOpen: (NatDb.Item) -> Unit) {
         Text(if (tv) "Top 10 series de hoy" else "Top 10 películas de hoy", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
         LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(list, key = { _, p -> p.first.id }) { i, (it, t) ->
-                Surface(onClick = { onOpen(it) }, modifier = Modifier.size(220.dp, 124.dp),
+                Surface(onClick = { onOpen(it) }, modifier = Modifier.size(220.dp, 124.dp).backHere(),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF1A1C21), focusedContainerColor = Color(0xFF1A1C21)),
                     border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, ACCENT))),
@@ -1369,14 +1396,14 @@ private fun ContinueRow() {
     val ctx = LocalContext.current
     var list by remember { mutableStateOf<List<NatDb.Prog>>(emptyList()) }
     val tick = NatPlay.tick.intValue
-    LaunchedEffect(tick) { list = withContext(Dispatchers.IO) { NatWebHist.continueList(ctx) } }
+    LaunchedEffect(tick) { list = io(emptyList()) { NatWebHist.continueList(ctx) } }
     if (list.isEmpty()) return
     Column(Modifier.padding(top = 16.dp)) {
         Text("Continuar viendo", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
         LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(list, key = { it.item.id }) { p ->
                 var img by remember(p.item.id) { mutableStateOf(p.item.logo) }
-                LaunchedEffect(p.item.id) { withContext(Dispatchers.IO) { NatTmdb.info(ctx, p.item) }?.backdrop?.takeIf { b -> b.isNotBlank() }?.let { b -> img = b } }
+                LaunchedEffect(p.item.id) { io(null) { NatTmdb.info(ctx, p.item) }?.backdrop?.takeIf { b -> b.isNotBlank() }?.let { b -> img = b } }
                 Surface(onClick = { if (p.item.id.startsWith("w:")) play(ctx, listOf(Triple(p.playUrl, p.item.name, p.playTitle)), 0, false, p.item, p.pos) else resume(ctx, p.item) }, modifier = Modifier.width(250.dp),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x12FFFFFF), focusedContainerColor = Color(0x26FFFFFF)),
@@ -1432,14 +1459,14 @@ private fun SectionSearch(what: String, search: (String) -> List<NatDb.Item>, on
     var auto by remember(what) { mutableStateOf<List<String>>(emptyList()) }
     val fr = remember { FocusRequester() }
     BackHandler { onClose() }
-    LaunchedEffect(what) { popular = withContext(Dispatchers.IO) { SearchSug.popular(ctx, kind, tag) } }
+    LaunchedEffect(what) { popular = io(emptyList()) { SearchSug.popular(ctx, kind, tag) } }
     LaunchedEffect(q) {
         res = null; auto = emptyList()
         val t = q.trim(); if (t.isEmpty()) return@LaunchedEffect
         kotlinx.coroutines.delay(150)
-        auto = withContext(Dispatchers.IO) { SearchSug.auto(ctx, t, kind, tag) }
+        auto = io(emptyList()) { SearchSug.auto(ctx, t, kind, tag) }
         if (t.length < 2) return@LaunchedEffect
-        kotlinx.coroutines.delay(150); res = withContext(Dispatchers.IO) { search(q) }
+        kotlinx.coroutines.delay(150); res = io(emptyList()) { search(q) }
         if (t.length >= 3 && !res.isNullOrEmpty()) { kotlinx.coroutines.delay(1500); SearchSug.remember(ctx, what, t); recent = SearchSug.recent(ctx, what) }
     }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); try { fr.requestFocus() } catch (_: Exception) {} }
@@ -1458,7 +1485,7 @@ private fun SectionSearch(what: String, search: (String) -> List<NatDb.Item>, on
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
                 Text(label, color = Color(0xFFB8BCC4), fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 20.dp)) {
-                    items(xs, key = { it }) { t -> Pill(t, false) { q = t } }
+                    items(xs.distinct(), key = { it }) { t -> Pill(t, false) { q = t } }
                     if (extra != null) item(key = "_x") { extra() }
                 }
             }
@@ -1472,7 +1499,7 @@ private fun SectionSearch(what: String, search: (String) -> List<NatDb.Item>, on
         if (r != null && r.isEmpty()) Text("Sin resultados en $what.", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
         LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(r.orEmpty(), key = { _, it -> it.id }) { _, it -> Poster(it, open) }
+            itemsIndexed(r.orEmpty(), key = { i, it -> it.id + "#" + i }) { _, it -> Poster(it, open) }
         }
     }
 }
@@ -1542,7 +1569,7 @@ private fun HistoryScreen(onOpen: (NatDb.Item) -> Unit, onBack: () -> Unit) {
     var rev by remember { mutableIntStateOf(0) }
     val tick = NatPlay.tick.intValue
     BackHandler { onBack() }
-    LaunchedEffect(tick, rev) { list = withContext(Dispatchers.IO) {
+    LaunchedEffect(tick, rev) { list = io(emptyList()) {
         val db = NatDb.get(ctx)
         val mine = db.history(150).map { H(it.item, NatTmdb.clean(it.item.name).first, it.title, it.at, "Esta TV", null) }
         val seen = mine.map { it.title.lowercase() + "|" + it.sub.lowercase() }.toMutableSet()
@@ -1556,7 +1583,7 @@ private fun HistoryScreen(onOpen: (NatDb.Item) -> Unit, onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
             Pill("‹ Volver", false) { onBack() }
             Text("Historial", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp).weight(1f))
-            if (!list.isNullOrEmpty()) Pill("Borrar el de esta TV", false) { Thread { NatDb.get(ctx).clearHist(); rev++ }.start() }
+            if (!list.isNullOrEmpty()) Pill("Borrar el de esta TV", false) { bg { NatDb.get(ctx).clearHist(); rev++ }.start() }
         }
         val l = list
         if (l == null) Text("Cargando…", color = Color(0xFFB8BCC4), fontSize = 16.sp)
@@ -1567,7 +1594,7 @@ private fun HistoryScreen(onOpen: (NatDb.Item) -> Unit, onBack: () -> Unit) {
                 var img by remember(h.item.id) { mutableStateOf(h.item.logo) }
                 LaunchedEffect(h.item.id) { withContext(Dispatchers.IO) { try { NatTmdb.info(ctx, h.item) } catch (_: Exception) { null } }?.backdrop?.takeIf { b -> b.isNotBlank() }?.let { b -> img = b } }
                 Surface(onClick = {
-                    Thread {
+                    bg {
                         // Si está en tus listas se abre su ficha; si no, se reproduce el enlace guardado
                         val db = NatDb.get(ctx)
                         val it2 = if (!h.item.id.startsWith("w:")) h.item else db.findTitle(h.item.kind, h.title, "")
@@ -1675,7 +1702,7 @@ private fun RadioScreen(onBack: () -> Unit) {
             l.isEmpty() -> Text(err.ifBlank { if (scope == "fav") "Aún no tienes emisoras favoritas: usa ☆ junto a cada emisora." else "No hay emisoras con ese filtro." }, color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(8.dp))
             else -> LazyVerticalGrid(GridCells.Adaptive(250.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(l, key = { _, s -> s.url }) { i, s ->
+                itemsIndexed(l, key = { i, s -> s.url + "#" + i }) { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(onClick = { play(ctx, l.map { x -> Triple(x.url, x.name, "Radio · " + x.sub) }, i, true, null) }, modifier = Modifier.weight(1f).height(72.dp),
                             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
@@ -1708,7 +1735,7 @@ private fun AdultScreen(onOpen: (NatDb.Item) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     BackHandler { onBack() }
     var groups by remember { mutableStateOf<List<Triple<Int, String, Int>>?>(null) }
-    LaunchedEffect(Unit) { groups = withContext(Dispatchers.IO) { NatDb.get(ctx).adultGroups() } }
+    LaunchedEffect(Unit) { groups = io(emptyList()) { NatDb.get(ctx).adultGroups() } }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pill("‹ Volver", false) { onBack() }
@@ -1799,7 +1826,7 @@ private fun StreamsScreen(tab: String, onBack: () -> Unit) {
             l.isEmpty() -> Text(err.ifBlank { "No hay canales en vivo con este filtro." }, color = Color(0xFFB8BCC4), fontSize = 16.sp)
             else -> LazyVerticalGrid(GridCells.Adaptive(240.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(l, key = { _, v -> v.id }) { _, v -> VidCard(v, true) { go(v.id) } }
+                itemsIndexed(l, key = { i, v -> v.id + "#" + i }) { _, v -> VidCard(v, true) { go(v.id) } }
             }
         }
     }
@@ -1844,7 +1871,7 @@ private fun YouTubeScreen(onBack: () -> Unit) {
             l.isEmpty() -> Text(err.ifBlank { "Sin resultados." }, color = Color(0xFFB8BCC4), fontSize = 16.sp)
             else -> LazyVerticalGrid(GridCells.Adaptive(240.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(l, key = { _, v -> v.id }) { _, v -> VidCard(v, false) { NatStreams.play(ctx, "youtube", v.id) } }
+                itemsIndexed(l, key = { i, v -> v.id + "#" + i }) { _, v -> VidCard(v, false) { NatStreams.play(ctx, "youtube", v.id) } }
             }
         }
     }
@@ -2129,10 +2156,10 @@ private fun GamesScreen(pid: String, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (recent.isNotEmpty() && sys.isEmpty() && q.isBlank()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("Jugados recientemente", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-                items(recent.size, key = { "r" + recent[it].path }) { i -> GameCard(recent[i]) { launch(recent[i]) } }
+                items(recent.size, key = { "r" + recent[it].path + "#" + it }) { i -> GameCard(recent[i]) { launch(recent[i]) } }
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("Todos tus juegos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }
             }
-            items(shown.size, key = { shown[it].path }) { i -> GameCard(shown[i]) { launch(shown[i]) } }
+            items(shown.size, key = { shown[it].path + "#" + it }) { i -> GameCard(shown[i]) { launch(shown[i]) } }
         }
     }
 }
@@ -2213,7 +2240,7 @@ private fun GameStore(pid: String, q: String) {
     }
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        itemsIndexed(shown, key = { _, x -> x.id }) { _, x ->
+        itemsIndexed(shown, key = { i, x -> x.id + "#" + i }) { _, x ->
             val st = NatStoreState.busy.value[x.id]?.let { "Descargando $it%" } ?: if (x.id in NatStoreState.inst.value) "✓ Instalado" else x.cat.ifBlank { x.sys }
             ArtCard(x.name, st, x.art) { sel = x } }
     }
@@ -2303,7 +2330,7 @@ object NatFallback {
     @Volatile var busy = false
     fun run(act: android.app.Activity, item: NatDb.Item, q: Triple<String, String, String>) {
         android.widget.Toast.makeText(act, "No abrió desde tu lista. Buscando en otras fuentes…", android.widget.Toast.LENGTH_LONG).show()
-        Thread {
+        bg {
             val out = LinkedHashSet<String>()
             try {
                 val db = NatDb.get(act)
@@ -2372,7 +2399,7 @@ object SourcePicker {
         dlg.setContentView(root); dlg.show(); close.requestFocus()
         val aliveF = java.util.concurrent.atomic.AtomicBoolean(true); dlg.setOnDismissListener { aliveF.set(false) }
         val ok = java.util.Collections.synchronizedList(ArrayList<String>())
-        Thread {
+        bg {
             // Fuentes de tus listas (mismo título en otras listas) + addons
             val mine = try { if (item != null && item.kind == NatDb.MOVIE) NatDb.get(c).sources(item).map { it.url }.filter { it.startsWith("http") }.distinct().map { NatStremio.Src(it, "", "Tus listas") } else emptyList() } catch (_: Exception) { emptyList() }
             val f = try { NatStremio.find(c, sel.first) } catch (e: Exception) { NatStremio.Found(emptyList(), listOf("Addons" to "✕ " + (e.message ?: "error"))) }

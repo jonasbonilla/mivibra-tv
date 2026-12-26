@@ -35,6 +35,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Colores del tema elegido en la app (naranja MiVibra por defecto) */
@@ -187,13 +188,14 @@ fun Hero(picks: List<NatDb.Item>, onOpen: (NatDb.Item) -> Unit, onPlay: (NatDb.I
     val ctx = LocalContext.current
     var i by remember { mutableIntStateOf(0) }
     var hold by remember { mutableStateOf(false) }
+    val hs = rememberCoroutineScope()
     LaunchedEffect(picks, hold) { while (!hold) { delay(9000); i = (i + 1) % picks.size } }
     val it = picks[i % picks.size]
     var info by remember(it.id) { mutableStateOf<NatTmdb.Info?>(null) }
-    LaunchedEffect(it.id) { info = withContext(Dispatchers.IO) { NatTmdb.info(ctx, it) } }
+    LaunchedEffect(it.id) { info = io(null) { NatTmdb.info(ctx, it) } }
     val inf = info
     Box(Modifier.padding(end = 30.dp, top = 6.dp).fillMaxWidth().height(330.dp).clip(RoundedCornerShape(26.dp))
-        .background(Color(0xFF121317)).border(1.dp, NatTheme.line, RoundedCornerShape(26.dp)).onFocusChanged { f -> hold = f.hasFocus; if (f.hasFocus) onFocus() }) {
+        .background(Color(0xFF121317)).border(1.dp, NatTheme.line, RoundedCornerShape(26.dp)).onFocusChanged { f -> hold = f.hasFocus; if (f.hasFocus) { LastFocus.cur = null; onFocus() } }) {
         if (inf != null && inf.backdrop.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(inf.backdrop).size(1280, 720).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .6f)
         // Sin fondo de TMDB: degradado de color propio de cada título (como la app)
         else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.hsv(((it.name.hashCode() and 0x7fffffff) % 360).toFloat(), .65f, .62f), Color(0xFF121317)))))
@@ -214,9 +216,9 @@ fun Hero(picks: List<NatDb.Item>, onOpen: (NatDb.Item) -> Unit, onPlay: (NatDb.I
                     Spacer(Modifier.width(4.dp))
                     // Mi lista: el botón cambia a ✓ y avisa
                     var fav by remember(it.id) { mutableStateOf(false) }
-                    LaunchedEffect(it.id) { fav = withContext(Dispatchers.IO) { NatDb.get(ctx).isFav(it.id) } }
-                    RoundIc(if (fav) Ic.check else Ic.plus, fav) { fav = NatDb.get(ctx).toggleFav(it); NatPlay.tick.intValue++
-                        android.widget.Toast.makeText(ctx, if (fav) "Agregado a Mi lista" else "Quitado de Mi lista", android.widget.Toast.LENGTH_SHORT).show() }
+                    LaunchedEffect(it.id) { fav = io(false) { NatDb.get(ctx).isFav(it.id) } }
+                    RoundIc(if (fav) Ic.check else Ic.plus, fav) { hs.launch { fav = io(fav) { NatDb.get(ctx).toggleFav(it) }; NatPlay.tick.intValue++
+                        android.widget.Toast.makeText(ctx, if (fav) "Agregado a Mi lista" else "Quitado de Mi lista", android.widget.Toast.LENGTH_SHORT).show() } }
                     RoundIc(Ic.info) { onOpen(it) }
                     // Cambiar de destacado con el control (izquierda/derecha llevan a estos botones)
                     if (picks.size > 1) { Spacer(Modifier.width(14.dp)); RoundIc(Ic.prev) { i = (i - 1 + picks.size) % picks.size }; RoundIc(Ic.next) { i = (i + 1) % picks.size } }

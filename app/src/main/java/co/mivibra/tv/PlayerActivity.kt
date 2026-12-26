@@ -805,12 +805,14 @@ class PlayerActivity : ComponentActivity() {
         // Más búfer (hasta 2 min y no menos de 30 s guardados) para que no se corte con internet inestable;
         // al cortarse espera 4 s de reserva antes de seguir, así no vuelve a pararse enseguida
         val cap = (heap / 3).coerceIn(40L * 1048576, 220L * 1048576).toInt()
-        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(40_000, 180_000, 2_000, 6_000)
-            .setTargetBufferBytes(cap)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(0, false)
-            .build()
+        // Tope duro: en 4K, 40 s de video pueden pesar más que toda la memoria de la app y se cerraba sola.
+        // Al llegar a la mitad de la memoria deja de adelantar, sin importar cuántos segundos falten.
+        val hard = (heap / 2).toInt()
+        val alloc = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+        val load = object : androidx.media3.exoplayer.DefaultLoadControl(alloc, 40_000, 180_000, 2_000, 6_000, cap, true, 0, false) {
+            override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean =
+                alloc.totalBytesAllocated < hard && super.shouldContinueLoading(parameters)
+        }
         val p = ExoPlayer.Builder(this, renderers)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .setMediaSourceFactory(DefaultMediaSourceFactory(
@@ -840,6 +842,7 @@ class PlayerActivity : ComponentActivity() {
                     cancelWatchdog()
                     armProgressCheck()
                     hideLoading()
+                    if (recon > 0) info.visibility = View.GONE
                     view.setKeepContentOnPlayerReset(true)
                     retries = 0
                     errorView.visibility = View.GONE
@@ -896,6 +899,16 @@ class PlayerActivity : ComponentActivity() {
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             p.seekToDefaultPosition(); p.prepare(); return
         }
+        // Se cortó algo que ya se estaba viendo (internet o servidor): se reconecta solo desde el mismo minuto.
+        // Antes un corte de pocos segundos terminaba en «No se pudo reproducir» y había que volver a abrir.
+        if (played && recon < RECON_MS.size && error.errorCode in 2000..2999) {
+            if (!live && p.currentPosition > 0) startPosition = p.currentPosition
+            info.text = "Se cortó la conexión. Reconectando…"; info.visibility = View.VISIBLE; info.alpha = 1f
+            ui.removeCallbacks(reconnect); ui.postDelayed(reconnect, RECON_MS[recon++])
+            return
+        }
+        // No volvió: se prueban las otras fuentes con tiempo completo
+        if (played) { played = false; info.visibility = View.GONE; zapStarted = android.os.SystemClock.uptimeMillis() }
         val transient = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
         if (transient && retries < 1) {
@@ -1028,10 +1041,25 @@ class PlayerActivity : ComponentActivity() {
     // "Listo" pero en negro en 00:00: algunos servidores mandan el encabezado y no el video.
     // Si a los pocos segundos no avanzó nada, se toma como fallo y se prueba el siguiente enlace.
     private var progressWaits = 0
+    /** Ya se vio avanzar el video (para distinguir un corte de un enlace que nunca abrió) */
+    private var played = false
+    private var recon = 0
+    private val RECON_MS = longArrayOf(1500, 3000, 5000, 8000, 10000, 15000)
+    private val reconnect = Runnable {
+        val p = player ?: return@Runnable
+        p.stop()   // suelta la conexión colgada (la posición se conserva)
+        if (live) p.seekToDefaultPosition()
+        p.prepare(); armWatchdog()
+    }
     private var progressFrom = 0L
     private val progressCheck = Runnable {
         val p = player ?: return@Runnable
-        if (!p.playWhenReady || p.currentPosition - progressFrom > 800) return@Runnable
+        if (p.currentPosition - progressFrom > 800) {
+            if (recon > 0) info.visibility = View.GONE
+            played = true; recon = 0
+            return@Runnable
+        }
+        if (!p.playWhenReady) return@Runnable
         val more = attemptIndex < attempts.size - 1
         if (more || progressWaits >= 2) {
             onFail(PlaybackException("El video no avanzó", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))
@@ -1079,6 +1107,7 @@ class PlayerActivity : ComponentActivity() {
         loadAddonSubs(item)
         attempts = buildAttempts(item)
         deadHosts.clear()
+        played = false; recon = 0; ui.removeCallbacks(reconnect)
         if (!live) zapStarted = android.os.SystemClock.uptimeMillis()
         attemptIndex = 0
         retries = 0

@@ -91,7 +91,15 @@ object NatLoader {
     private fun key(l: JSONObject) = l.optString("id").ifBlank { l.optString("url").ifBlank { l.optString("host") + l.optString("user") } }
 
     /** Carga las listas viejas o nuevas. progress(texto). Devuelve los errores por lista. */
+    @Volatile var busy = false; private set
+    private val lock = java.util.concurrent.locks.ReentrantLock()
+    /** Una sola carga a la vez (tocar «Actualizar» mientras cargaba leía todo dos veces y revolvía las listas) */
     fun load(ctx: Context, force: Boolean, progress: (String) -> Unit): List<String> {
+        if (!lock.tryLock()) return emptyList()
+        busy = true
+        try { return loadAll(ctx, force, progress) } finally { busy = false; lock.unlock() }
+    }
+    private fun loadAll(ctx: Context, force: Boolean, progress: (String) -> Unit): List<String> {
         val db = NatDb.get(ctx); val ls = lists(ctx); val errs = ArrayList<String>()
         @Suppress("NAME_SHADOWING") val force = force || db.meta("fmt") != FMT
         Rules.kidsGroups = try { val a = JSONArray(ctx.getSharedPreferences("nat", 0).getString("kidsGroups", "[]")); (0 until a.length()).map { a.optString(it) }.toSet() } catch (_: Exception) { emptySet() }
@@ -184,10 +192,13 @@ object NatLoader {
         return null
     }
 
+    private val K_SER = Regex("\\b(series?|temporada|season|novelas?|anime)\\b")
+    private val K_EXT = Regex("\\.(mp4|mkv|avi|mov)(\\?|$)")
+    private val K_MOV = Regex("\\b(peliculas?|movies?|films?|cine|vod)\\b")
     private fun kindOf(url: String, grp: String, name: String): Int {
         val u = url.lowercase(); val g = norm(grp)
-        if ("/series/" in u || epOf(name) != null || Regex("\\b(series?|temporada|season|novelas?|anime)\\b").containsMatchIn(g)) return NatDb.SERIES
-        if ("/movie/" in u || Regex("\\.(mp4|mkv|avi|mov)(\\?|$)").containsMatchIn(u) || Regex("\\b(peliculas?|movies?|films?|cine|vod)\\b").containsMatchIn(g)) return NatDb.MOVIE
+        if ("/series/" in u || epOf(name) != null || K_SER.containsMatchIn(g)) return NatDb.SERIES
+        if ("/movie/" in u || K_EXT.containsMatchIn(u) || K_MOV.containsMatchIn(g)) return NatDb.MOVIE
         return NatDb.LIVE
     }
 

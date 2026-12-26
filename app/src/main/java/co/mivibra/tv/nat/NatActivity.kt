@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.border
 import androidx.compose.ui.composed
@@ -240,7 +241,7 @@ private fun NatApp(onClose: () -> Unit) {
                 Column(Modifier.fillMaxSize().padding(start = 24.dp)) {
                     // Arriba: título de la sección, +18, actualizar, abrir así y el perfil con su foto
                     Row(Modifier.fillMaxWidth().padding(top = 18.dp, end = 30.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (tab == 0 && coll == null) Greeting(me.name) else Text(if (coll != null) "" else TABS.getOrElse(tab) { "" }, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        if (tab == 0 && coll == null) key(ver, NatLoader.busy) { Greeting(me.name) } else Text(if (coll != null) "" else TABS.getOrElse(tab) { "" }, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
                         Spacer(Modifier.weight(1f))
                         if (!me.kids && Profiles.adultPin(ctx).isNotBlank()) RoundIc(Ic.lock, adult) { if (adult) adult = false else { afterAdult = "adult"; askAdult = true } }
                         RoundIc(Ic.refresh) { reload(true) }
@@ -368,10 +369,35 @@ private fun Empty() {
     }
 }
 
-/** Mientras una fila se lee ocupa su sitio. Antes medía cero y la pantalla pedía las 40 filas a la vez: por eso se trababa al abrir */
+/** Fila que se lee cuando aparece. Mientras carga ocupa su sitio (antes medía cero y la pantalla pedía las 40 filas a la vez: por eso se
+ *  trababa al abrir) y el control puede pasar por ella: al llegar los títulos queda en el primero, y si está vacía sigue a la de abajo. */
 @Composable
-private fun RowGap(title: String) {
-    Column(Modifier.padding(top = 14.dp).fillMaxWidth().height(260.dp)) { Text(title, color = Color(0x66FFFFFF), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp)) }
+private fun LoadRow(title: String, items: List<NatDb.Item>?, more: (() -> Unit)? = null, card: @Composable (NatDb.Item, Modifier) -> Unit) {
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val first = remember { FocusRequester() }
+    var here by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(items) }
+    LaunchedEffect(items) {
+        val had = here && shown == null
+        if (had && items != null && items.isEmpty()) try { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) } catch (_: Exception) {}
+        shown = items
+        if (had && !items.isNullOrEmpty()) { kotlinx.coroutines.delay(40); try { first.requestFocus() } catch (_: Exception) {} }
+    }
+    val l = shown
+    if (l == null) {
+        Column(Modifier.padding(top = 14.dp).fillMaxWidth().height(250.dp).onFocusChanged { here = it.isFocused }.focusable()) {
+            Text(title, color = Color(if (here) 0xFFFFFFFF else 0x66FFFFFF), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp)) }
+        return
+    }
+    if (l.isEmpty()) return
+    Column(Modifier.padding(top = 14.dp)) {
+        Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+        LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(l, key = { _, it -> it.id }) { i, x -> card(x, if (i == 0) Modifier.focusRequester(first) else Modifier) }
+            // Al final de cada fila: ver todo lo de esa categoría en cuadrícula
+            if (more != null && l.size >= ROW) item(key = "all") { Pill("Ver más ›", false) { more() } }
+        }
+    }
 }
 
 @Composable
@@ -383,20 +409,13 @@ private fun CatRow(kind: Int, grp: String, title: String, onOpen: (NatDb.Item) -
         got = io(emptyList()) { val db = NatDb.get(ctx); when { kind == -1 -> db.progress(30).map { it.item }; kind == -2 -> db.favs(); kind == -3 -> db.estrenos(NatDb.MOVIE, 30); kind == -4 -> db.estrenos(NatDb.SERIES, 30)
             kind <= -100 -> db.byTag(-100 - kind, 30); grp.isEmpty() -> db.latest(kind, 30); else -> db.byGroup(kind, grp, 30) } }
     }
-    val items = got ?: run { RowGap(title); return }
-    if (items.isEmpty()) return
-    Column(Modifier.padding(top = 14.dp)) {
-        Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
-        LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items, key = { it.id }) { x -> if (kind == -1) Poster(x, { resume(ctx, x) }) else Poster(x, onOpen) }
-        }
-    }
+    LoadRow(title, got) { x, m -> if (kind == -1) Poster(x, { resume(ctx, x) }, m) else Poster(x, onOpen, m) }
 }
 
 // ---------------- Tarjeta ----------------
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Poster(it: NatDb.Item, onOpen: (NatDb.Item) -> Unit) {
+private fun Poster(it: NatDb.Item, onOpen: (NatDb.Item) -> Unit, modifier: Modifier = Modifier) {
     // Como la app: carátula y abajo el nombre con «año · tipo» (canales: número y categoría)
     val live = it.kind == NatDb.LIVE
     val w = if (live) 168.dp else 112.dp; val h = if (live) 94.dp else 168.dp
@@ -407,7 +426,7 @@ private fun Poster(it: NatDb.Item, onOpen: (NatDb.Item) -> Unit) {
     val sub = if (live) it.grp else listOfNotNull(year, if (it.kind == NatDb.SERIES) "Serie" else "Película").joinToString(" · ")
     Surface(
         onClick = { onOpen(it) },
-        modifier = Modifier.width(w).backHere(),
+        modifier = modifier.width(w).backHere(),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x12FFFFFF), focusedContainerColor = Color(0x26FFFFFF)),
         border = ClickableSurfaceDefaults.border(border = Border(androidx.compose.foundation.BorderStroke(1.dp, Color(0x1AFFFFFF))),
@@ -577,7 +596,7 @@ private fun DetailScreen(m: NatDb.Item, onClose: () -> Unit, onOpen: (NatDb.Item
     val tick by NatPlay.tick
     LaunchedEffect(m.id, tick) { prog = io(null) { NatDb.get(ctx).progressOf(m.id) } }
     val first = remember { FocusRequester() }
-    LaunchedEffect(m.id) { kotlinx.coroutines.delay(50); try { first.requestFocus() } catch (_: Exception) {} }
+    LaunchedEffect(m.id, prog != null) { kotlinx.coroutines.delay(50); try { first.requestFocus() } catch (_: Exception) {} }
     // Atrás cierra la ficha y nada más (antes, desde Anime o Novelas, cerraba la sección y dejaba la ficha encima del Inicio)
     BackHandler { onClose() }
     Box(Modifier.fillMaxSize().keepFocus()) {
@@ -1123,16 +1142,8 @@ private fun CollectionScreen(k: String, onOpen: (NatDb.Item) -> Unit, onKey: (St
 /** Fila con título que se llena desde la base solo cuando aparece en pantalla */
 @Composable
 private fun FetchRow(title: String, onOpen: (NatDb.Item) -> Unit, onAll: (() -> Unit)? = null, ck: String = title, load: (Int) -> List<NatDb.Item>) {
-    val items = memo<List<NatDb.Item>?>("row:$ck", null) { try { load(ROW) } catch (_: Exception) { emptyList() } } ?: run { RowGap(title); return }
-    if (items.isEmpty()) return
-    Column(Modifier.padding(top = 14.dp)) {
-        Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
-        LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 30.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items, key = { it.id }) { Poster(it, onOpen) }
-            // Al final de cada fila: ver todo lo de esa categoría en cuadrícula
-            if (items.size >= ROW) item(key = "all") { Pill("Ver más ›", false) { if (onAll != null) onAll() else More.cur.value = MoreReq(title.substringBefore(" · "), load) } }
-        }
-    }
+    val items = memo<List<NatDb.Item>?>("row:$ck", null) { try { load(ROW) } catch (_: Exception) { emptyList() } }
+    LoadRow(title, items, more = { if (onAll != null) onAll() else More.cur.value = MoreReq(title.substringBefore(" · "), load) }) { x, m -> Poster(x, onOpen, m) }
 }
 private const val ROW = 30
 class MoreReq(val title: String, val load: (Int) -> List<NatDb.Item>)
@@ -1177,7 +1188,8 @@ fun <T> memo(key: String, empty: T, load: () -> T): T {
             val r = io(empty) { load() }
             // lo vacío no se guarda (p. ej. el Top 10 antes de tener la clave de TMDB)
             if (r != null && !(r is Collection<*> && r.isEmpty()) && !(r is String && r.isEmpty())) {
-                Mem.m[key] = r as Any
+                // Mientras se leen las listas los números cambian: el contador no se guarda (quedaba en «0 canales»)
+                if (!(key == "counts" && NatLoader.busy)) Mem.m[key] = r as Any
                 withContext(Dispatchers.IO) { try { Snap.write(ctx, key, r) } catch (_: Exception) {} }
             // Fila vacía: se recuerda mientras la app está abierta (no se vuelve a pedir cada vez que pasa por la pantalla)
             } else if (r is Collection<*> && key.startsWith("row:") && !NatLoader.busy) Mem.m[key] = r as Any
@@ -1287,8 +1299,8 @@ private fun Greeting(name: String) {
     val fecha = SimpleDateFormat("EEEE, d 'de' MMMM", java.util.Locale("es")).format(now.time).replaceFirstChar { it.uppercase() }
     Column {
         Text(fecha, color = Color(0xFFD6D9DC), fontSize = 13.sp)
-        Text("$saludo, $name", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
-        if (counts.isNotBlank()) Text(counts, color = Color(0xFFD6D9DC), fontSize = 13.sp)
+        Text(if (name.isBlank()) saludo else "$saludo, $name", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+        if (counts.isNotBlank() && !counts.startsWith("0 canales en vivo · 0 películas")) Text(counts, color = Color(0xFFD6D9DC), fontSize = 13.sp)
     }
 }
 

@@ -41,7 +41,7 @@
     saveCode() { try { localStorage.setItem('mv-link', JSON.stringify({ code: this.code, at: Date.now() })); } catch (e) {} },
     open(status) {
       if (status) this.status = status;
-      addCamButton();
+      cuadro(); addCamButton();
       if (this.peer) return;
       this.tries = this.tries || 0;
       this.code = this.code || this.savedCode() || String(Math.floor(100000 + Math.random() * 900000));
@@ -179,11 +179,22 @@
   };
 
   // Botón «Usar la cámara de este equipo» junto al código QR (solo si el equipo tiene cámara: PC, portátil)
+  // El mismo cuadro «Únete con el celular» en todos los juegos: texto, código y estado a la izquierda, QR a la derecha
+  function cuadro() {
+    const c = document.getElementById('connect'), qr = document.getElementById('qr'), co = document.getElementById('code'), st = document.getElementById('cst'); if (!c || c.classList.contains('mvu')) return;
+    const t = document.createElement('div'); t.className = 'mvu-t'; const b = document.createElement('b'); b.textContent = 'Únete con el celular'; t.append(b); if (co) t.append(co); if (st) t.append(st);
+    if (st) { const pt = st; new MutationObserver(() => { const x = pt.textContent, y = x.replace(/…? ?\(.*\)$/, ''); if (x !== y) pt.textContent = y; }).observe(pt, { childList: true, characterData: true, subtree: true }); }
+    const pls = document.getElementById('pls'); if (pls) t.append(pls); c.querySelectorAll('small,i').forEach((x) => { if (!t.contains(x)) x.remove(); }); [...c.children].forEach((x) => { if (x !== qr) x.remove(); }); c.prepend(t); if (!document.body.classList.contains('np') && !c.classList.contains('osc')) c.classList.remove('glass'); c.classList.add('mvu');
+    const s = document.createElement('style'); s.textContent = `#connect.mvu{--w:max(.62px,min(100vw / 1280,100vh / 720));position:fixed;left:auto;bottom:auto;right:3.4%;top:4%;width:auto;max-width:none!important;flex-wrap:nowrap!important;padding:8px 8px 8px 20px;gap:14px;align-items:center;text-align:left;border:0;border-radius:26px;background:rgba(13,12,11,.84);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:#F3EFEA;font:700 max(12px,calc(var(--w)*16)) Inter,'DM Sans',system-ui,sans-serif;z-index:41}
+#connect.mvu.on:not(.off){display:flex!important}#connect.mvu .mvu-t{min-width:0}#connect.mvu b{display:block;font:inherit;margin:0}#connect.mvu .code{font:800 1.6em/1.15 Inter,system-ui,sans-serif;letter-spacing:.1em;color:#FFB37A;margin:0}#connect.mvu .st{display:block!important;font:700 .8em Inter,system-ui,sans-serif;color:#C9C2BA;margin:0;max-width:16em}#connect.mvu .st.ok{color:#FFB37A}
+#connect.mvu img{order:0;flex:none;width:calc(var(--w)*176);height:calc(var(--w)*176);margin:0;padding:0;border:0;border-radius:10px;background:#fff}#connect.mvu .mvh-selfbtn{margin:6px 0 0;padding:9px 14px;border:0;border-radius:99px;background:#F3EFEA;color:#14100C;font:700 13px Inter,system-ui,sans-serif}
+@media (max-aspect-ratio:1/1){#connect.mvu{padding:6px}#connect.mvu:not(:has(.mvh-selfbtn)){display:none!important}#connect.mvu .mvu-t>:not(.mvh-selfbtn),#connect.mvu img{display:none!important}}`; document.head.append(s);
+  }
   function addCamButton() {
     if (addCamButton.done || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return; addCamButton.done = true;
     const put = () => navigator.mediaDevices.enumerateDevices().then((ds) => {
       if (!ds.some((d) => d.kind === 'videoinput')) return;
-      const qr = document.getElementById('qr'); const host = qr ? qr.parentElement : document.body;
+      const qr = document.getElementById('qr'); const host = document.querySelector('.mvu-t') || (qr ? qr.parentElement : document.body);
       if (document.getElementById('mvh-selfbtn')) return;
       const b = document.createElement('button'); b.id = 'mvh-selfbtn'; b.type = 'button'; b.className = 'mvh-selfbtn';
       b.textContent = '📷 Usar la cámara de este equipo';

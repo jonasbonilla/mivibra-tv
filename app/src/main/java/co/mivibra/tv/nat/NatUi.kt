@@ -172,9 +172,9 @@ fun MoreTile(it: NavIt, modifier: Modifier, onClick: () -> Unit) {
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(15.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x1AFFFFFF), focusedContainerColor = NatTheme.accent),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Icon2(it.ic, if (foc) Color.Black else NatTheme.accent, 21)
-            Text(it.label, color = if (foc) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(it.label, color = if (foc) Color.Black else Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
     }
 }

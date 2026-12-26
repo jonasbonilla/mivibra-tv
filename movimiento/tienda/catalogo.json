@@ -88,7 +88,6 @@
     "cuerpos/chibi/publico.png",
     "tienda/m/menu_minigolf_*.jpg",
     "vendor/three-0.183.2/addons/environments/RoomEnvironment.js",
-    "vendor/three-0.183.2/addons/utils/BufferGeometryUtils.js",
     "juego.js",
     "anim.js",
     "avatar.js",

@@ -101,7 +101,7 @@ button{font:inherit;cursor:pointer}
 import { FilesetResolver, PoseLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const $ = (id) => document.getElementById(id);
 // nariz, hombros, codos, muñecas, caderas, rodillas, tobillos, orejas (giro de cabeza), índices y pulgares (giro de la mano), puntas de los pies
-const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 7, 8, 19, 20, 21, 22, 31, 32];
+const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 7, 8, 19, 20, 21, 22, 31, 32, 17, 18, 29, 30];
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [15, 19], [16, 20], [27, 31], [28, 32]];
 let peer = null, conn = null, code = '', mySlot = (() => { try { const v = sessionStorage.getItem('mv-slot'); return v === null ? null : +v; } catch (e) { return null; } })(), files = null, quality = 'full', slowN = 0, landmarker = null, facing = 'user', stream = null, paused = false, lastSend = 0, frames = 0, fpsT = performance.now(), wake = null;
 
@@ -114,7 +114,7 @@ async function camera() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
   // Celulares con buen procesador: más resolución (te ve mejor de lejos y con poca luz)
   const hi = (navigator.hardwareConcurrency || 4) >= 6;
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: hi ? 960 : 640 }, height: { ideal: hi ? 540 : 480 }, frameRate: { ideal: 30 } }, audio: false });
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: hi ? 1280 : 640 }, height: { ideal: hi ? 720 : 480 }, frameRate: { ideal: hi ? 60 : 30 } }, audio: false });
   LUZ.reset(stream.getVideoTracks()[0]);
   const v = $('vid'); v.srcObject = stream; await v.play();
   v.style.transform = $('ov').style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
@@ -128,8 +128,8 @@ async function model(q) {
   const old = landmarker; let gpu = true;
   try { landmarker = await PoseLandmarker.createFromOptions(files, opts('GPU')); } catch (e) { gpu = false; landmarker = await PoseLandmarker.createFromOptions(files, opts('CPU')); }
   if (old) try { old.close(); } catch (e) {}
-  if (!gpu && quality === 'full') return model('lite');
-  $('sub').textContent = 'Detección ' + (quality === 'full' ? 'precisa' : 'rápida') + (code ? ' · código ' + code : '');
+  if (!gpu && quality !== 'lite') return model('lite');
+  $('sub').textContent = 'Detección ' + ({ heavy: 'máxima', full: 'precisa', lite: 'rápida' })[quality] + (code ? ' · código ' + code : '');
 }
 function onData(d) {
   if (!d) return;
@@ -275,22 +275,33 @@ const LUZ = (() => {
     },
   };
 })();
-function loop() {
+// Cada imagen de la cámara se analiza una sola vez y con la hora en que se tomó (antes se repetían y los golpes salían a saltos)
+let lastVT = -1, shotAt = 0, cost = 0, goodN = 0, busyModel = false, noHeavy = false;
+function next(v) { if (v.requestVideoFrameCallback) { let done = false; const go = (t, m) => { if (done) return; done = true; loop(m && m.captureTime || m && m.expectedDisplayTime); }; v.requestVideoFrameCallback(go); setTimeout(() => go(), 400); } else requestAnimationFrame(() => loop()); }
+/** Cambia de modelo sin dejar de ver a la persona. Si el celular va sobrado sube a la detección máxima; si se ahoga, baja */
+function tune(fps) {
+  if (busyModel || mando) return; const set = (q) => { busyModel = true; model(q).catch(() => {}).then(() => { busyModel = false; goodN = slowN = 0; }); };
+  if (fps < 18 && quality !== 'lite') { goodN = 0; if (++slowN >= 3) { if (quality === 'heavy') noHeavy = true; set(quality === 'heavy' ? 'full' : 'lite'); } return; } slowN = 0;
+  if (quality === 'full' && !noHeavy && (navigator.hardwareConcurrency || 4) >= 8 && fps >= 27 && cost < 13) { if (++goodN >= 5) set('heavy'); } else goodN = 0;
+}
+function loop(shot) {
   const v = $('vid');
-  if (!paused && landmarker && v.readyState >= 2) {
+  if (!paused && landmarker && v.readyState >= 2 && v.currentTime !== lastVT) {
+    lastVT = v.currentTime;
     const now = performance.now(), src = LUZ.frame(v), r = landmarker.detectForVideo(src, now), lm = r.landmarks && r.landmarks[0], wl = r.worldLandmarks && r.worldLandmarks[0];
+    const at = shot && now - shot >= 0 && now - shot < 250 ? Math.max(shotAt + 1, shot) : Math.max(shotAt + 1, now); shotAt = at;
+    cost += (performance.now() - now - cost) * 0.1;
     draw(lm, v.videoWidth, v.videoHeight);
     if (frames % 10 === 0) check(lm);
     LUZ.measure(v, lm, now);
-    if (conn && conn.open && !mando && now - lastSend > 30) {
+    if (conn && conn.open && !mando && now - lastSend > 14) {
       lastSend = now;
-      // Se manda espejado si es la cámara frontal: así tu derecha es la derecha del avatar
-      conn.send(lm ? { t: 'p', v: 2, ts: Math.round(performance.now()), m: facing === 'user' ? 1 : 0, l: KEEP.map((i) => [+lm[i].x.toFixed(3), +lm[i].y.toFixed(3), +lm[i].visibility.toFixed(2)]), w: wl ? KEEP.map((i) => [+wl[i].x.toFixed(3), +wl[i].y.toFixed(3), +wl[i].z.toFixed(3)]) : undefined } : { t: 'p', l: null });
+      conn.send(lm ? { t: 'p', v: 3, ts: Math.round(at), m: facing === 'user' ? 1 : 0, a: +(v.videoWidth / v.videoHeight).toFixed(4), l: KEEP.map((i) => [+lm[i].x.toFixed(4), +lm[i].y.toFixed(4), +lm[i].visibility.toFixed(2)]), w: wl ? KEEP.map((i) => [+wl[i].x.toFixed(3), +wl[i].y.toFixed(3), +wl[i].z.toFixed(3)]) : undefined } : { t: 'p', l: null });
     }
     frames++;
-    if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; slowN = frames < 16 && quality === 'full' ? slowN + 1 : 0; if (slowN >= 4) { slowN = 0; model('lite').catch(() => {}); } frames = 0; fpsT = now; }
+    if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; tune(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; }
   }
-  requestAnimationFrame(loop);
+  next(v);
 }
 $('go').onclick = async () => {
   const code = $('code').value.replace(/\D/g, '');

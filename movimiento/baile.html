@@ -188,7 +188,7 @@ const ctx = await startGame({
       const mv = currentMove(t), M = mv ? MOVES[mv.m] : null; if (!M) return;
       const rad = (a) => a * Math.PI / 180, bob = Math.sin(t * bpm / 60 * Math.PI) * 0.04;
       c.arm(k, 'left', [Math.cos(rad(M.R)), Math.sin(rad(M.R)) + bob, 0.18]); c.arm(k, 'right', [Math.cos(rad(M.L)), Math.sin(rad(M.L)) + bob, 0.18]); return; }
-    if (c.camOf(k)) { c.mirror(k, { arms: 1, spine: 0.6, head: 1 }); return; }
+    if (c.camOf(k)) { c.mirror(k, { arms: 1, spine: 0.9, head: 1, legs: 1 }); return; }
     // sin cámara: el avatar hace el paso que marcaste
     const M = MOVES[(G.lastKey && G.lastKey[k]) || (currentMove(t) || {}).m]; if (!M || G.phase !== 'dance') return;
     const rad = (a) => a * Math.PI / 180; c.arm(k, 'right', [-Math.cos(rad(M.R)), Math.sin(rad(M.R)), 0.15]); c.arm(k, 'left', [-Math.cos(rad(M.L)), Math.sin(rad(M.L)), 0.15]);

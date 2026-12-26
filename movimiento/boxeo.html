@@ -85,7 +85,7 @@ const ctx = await startGame({
     const punchTw = f.act ? Math.sin(clamp(f.act.t / 0.3, 0, 1) * Math.PI) * (f.act.hand === 'R' ? 0.45 : -0.3) : 0;
     c.rot(k, 'spine', 0.12 + d * 0.5, 0.22 + punchTw, -f.side * 0.3 + Math.sin(t * 2.3) * 0.07, 0.9);
     if (f.stun > 0) c.rot(k, 'head', -0.3, 0, Math.sin(c.t * 30) * 0.2, 0.8);
-    if (c.camOf(k) && !f.act) { c.mirror(k, { arms: 1, spine: 0.4, head: 0.6 }); return; }
+    if (c.camOf(k)) { c.mirror(k, { arms: f.act ? 0.85 : 1, spine: 0.55, head: 0.6 }); return; }   // tus golpes son los de verdad, no una animación
     // guardia: guantes frente a la cara; cubriéndose, más arriba y juntos; golpeando, el brazo se estira a la cara del rival
     ['left', 'right'].forEach((side) => {
       const sh = c.sh(k, side), sx = side === 'left' ? 1 : -1, faceDir = new THREE.Vector3(0, 0, fwd);

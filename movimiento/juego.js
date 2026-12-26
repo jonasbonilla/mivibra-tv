@@ -37,7 +37,7 @@ export class Cuerpo {
   feed(l, ts, w) {
     const v = (i) => l[i] && l[i][2] > 0.45; if (!(v(1) && v(2))) { this.ok = false; return; }
     this.ok = true; const now = performance.now();
-    const sx = (l[1][0] + l[2][0]) / 2, sy = (l[1][1] + l[2][1]) / 2, sw = Math.max(0.05, Math.abs(l[1][0] - l[2][0])); this.sw = sw;
+    const sx = (l[1][0] + l[2][0]) / 2, sy = (l[1][1] + l[2][1]) / 2, tz0 = v(7) && v(8) ? Math.max(0, (l[7][1] + l[8][1]) / 2 - sy) : 0, sw = Math.max(0.05, Math.abs(l[1][0] - l[2][0]), tz0 * 0.42); this.sw = sw;
     if (this.x0 === null) this.x0 = sx; this.x = (this.x0 - sx) / sw;
     const nose = v(0) ? l[0][1] : sy - sw * 0.6, up = (i) => v(i) && l[i][1] < nose;
     this.armsUp = up(5) && up(6); this.oneUp = up(5) || up(6);
@@ -203,7 +203,7 @@ export async function startGame(cfg) {
     say: (k, txt, ok) => MVLink.say(txt, ok, P[k].slot),
     lvlK: () => LVL[ctx.lvl].k,
     clip(k, name, o) { const a = P[k].av; if (a && a.anim) a.anim.play(name, o || {}); },
-    mirror(k, o) { const a = P[k].av; if (a && ctx.camOf(k)) EJ[P[k].slot].apply(a, ctx.dt, o || { arms: 1, spine: 0.6, head: 1 }, facesCam(a.scene, cam)); },
+    mirror(k, o) { const a = P[k].av; if (a && ctx.camOf(k)) EJ[P[k].slot].apply(a, ctx.dt, o || { arms: 1, spine: 0.8, head: 1, legs: 0.9 }, facesCam(a.scene, cam)); },
     reach(k, side, target, kk = 1, pole) { const a = P[k].av; if (a) reachArm(a, side, target, kk, pole); },
     // apunta el brazo en una dirección del cuerpo (x = izquierda del muñeco, y arriba, z al frente), usando el IK
     arm(k, side, dir, len = 0.62) { const a = P[k].av; if (!a) return; const sh = a.humanoid.getRawBoneNode(side + 'UpperArm'); if (!sh) return; a.scene.updateMatrixWorld(true); const p = new THREE.Vector3(); sh.getWorldPosition(p);

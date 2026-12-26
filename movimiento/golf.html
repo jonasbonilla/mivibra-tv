@@ -171,7 +171,7 @@ const ctx = await startGame({
   },
   pose(c, k) {
     if (k !== G.turn || c.state !== 'play' || !G.ball) return;
-    if (c.camOf(k) && G.phase === 'aim') { c.mirror(k, { arms: 1, spine: 0.6, head: 0.6 }); return; }
+    if (c.camOf(k) && G.phase === 'aim') { c.mirror(k, { arms: 1, spine: 0.8, head: 0.6, legs: 0.7 }); return; }
     // putt: brazos juntos colgando hacia la bola; atrás con la fuerza y adelante al pegar
     const shL = c.sh(k, 'left'), shR = c.sh(k, 'right'), mid = shL.clone().lerp(shR, 0.5), u = clamp(G.ball.s / G.track.L, 0, 1), dir = G.track.path.getTangentAt(u).applyAxisAngle(new THREE.Vector3(0, 1, 0), -G.aim);
     const sw = G.phase === 'aim' ? (G.charging || G.drag ? G.pow : 0.05) : G.phase === 'roll' ? -0.5 : 0;

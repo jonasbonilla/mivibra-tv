@@ -19,7 +19,7 @@
     const F = P.flt || (P.flt = []);
     return l.map((p, i) => {
       if (!p) return p;
-      const f = F[i] || (F[i] = { x: new OE(1.5, 0.8), y: new OE(1.5, 0.8), last: null, lastT: 0, pend: 0 });
+      const f = F[i] || (F[i] = { x: new OE(1.3, 7), y: new OE(1.3, 7), last: null, lastT: 0, pend: 0 });
       if (p[2] < 0.45) return f.last && ts - f.lastT < 250 ? [f.last[0], f.last[1], 0.46] : p;
       if (f.last && Math.hypot(p[0] - f.last[0], p[1] - f.last[1]) > 0.35 && f.pend < 1) { f.pend++; return [f.last[0], f.last[1], p[2]]; }
       f.pend = 0;
@@ -95,6 +95,8 @@
       if (d.t === 'mando') { P.mando = !!d.on; return; }
       if (d.t === 'sw' || d.t === 'tp' || d.t === 'tilt') { if (d.t === 'tilt') P.tilt = d.on ? [d.x, d.y] : null; for (const f of this.pads) try { f(d, P.slot); } catch (e) { console.error(e); } return; }
       if (d.t !== 'p' || !d.l) return;
+      // Un dato que llegó tarde (la red los desordena) no puede devolver el cuerpo hacia atrás
+      if (typeof d.ts === 'number') { if (P.lastTs && d.ts <= P.lastTs && P.lastTs - d.ts < 3000) return; P.lastTs = d.ts; }
       d.raw = d.l; d.l = cleanPose(P, d.l, typeof d.ts === 'number' ? d.ts : performance.now());
       P.lm = d.l; P.rx = performance.now(); P.ts = typeof d.ts === 'number' ? d.ts : P.rx;
       this.lm = d.l; this.rx = P.rx; this.ts = P.ts;
@@ -107,7 +109,7 @@
       const say = (t) => { if (btn) btn.textContent = t; };
       try {
         say('Encendiendo la cámara…');
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }, audio: false });
         const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; await v.play();
         v.className = 'mvh-selfcam'; document.body.appendChild(v);
         say('Cargando detección del cuerpo…');
@@ -118,7 +120,7 @@
         const slot = this.players.findIndex((p) => !p); if (slot < 0) throw new Error('Ya hay 4 jugadores');
         const P = { conn: { open: true, send() {}, close() {} }, slot, lm: null, ts: 0, rx: 0, paused: false, color: COLORS[slot], local: true };
         this.players[slot] = P; this.on = true;
-        const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 7, 8, 19, 20, 21, 22, 31, 32];
+        const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 7, 8, 19, 20, 21, 22, 31, 32, 17, 18, 29, 30];
         const L = this.local = { stream, v, lmk, P, run: true, last: 0, t0: performance.now(), seen: 0, fails: 0, switching: false, hint: 0 };
         // En varios PC la detección por tarjeta gráfica (GPU) arranca pero nunca ve a nadie: si en 5 s no aparece nadie, se cambia al procesador (CPU)
         const toCpu = async () => {
@@ -130,15 +132,15 @@
         const loop = () => {
           if (!L.run) return;
           requestAnimationFrame(loop);
-          const now = performance.now(); if (now - L.last < 30 || v.readyState < 2 || L.switching) return; L.last = now;
+          const now = performance.now(); if (now - L.last < 15 || v.readyState < 2 || L.switching || v.currentTime === L.vt) return; L.last = now; L.vt = v.currentTime;
           let r; try { r = lmk.detectForVideo(v, now); } catch (e) { if (++L.fails > 20) toCpu(); return; }
           const lm = r.landmarks && r.landmarks[0], wl = r.worldLandmarks && r.worldLandmarks[0];
           if (lm) L.seen = now;
           else if (!L.seen && now - L.t0 > 5000 && gpu) toCpu();
           else if (now - (L.seen || L.t0) > 4000 && now - L.hint > 4000) { L.hint = now; this.status('No te veo: aléjate de la cámara hasta que se vea todo tu cuerpo y que haya buena luz', false); }
           if (lm && L.hint) { L.hint = 0; this.status('¡Te veo! Levanta la mano para usar el menú', true); }
-          // espejado como la cámara frontal del celular: tu derecha es la derecha del avatar
-          this.data(lm ? { t: 'p', v: 2, ts: Math.round(now), m: 1, l: KEEP.map((i) => [1 - lm[i].x, lm[i].y, lm[i].visibility]), w: wl ? KEEP.map((i) => [-wl[i].x, wl[i].y, wl[i].z]) : undefined } : { t: 'p', l: null }, P);
+          // igual que el celular: los puntos tal como los ve la cámara (antes iban volteados y la izquierda y la derecha se cruzaban)
+          this.data(lm ? { t: 'p', v: 3, ts: Math.round(now), m: 1, a: v.videoWidth / v.videoHeight, l: KEEP.map((i) => [lm[i].x, lm[i].y, lm[i].visibility]), w: wl ? KEEP.map((i) => [wl[i].x, wl[i].y, wl[i].z]) : undefined } : { t: 'p', l: null }, P);
         };
         loop();
         say('Usando la cámara de este equipo · tocar para apagarla');

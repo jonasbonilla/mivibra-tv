@@ -7,13 +7,17 @@ import * as THREE from 'three';
 
 // Índices del mensaje del celular:
 // 0 nariz · 1-2 hombros (izq, der) · 3-4 codos · 5-6 muñecas · 7-8 caderas · 9-10 rodillas · 11-12 tobillos · 13-14 orejas
-// 15-16 dedos índice · 17-18 pulgares · 19-20 puntas de los pies   (los celulares viejos mandan solo los 15 primeros)
-const NPTS = 21;
-const SWAP = [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19];
+// 15-16 dedos índice · 17-18 pulgares · 19-20 puntas de los pies · 21-22 meñiques · 23-24 talones
+// (los celulares viejos mandan solo los primeros)
+const NPTS = 25;
+const SWAP = [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23];
+// Huesos que se miden: [de, a, largo típico en metros]. Cada persona tiene los suyos: se aprenden solos mientras juega
+const SEG = [[1, 3, 0.28], [3, 5, 0.25], [2, 4, 0.28], [4, 6, 0.25], [7, 9, 0.40], [9, 11, 0.38], [8, 10, 0.40], [10, 12, 0.38]];
+const PARENT = {}; SEG.forEach((s) => (PARENT[s[1]] = s[0])); [[15, 5], [16, 6], [17, 5], [18, 6], [21, 5], [22, 6], [19, 11], [20, 12], [23, 11], [24, 12]].forEach(([c, p]) => (PARENT[c] = p));
 
 // Filtro "One Euro": quieto no tiembla, rápido no se atrasa
 class OneEuro {
-  constructor(minCut = 1.4, beta = 0.9, dCut = 1.0) { this.minCut = minCut; this.beta = beta; this.dCut = dCut; this.x = null; this.dx = 0; this.t = 0; }
+  constructor(minCut = 0.9, beta = 1.6, dCut = 1.2) { this.minCut = minCut; this.beta = beta; this.dCut = dCut; this.x = null; this.dx = 0; this.t = 0; }
   static a(cut, dt) { const r = 2 * Math.PI * cut * dt; return r / (r + 1); }
   f(x, t) {
     if (this.x === null) { this.x = x; this.t = t; return x; }
@@ -22,6 +26,7 @@ class OneEuro {
     const cut = this.minCut + this.beta * Math.abs(this.dx); this.x += OneEuro.a(cut, dt) * (x - this.x); return this.x;
   }
 }
+const LEAD = 0.045;   // segundos que se adelanta el movimiento
 const V = () => new THREE.Vector3();
 const REST = {
   leftUpperArm: new THREE.Vector3(1, 0, 0), leftLowerArm: new THREE.Vector3(1, 0, 0), leftHand: new THREE.Vector3(1, 0, 0),
@@ -32,12 +37,23 @@ const GROUP = {
   // upperChest, cuello y clavículas quedan rectos: si no, la animación de base los deja torcidos y los brazos no coinciden
   spine: ['spine', 'chest', 'upperChest', 'neck'], head: ['head'],
   arms: ['leftShoulder', 'rightShoulder', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'],
-  legs: ['leftUpperLeg', 'leftLowerLeg', 'rightUpperLeg', 'rightLowerLeg'],
+  legs: ['leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'],
   armL: ['leftShoulder', 'leftUpperArm', 'leftLowerArm', 'leftHand'], armR: ['rightShoulder', 'rightUpperArm', 'rightLowerArm', 'rightHand'],
 };
 const ALL = [].concat(GROUP.spine, GROUP.head, GROUP.arms, GROUP.legs);   // armL/armR son partes de arms
 const qI = new THREE.Quaternion();
+// Eje de la bisagra (codo, rodilla) con el cuerpo en reposo: con él el brazo no solo apunta bien, también queda bien girado
+const HINGE = { leftUpperArm: new THREE.Vector3(0, -1, 0), rightUpperArm: new THREE.Vector3(0, 1, 0), leftUpperLeg: new THREE.Vector3(1, 0, 0), rightUpperLeg: new THREE.Vector3(1, 0, 0) };
+const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+/** Giro que lleva (dirección r, eje rh) a (dirección d, eje h) */
+function frameQ(r, rh, d, h) {
+  _y.copy(rh).addScaledVector(r, -rh.dot(r)).normalize(); _z.crossVectors(r, _y); _m1.makeBasis(r, _y, _z);
+  const y = h.clone().addScaledVector(d, -h.dot(d)).normalize(), z = new THREE.Vector3().crossVectors(d, y); _m2.makeBasis(d, y, z);
+  return new THREE.Quaternion().setFromRotationMatrix(_m2.multiply(_m1.transpose()));
+}
+const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const HANDX = new THREE.Vector3(0, 0, 1), FOOT = new THREE.Vector3(0, 0, 1);
 // Resuelve los giros de los huesos a partir de puntos 3D (X izquierda del avatar, Y arriba, Z adelante)
 function solve(P, vis, out) {
   const mid = (a, b) => V().addVectors(P[a], P[b]).multiplyScalar(0.5);
@@ -54,23 +70,37 @@ function solve(P, vis, out) {
   const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up0.clone().setZ(up0.z * 0.5).normalize());
   out.spine.premultiply(new THREE.Quaternion().slerp(tilt, 0.6));
   const ok = (i) => vis[i] > 0.35;
-  const limb = (a, b, c, d, up, low, hand, parentW) => {
+  const limb = (a, b, c, d, up, low, hand, parentW, pinky) => {
     if (!ok(a) || !ok(b)) return;
-    const d1 = loc(V().subVectors(P[b], P[a])).normalize().applyQuaternion(parentW.clone().invert());
-    const q1 = new THREE.Quaternion().setFromUnitVectors(REST[up], d1); out[up].copy(q1);
-    if (!ok(c)) return;
+    const ip = parentW.clone().invert(), d1 = loc(V().subVectors(P[b], P[a])).normalize().applyQuaternion(ip);
+    const q1 = new THREE.Quaternion().setFromUnitVectors(REST[up], d1), seeC = ok(c);
+    if (seeC) {
+      // el plano en que se dobla el codo (o la rodilla) dice cómo está girado el brazo; casi estirado no se sabe y manda el giro mínimo
+      const dl = loc(V().subVectors(P[c], P[b])).normalize().applyQuaternion(ip), h = V().crossVectors(d1, dl), bend = h.length();
+      if (bend > 0.12) q1.slerp(frameQ(REST[up], HINGE[up], d1, h.divideScalar(bend)), ss(0.15, 0.5, bend));
+    }
+    out[up].copy(q1);
+    if (!seeC) return;
     const w1 = parentW.clone().multiply(q1);
     const d2 = loc(V().subVectors(P[c], P[b])).normalize().applyQuaternion(w1.clone().invert());
     const q2 = new THREE.Quaternion().setFromUnitVectors(REST[low], d2); out[low].copy(q2);
-    // mano: hacia dónde apunta el dedo índice (puntos nuevos)
-    if (hand && d !== undefined && P[d] && ok(d)) {
-      const w2 = w1.clone().multiply(q2);
-      const d3 = loc(V().subVectors(P[d], P[c])).normalize().applyQuaternion(w2.invert());
-      out[hand].setFromUnitVectors(REST[hand], d3).slerp(qI, 0.35);
+    if (!hand || !d || !ok(d)) return;
+    const w2i = w1.clone().multiply(q2).invert();
+    if (pinky && ok(pinky)) {   // mano completa: hacia dónde apunta y hacia dónde mira la palma
+      const mid2 = V().addVectors(P[d], P[pinky]).multiplyScalar(0.5), d3 = loc(mid2.sub(P[c])).normalize().applyQuaternion(w2i), ac = loc(V().subVectors(P[d], P[pinky])).normalize().applyQuaternion(w2i);
+      if (V().crossVectors(d3, ac).length() > 0.35) { const q3 = frameQ(REST[hand], HANDX, d3, ac); if (qI.angleTo(q3) < 2.2) { out[hand].copy(q3).slerp(qI, 0.25); return; } }
     }
+    const d3 = loc(V().subVectors(P[d], P[c])).normalize().applyQuaternion(w2i);
+    out[hand].setFromUnitVectors(REST[hand], d3).slerp(qI, 0.35);
   };
-  limb(1, 3, 5, 15, 'leftUpperArm', 'leftLowerArm', 'leftHand', C); limb(2, 4, 6, 16, 'rightUpperArm', 'rightLowerArm', 'rightHand', C);
-  limb(7, 9, 11, undefined, 'leftUpperLeg', 'leftLowerLeg', null, qI); limb(8, 10, 12, undefined, 'rightUpperLeg', 'rightLowerLeg', null, qI);
+  limb(1, 3, 5, 15, 'leftUpperArm', 'leftLowerArm', 'leftHand', C, 21); limb(2, 4, 6, 16, 'rightUpperArm', 'rightLowerArm', 'rightHand', C, 22);
+  limb(7, 9, 11, 19, 'leftUpperLeg', 'leftLowerLeg', null, qI); limb(8, 10, 12, 20, 'rightUpperLeg', 'rightLowerLeg', null, qI);
+  // pies: la punta respecto al talón (así se ven las patadas y las puntas de pie)
+  [['left', 11, 19, 23], ['right', 12, 20, 24]].forEach(([sd, an, toe, heel]) => {
+    const f = out[sd + 'Foot']; if (!ok(an) || !ok(toe) || !ok(heel) || vis[toe] < 0.5) { f.identity(); return; }
+    const W = out[sd + 'UpperLeg'].clone().multiply(out[sd + 'LowerLeg']).invert();
+    const d = loc(V().subVectors(P[toe], P[heel])).normalize().applyQuaternion(W); f.setFromUnitVectors(FOOT, d); if (qI.angleTo(f) > 1.1) f.slerp(qI, 1 - 1.1 / qI.angleTo(f));
+  });
   // cabeza: hacia dónde mira la nariz respecto a las orejas
   if (vis[0] > 0.5 && vis[13] > 0.3 && vis[14] > 0.3) {
     const fw = loc(V().subVectors(P[0], mid(13, 14))).normalize().applyQuaternion(C.clone().invert());
@@ -86,23 +116,72 @@ export class Espejo {
     this.T = { 0: {}, 1: {} }; this.solved = { 0: -1, 1: -1 };
     [0, 1].forEach((m) => ALL.forEach((b) => (this.T[m][b] = new THREE.Quaternion())));
     this.cur = new Map();   // por avatar: giros suavizados
+    this.len = []; this.front = []; this.seg = []; this.calib = 0; this.seenT = new Float64Array(NPTS); this.sc = 0; this.lastTs = 0; this.still = 0;
     this.cx0 = null; this.cx = 0; this.hip0 = null; this.liftT = 0; this.hands = { l: false, r: false }; this.handsUp = 0;
+  }
+  /** Une lo que mejor sabe cada fuente: la imagen (posición exacta a lo ancho y alto) y el modelo 3D (hacia adelante o atrás).
+   *  La profundidad sale del largo real de tus huesos: si el brazo se ve más corto, es que apunta a la cámara. */
+  fuse(l, w, n, asp) {
+    if (!w) return null;
+    const W = []; for (let i = 0; i < n; i++) W[i] = w[i] ? V().set(w[i][0], -w[i][1], -w[i][2]) : null;
+    if (!asp || !(l[1] && l[2] && l[7] && l[8])) return W;
+    const img = (i) => [l[i][0] * asp, -l[i][1]], good = (i) => l[i] && l[i][2] > 0.6 && W[i];
+    // escala: metros por unidad de imagen, con los tramos que se ven bien
+    const r = []; [[1, 7], [2, 8], [1, 8], [2, 7], [7, 9], [8, 10], [9, 11], [10, 12]].forEach(([a, b]) => { if (!good(a) || !good(b)) return; const p = img(a), q = img(b), di = Math.hypot(p[0] - q[0], p[1] - q[1]), dw = Math.hypot(W[a].x - W[b].x, W[a].y - W[b].y); if (di > 0.04 && dw > 0.08) r.push(dw / di); });
+    if (r.length < 2) return W;
+    r.sort((a, b) => a - b); const m = r[r.length >> 1]; this.sc = this.sc ? this.sc + (m - this.sc) * 0.12 : m;
+    // La cámara ve en perspectiva: lo que está adelante se ve más grande y más afuera. Con la distancia a la persona cada punto es un
+    // rayo, y el codo está donde ese rayo queda justo a un brazo de distancia del hombro
+    const f = 0.72 * Math.max(1, asp), D = Math.max(1, this.sc * f), A = {};
+    const ray = (i) => [(l[i][0] - 0.5) * asp, 0.5 - l[i][1]];
+    [1, 2, 7, 8].forEach((i) => { const [u, v] = ray(i), z = W[i] ? W[i].z : 0, q = (D - z) / f; A[i] = V().set(u * q, v * q, z); });
+    SEG.forEach(([a, b, typ], k) => {
+      if (!A[a] || !W[a]) return;
+      const raw = V().set(w[b][0] - w[a][0], w[a][1] - w[b][1], w[a][2] - w[b][2]);
+      if (!good(b)) { A[b] = A[a].clone().add(raw); return; }
+      let L = this.len[k] || typ;
+      const [u, v] = ray(b), P0 = A[a], aa = u * u + v * v + f * f, bb = -(u * P0.x + v * P0.y + f * (D - P0.z)), cc = P0.x * P0.x + P0.y * P0.y + (D - P0.z) * (D - P0.z);
+      // distancia mínima del hombro al rayo: el hueso no puede medir menos que eso (así se aprende su largo cuando está de lado)
+      const near = Math.sqrt(Math.max(0, cc - bb * bb / aa)); L += (Math.max(typ * 0.75, Math.min(typ * 1.4, raw.length())) - L) * 0.008; if (near > L && near < typ * 1.4) L += (near - L) * 0.15; this.len[k] = L;
+      const disc = Math.sqrt(Math.max(0, bb * bb - aa * (cc - L * L))), front = this.front[k] = this.front[k] === undefined ? raw.z > 0 : raw.z > (this.front[k] ? -0.035 : 0.035);
+      const q = (-bb + (front ? -disc : disc)) / aa, B = V().set(u * q, v * q, D - f * q), s2 = B.clone().sub(P0);
+// Brazo casi de lado: ahí un milímetro de más cambia mucho la profundidad; manda la imagen y la profundidad la da el modelo 3D
+      const qa = (D - P0.z - raw.z) / f, side = V().set(u * qa - P0.x, v * qa - P0.y, raw.z).setLength(L), in3d = ss(0.3, 0.65, Math.min(Math.abs(s2.z), Math.abs(raw.z) * 1.5) / L);
+      s2.lerp(side, 1 - in3d).lerp(raw.setLength(L), 0.12).setLength(L);
+      A[b] = P0.clone().add(s2);
+      const mv = W[a].clone().add(s2).sub(W[b]); W[b].add(mv);
+      if (b === 5 || b === 6 || b === 11 || b === 12) for (const c in PARENT) if (PARENT[c] === b && W[c]) W[c].add(mv);   // manos y pies viajan con su muñeca y su tobillo
+    });
+    return W;
   }
   // d = mensaje del celular {t:'p', ts, l:[[x,y,vis]...], w:[[x,y,z]...]}
   feed(d) {
     if (!d || !d.l) { this.ok = false; return; }
     const t = d.ts || performance.now(), l = d.l, w = d.w, n = Math.min(NPTS, l.length);
+    // Un dato repetido o que llegó atrasado por la red no se usa (hacía vibrar los brazos)
+    if (this.lastTs && t <= this.lastTs && this.lastTs - t < 3000) return;
+    const gap = t - (this.lastTs || 0); this.lastTs = t;
+    if (gap > 600) this.f.forEach((q) => { q.x = null; q.dx = 0; });
+    const W = this.fuse(l, w, n, d.a || 0);
     for (let i = 0; i < n; i++) {
-      this.vis[i] = l[i] ? l[i][2] : 0; if (!w || !w[i]) continue;
-      // MediaPipe: x hacia la izquierda de la persona (imagen sin espejo), y abajo, z hacia la cámara negativo
-      this.P[i].set(this.f[i * 3].f(w[i][0], t), this.f[i * 3 + 1].f(-w[i][1], t), this.f[i * 3 + 2].f(-w[i][2], t));
+      const v = l[i] ? l[i][2] : 0; if (!W || !W[i]) { this.vis[i] = v; continue; }
+      // Punto tapado (la mano pasa por detrás): conserva su lugar respecto al hueso anterior hasta medio segundo
+      const par = PARENT[i];
+      if (v < 0.4 && par !== undefined && this.seg[i] && t - this.seenT[i] < 500) { W[i].copy(W[par]).add(this.seg[i]); this.vis[i] = 0.4; }
+      else { this.vis[i] = v; if (v >= 0.4) { this.seenT[i] = t; if (par !== undefined) (this.seg[i] || (this.seg[i] = V())).subVectors(W[i], W[par]); } }
+      const F = this.f, q = this.P[i];
+      q.set(F[i * 3].f(W[i].x, t), F[i * 3 + 1].f(W[i].y, t), F[i * 3 + 2].f(W[i].z, t));
+      // Se adelanta lo que tarda en llegar el dato: en los golpes rápidos el avatar no va detrás de ti
+const sp = Math.hypot(F[i * 3].dx, F[i * 3 + 1].dx, F[i * 3 + 2].dx), k = LEAD * ss(0.5, 1.6, sp); if (k > 0) q.add(_y.set(F[i * 3].dx, F[i * 3 + 1].dx, F[i * 3 + 2].dx).multiplyScalar(Math.min(k, 0.14 / sp)));
     }
     for (let i = n; i < NPTS; i++) this.vis[i] = 0;
     // posición en la imagen: moverse a los lados y saltar/agacharse
     if (l[7] && l[8] && l[1] && l[2] && l[7][2] > 0.4 && l[8][2] > 0.4) {
       const hy = (l[7][1] + l[8][1]) / 2, sy = (l[1][1] + l[2][1]) / 2, torso = Math.max(0.05, hy - sy);
       const cx = 0.5 - (l[7][0] + l[8][0]) / 2;   // tu derecha = positivo (como te ves en un espejo)
+      // El punto de partida se toma cuando estás quieto y de pie (antes, si llegabas caminando, todo quedaba corrido)
       if (this.cx0 === null) this.cx0 = cx;
+      if (this.calib < 12) { const mv = Math.abs(cx - (this.pcx ?? cx)) + Math.abs(hy - (this.phy ?? hy)); this.pcx = cx; this.phy = hy; if (mv < 0.012) { this.calib++; this.cx0 += (cx - this.cx0) * 0.35; if (this.hip0 !== null) this.hip0 += (hy - this.hip0) * 0.35; } }
       this.cx = (cx - this.cx0) / torso * 0.55;   // metros aprox. (el torso mide ~0,55 m)
       if (this.hip0 === null) this.hip0 = hy;
       const up = (this.hip0 - hy) / torso; if (Math.abs(up) < 0.08) this.hip0 += (hy - this.hip0) * 0.02;
@@ -115,7 +194,7 @@ export class Espejo {
     this.ok = !!w && this.vis[1] > 0.5 && this.vis[2] > 0.5 && this.vis[7] > 0.4 && this.vis[8] > 0.4;
   }
   fresh() { return this.ok && performance.now() - this.at < 700; }
-  recenter() { this.cx0 = null; this.hip0 = null; }
+  recenter() { this.cx0 = null; this.hip0 = null; this.calib = 0; this.pcx = this.phy = undefined; }
   target(mirror) {
     const m = mirror ? 1 : 0;
     if (this.solved[m] !== this.seq) {
@@ -135,12 +214,22 @@ export class Espejo {
     // entra y sale suave: si dejas de verte, el avatar vuelve a su animación sin saltos
     st.k += ((fresh ? 1 : 0) - st.k) * (1 - Math.exp(-dt * 6));
     if (st.k < 0.01) return false;
-    const T = fresh ? this.target(mirror) : null, a = 1 - Math.exp(-dt * 14), N = av.humanoid.getNormalizedBoneNode;
+    const T = fresh ? this.target(mirror) : null, a = 1 - Math.exp(-dt * 30), N = av.humanoid.getNormalizedBoneNode;
+    // piernas: solo si se ven rodillas y tobillos (si el celular te corta por la cintura, siguen con su animación)
+    const see = Math.min(this.vis[9], this.vis[10], this.vis[11], this.vis[12]) > 0.45 && Math.min(this.vis[7], this.vis[8]) > 0.5 ? 1 : 0;
+    st.legs = (st.legs || 0) + (see - (st.legs || 0)) * (1 - Math.exp(-dt * 5));
     for (const g in GROUP) {
-      const k = (w[g] || 0) * st.k; if (k <= 0.001) continue;
+      const k = (w[g] || 0) * st.k * (g === 'legs' ? st.legs : 1); if (k <= 0.001) continue;
       for (const b of GROUP[g]) { const n = N(b); if (!n) continue; if (T) st.q[b].slerp(T[b], a); n.quaternion.slerp(st.q[b], k); }
+      if (g === 'legs' && w.ground !== false) this.plant(av, N, k);
     }
     return true;
+  }
+  /** Pies en el piso: al doblar las rodillas baja la cadera (si no, el avatar quedaba flotando) */
+  plant(av, N, k) {
+    let L = av._legs; if (!L) { const R = av.humanoid.getRawBoneNode, p = (n) => { const o = R(n), v = V(); if (o) o.getWorldPosition(v); return v; }; av.scene.updateMatrixWorld(true); const s = V(); av.scene.getWorldScale(s); L = av._legs = { u: p('leftUpperLeg').distanceTo(p('leftLowerLeg')) / s.y, l: p('leftLowerLeg').distanceTo(p('leftFoot')) / s.y }; }
+    const reach = (sd) => { const q = N(sd + 'UpperLeg').quaternion.clone(), a = V().set(0, -1, 0).applyQuaternion(q).y * L.u; return a + V().set(0, -1, 0).applyQuaternion(q.multiply(N(sd + 'LowerLeg').quaternion)).y * L.l; };
+    const h = N('hips'); if (h) h.position.y -= Math.max(0, L.u + L.l + Math.min(reach('left'), reach('right'))) * k;
   }
   // desplazamiento lateral (m) y salto/agachada (en torsos) suavizados, para mover el cuerpo entero
   get side() { return this.fresh() ? this.cx : 0; }

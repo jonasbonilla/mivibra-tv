@@ -91,7 +91,7 @@ export function bodyReader() {
   const B = { x: 0, sh0: null, armsUp: false, actAt: -1e9, kickAt: -1e9, kickSide: 0, kickPow: 0, jumpAt: -1e9, hip0: null, hist: [], dive: 0, lean: 0, ts: 0 };
   B.feed = (l, ts) => {
     const v = (i) => l[i] && l[i][2] > 0.45; if (!(v(1) && v(2))) return;
-    const shX = (l[1][0] + l[2][0]) / 2, shY = (l[1][1] + l[2][1]) / 2, sw = Math.max(0.06, Math.abs(l[1][0] - l[2][0]));
+    const shX = (l[1][0] + l[2][0]) / 2, shY = (l[1][1] + l[2][1]) / 2, sw = Math.max(0.06, Math.abs(l[1][0] - l[2][0]), v(7) && v(8) ? ((l[7][1] + l[8][1]) / 2 - (l[1][1] + l[2][1]) / 2) * 0.42 : 0);
     if (B.sh0 === null) B.sh0 = shX;
     B.x = (B.sh0 - shX) / sw;           // en anchos de hombro; positivo = tu derecha
     B.ts = ts;

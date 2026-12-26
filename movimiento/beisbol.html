@@ -87,7 +87,7 @@ const ctx = await startGame({
   pose(c, k, av) {
     c.clip(k, 'Idle');
     if (k === G.bat) {
-      if (c.camOf(k) && G.swingT < 0) { c.mirror(k, { arms: 1, spine: 0.6, head: 0.6 }); return; }
+      if (c.camOf(k) && G.swingT < 0) { c.mirror(k, { arms: 1, spine: 0.8, head: 0.6, legs: 0.8 }); return; }
       const A = c.at(k, -0.22, 1.0, -0.12), B = c.at(k, 0.02, 0.72, 0.38), C = c.at(k, 0.34, 0.95, -0.05), u = clamp(G.swingT, 0, 1);
       const h = G.swingT < 0 ? A.add(new THREE.Vector3(0, Math.sin(c.t * 4) * 0.015, 0)) : u < 0.5 ? A.lerp(B, u * 2) : B.lerp(C, (u - 0.5) * 2);
       c.reach(k, 'left', h, 1); c.reach(k, 'right', h.clone().add(new THREE.Vector3(0, 0.06, 0)), 1);

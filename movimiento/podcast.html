@@ -121,7 +121,7 @@ const ctx = await startGame({
   update(c, dt) { move(c, dt); },
   pose(c, k, a, dt) {
     if (k === 0) {
-      if (c.camOf(k)) c.mirror(k, { arms: 1, spine: 0.7, head: 1 });
+      if (c.camOf(k)) c.mirror(k, { arms: 1, spine: 0.8, head: 1, legs: 0.8 });
       return;
     }
     // invitado / anfitrión remoto: su posición y sus huesos llegan por la red

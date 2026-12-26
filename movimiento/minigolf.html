@@ -13,7 +13,9 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
-import { loadHole, animateMovers } from '../mgscene.js';
+import { prepara } from '../mundos.js';
+import { claro } from '../mundos2.js';
+import { loadHole, animateMovers, enTV } from '../mgscene.js';
 import { Phys, speedOf } from '../mgphys.js';
 
 // Minigolf: los 20 hoyos de Open Golf (MIT) con tu avatar. Juegas con el cuerpo (balanceas los brazos como con un putter
@@ -31,7 +33,7 @@ const BEST_KEY = 'mv-minigolf-mejor';
 const best = (() => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || {}; } catch (e) { return {}; } })();
 const G = { course: COURSES[0], ci: 0, H: null, ph: null, ball: null, turn: 0, np: 2, strokes: [[], [], [], []], phase: 'wait', aim: 0, base: 0, pow: 0, charging: false, t: 0, field: null, par: 3 };
 const holeNo = () => G.course.holes[G.ci];
-let ballM, dots, arrow, ring, skyM;
+let ballM, dots, arrow, ring;
 
 // ---------- utilidades del hoyo ----------
 const dirOf = (a) => new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
@@ -105,11 +107,7 @@ const ctx = await startGame({
   floorY: () => G.footY || 0,
   onSound(c) { c.amb('aves', 0.15); },
   async scene(c) {
-    const S = c.S; E.lights(S, { ground: '#5aa04a', hemi: 1.4, sunI: 2.4 });
-    S.background = new THREE.Color('#cfe8fb');
-    skyM = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: new THREE.Color('#3f8fe0') }, b: { value: new THREE.Color('#e4f2fc') } }, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'uniform vec3 a; uniform vec3 b; varying float h; void main(){ gl_FragColor = vec4(mix(b, a, clamp(h * 2.2, 0., 1.)), 1.);\n#include <colorspace_fragment>\n}' }));
-    S.add(skyM); E.clouds(S, 8, 160, 40, E.seeded(5));
-    const gp = new THREE.Mesh(new THREE.CircleGeometry(220, 48), new THREE.MeshLambertMaterial({ color: '#5f9a35' })); gp.rotation.x = -Math.PI / 2; gp.position.y = -1.2; S.add(gp);
+    const S = c.S; prepara(c); enTV(c.Q === 0); claro(S);
     ballM = new THREE.Mesh(new THREE.IcosahedronGeometry(BR, 3), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 }));
     dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }), 12); dots.frustumCulled = false;
     const am = new THREE.MeshBasicMaterial({ color: '#7CFF4D', transparent: true, opacity: 0.9, depthTest: false });

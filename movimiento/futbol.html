@@ -59,7 +59,7 @@ small{display:block;font-size:11px;letter-spacing:.2em;font-weight:800;color:#D6
 import * as THREE from 'three';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
-import { prepara, futbol } from '../mundos.js';
+import { prepara, junta, futbol } from '../mundos.js';
 import { Espejo, celebrate, facesCam, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
 import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
@@ -84,7 +84,7 @@ addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspec
 // ---------- Estadio, arco y balón (medidas reales: arco de 7,32 × 2,44 m, penal a 11 m) ----------
 const GZ = -11, GW = 7.32, GH = 2.44;
 const BEACH = { M: (c, o) => E.mat(c, o), update: () => {} };   // escenario de las maquetas: estadio lleno
-{ prepara({ Q, R }); const fans = await futbol(S, { goalZ: GZ, arco: false, sponsors: await E.loadSponsors() }); BEACH.update = (t) => fans.tick(t); }
+{ prepara({ Q, R }); const fans = await futbol(S, { goalZ: GZ, arco: false, sponsors: await E.loadSponsors() }); junta(S); BEACH.update = (t) => fans.tick(t); }
 const M = BEACH.M;
 const postM = M('#ffffff');
 [-1, 1].forEach((s) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GH, 10), postM); p.position.set(s * GW / 2, GH / 2, GZ); p.castShadow = Q > 0; S.add(p); });

@@ -2,6 +2,9 @@
 // Nature Kit de Kenney (CC0). Texturas hechas aquí con canvas (sin archivos de terceros).
 import * as THREE from 'three';
 
+// En el TV, materiales sencillos (la mitad de trabajo por punto dibujado)
+let TVM = false; export const enTV = (v) => { TVM = v; };
+const mate = (o) => { if (!TVM) return new THREE.MeshStandardMaterial(o); const q = Object.assign({}, o); delete q.roughness; delete q.metalness; return new THREE.MeshLambertMaterial(q); };
 const TX = {};
 function canvasTex(key, draw, size = 256) {
   if (TX[key]) return TX[key];
@@ -29,7 +32,7 @@ const TEX = {
       g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(i * w, 0, 2, s); g.fillRect(i * w, (i * 97 % s), w, 2);
     }
   }),
-  grass: () => canvasTex('grass', (g, s) => noise(g, s, '#4f7a1c', ['#6a9a2a', '#3b5f12', '#80ad35', '#2e4d0c'], 6000, 2)),
+  grass: () => canvasTex('grass', (g, s) => noise(g, s, '#5c9a38', ['#78b24a', '#4a842c', '#92c45a', '#417426'], 6000, 2)),
   dirt: () => canvasTex('dirt', (g, s) => noise(g, s, '#5a3416', ['#6d4221', '#40230b', '#7b5230'], 3000, 3)),
   stone: () => canvasTex('stone', (g, s) => {
     noise(g, s, '#8f7b69', ['#a28f7c', '#7a6655', '#b3a08c'], 2500, 3);
@@ -62,11 +65,11 @@ const MATS = {};
 export function material(name, def) {
   if (MATS[name]) return MATS[name];
   const d = def || {}; let m;
-  if (d.c) m = new THREE.MeshStandardMaterial({ color: new THREE.Color(d.c[0], d.c[1], d.c[2]), roughness: .8 });
-  else if (COLORS[d.tex]) m = new THREE.MeshStandardMaterial({ color: COLORS[d.tex], roughness: .55, metalness: d.tex === 'light_gray' ? .4 : 0 });
+  if (d.c) m = mate({ color: new THREE.Color(d.c[0], d.c[1], d.c[2]), roughness: .8 });
+  else if (COLORS[d.tex]) m = mate({ color: COLORS[d.tex], roughness: .55, metalness: d.tex === 'light_gray' ? .4 : 0 });
   else {
     const t = texFor(d.tex);
-    m = new THREE.MeshStandardMaterial({ map: t, roughness: d.tex === 'water' ? .15 : .9, color: /dark/.test(d.tex || '') ? 0xb8b8b8 : 0xffffff });
+    m = mate({ map: t, roughness: d.tex === 'water' ? .15 : .9, color: /dark/.test(d.tex || '') ? 0xb8b8b8 : 0xffffff });
     if (d.tex === 'water') { m.transparent = true; m.opacity = .88; }
   }
   return (MATS[name] = m);
@@ -123,9 +126,9 @@ export function buildModel(md, mats) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     let m;
     const kd = md.kd[mat];
-    if (/^leafs/.test(mat)) m = MATS[mat] ||= new THREE.MeshStandardMaterial({ color: mat === 'leafsFall' ? '#e0902f' : mat === 'leafsDark' ? '#3f9a45' : '#5cb84a', roughness: .9, flatShading: true });
+    if (/^leafs/.test(mat)) m = MATS[mat] ||= mate({ color: mat === 'leafsFall' ? '#e0902f' : mat === 'leafsDark' ? '#3f9a45' : '#5cb84a', roughness: .9, flatShading: true });
     else if (mats[mat] && mats[mat].tex) m = material(mat, mats[mat]);
-    else if (kd) m = MATS['kd:' + kd.join()] ||= new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(kd[0], kd[1], kd[2], THREE.SRGBColorSpace), roughness: .85, flatShading: true });
+    else if (kd) m = MATS['kd:' + kd.join()] ||= mate({ color: new THREE.Color().setRGB(kd[0], kd[1], kd[2], THREE.SRGBColorSpace), roughness: .85, flatShading: true });
     else m = material(mat, mats[mat]);
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
     const tris = []; for (let i = 0; i < pos.length; i += 9) tris.push(new THREE.Vector3(pos[i], pos[i + 1], pos[i + 2]), new THREE.Vector3(pos[i + 3], pos[i + 4], pos[i + 5]), new THREE.Vector3(pos[i + 6], pos[i + 7], pos[i + 8]));
@@ -157,7 +160,7 @@ export async function loadHole(base, n) {
   L.e.forEach((e, i) => { (e.pa >= 0 ? nodes[e.pa] : root).add(nodes[i]); });
   // el hoyo: copa (modelo hole) en su sitio
   const hm = buildModel(await loadModel(base, 'hole'), { hole: { friction: .5, restitution: .5, vel_scale: 1 } });
-  hm.obj.traverse(c => { if (c.isMesh) c.material = MATS.cup ||= new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1, side: THREE.DoubleSide }); });
+  hm.obj.traverse(c => { if (c.isMesh) c.material = MATS.cup ||= mate({ color: 0x111111, roughness: 1, side: THREE.DoubleSide }); });
   hm.obj.position.fromArray(out.hole.p); hm.obj.scale.fromArray(out.hole.s); root.add(hm.obj); out.cup = hm;
   return out;
 }

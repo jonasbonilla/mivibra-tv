@@ -55,7 +55,7 @@ small{display:block;font-size:11px;letter-spacing:.2em;font-weight:800;color:#D6
 import * as THREE from 'three';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
-import { prepara, playa } from '../mundos.js';
+import { prepara, junta, playa } from '../mundos.js';
 import { Espejo, celebrate, facesCam, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
 import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
@@ -80,7 +80,7 @@ addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspec
 // ---------- Cancha (16 × 8 m, red a 2,24 m) ----------
 const CL = 8, CW = 4, NETH = 2.24, GRAV = -6.5;   // gravedad algo menor: la bola "flota" y da tiempo de reaccionar
 const BEACH = { M: (c, o) => E.mat(c, o), update: () => {} };   // playa de las maquetas
-{ prepara({ Q, R }); const fans = await playa(S, { red: false, sponsors: await E.loadSponsors() }); BEACH.update = (t) => fans.tick(t); }
+{ prepara({ Q, R }); const fans = await playa(S, { red: false, sponsors: await E.loadSponsors() }); junta(S); BEACH.update = (t) => fans.tick(t); }
 const M = BEACH.M;
 const tapeM = new THREE.MeshBasicMaterial({ color: '#2F7DF6' });
 const tape = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), tapeM); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.015, z); S.add(m); };

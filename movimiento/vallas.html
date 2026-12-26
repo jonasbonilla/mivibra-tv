@@ -13,6 +13,8 @@
 <script type="importmap">{"imports":{"three":"../vendor/three-0.183.2/three.module.min.js","three/addons/":"../vendor/three-0.183.2/addons/"}}</script>
 <script type="module">
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { prepara } from '../mundos.js';
+import { atletismo } from '../mundos2.js';
 
 // Atletismo en el estadio de las maquetas. Un archivo, tres pruebas (window.MV_MODE):
 //  · vallas: 200 m con 10 vallas bien separadas (salida en la curva, llegada en la recta)
@@ -35,44 +37,22 @@ const ctx = await startGame({
   how: { vallas: 'Trota en tu sitio y salta de verdad para pasar las vallas. Entre más rápido trotes, más corres.', planos: 'Trota en tu sitio lo más rápido que puedas: esa es tu velocidad.', salto: 'Trota en tu sitio para tomar carrera y salta de verdad justo antes de la tabla.' }[MODE], turns: MODE === 'salto', startSound: 'disparo',
   cpuName: (k) => ['', 'Rayito', 'Chispa', 'Turbo'][k],
   modes: MODE === 'salto' ? [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }] : [{ id: 'cpu', label: 'Contra 3 MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores + 2 MiVibra', icon: '⚔', two: true }],
-  orbit: { c: [R0, 1, -30], r: 40, y: 18 },
+  orbit: { c: [R0 - 6, 1, -24], r: 15, y: 6 }, limitaCamara: (p) => { p.x = Math.min(p.x, R1 + 1); },
+  camMenu: () => { const w = Math.sin(performance.now() / 5200) * 2.4; return MODE === 'salto' ? [new THREE.Vector3(5 + w, 3.4, RUN.startZ + 9), new THREE.Vector3(-1, 0.4, RUN.boardZ), 50] : [new THREE.Vector3(7 + w, 4.6, 9), new THREE.Vector3(18, 0.6, -34), 52]; },
   onSound(c) { c.amb('estadio-ambiente', 0.25); },
   async scene(c0) {
-    const S = c0.S, r = E.seeded(81);
-    E.sky(S, '#3f9bff', '#d9f2ff'); E.lights(S); E.clouds(S, 8, 240, 70, r);
-    E.plane(S, 400, 400, '#52bf3f', -0.03).position.z = -60;
-    const red = new THREE.MeshToonMaterial({ color: '#e4572e', side: THREE.DoubleSide, gradientMap: E.mat('#fff').gradientMap }), white = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
-    const curve = new THREE.Mesh(new THREE.RingGeometry(R0 - 0.3, R1 + 0.3, 64, 1, 0, Math.PI), red); curve.rotation.x = Math.PI / 2; S.add(curve);
-    [1, -1].forEach((sx) => { const st = new THREE.Mesh(new THREE.PlaneGeometry(R1 - R0 + 0.6, STR), red); st.rotation.x = -Math.PI / 2; st.position.set(sx * (R0 + R1) / 2, 0.001, -STR / 2); S.add(st); });
-    for (let l = 0; l <= NL; l++) { const rr = R0 + l * LW; const ln = new THREE.Mesh(new THREE.RingGeometry(rr - 0.04, rr + 0.04, 96, 1, 0, Math.PI), white); ln.rotation.x = Math.PI / 2; ln.position.y = 0.01; S.add(ln);
-      [1, -1].forEach((sx) => { const st = new THREE.Mesh(new THREE.PlaneGeometry(0.08, STR), white); st.rotation.x = -Math.PI / 2; st.position.set(sx * rr, 0.01, -STR / 2); S.add(st); }); }
+    const S = c0.S; prepara(c0); const fans = await atletismo(S, { R0, R1, LW, NL, STR, sponsors: c0.sponsors });
     const fin = E.canvasTex(256, 32, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 16, j * 16, 16, 16); } });
     const fz = at(3, 200).z; const fm = new THREE.Mesh(new THREE.PlaneGeometry(R1 - R0, 0.6), new THREE.MeshBasicMaterial({ map: fin })); fm.rotation.x = -Math.PI / 2; fm.position.set((R0 + R1) / 2, 0.012, fz); S.add(fm);
     const arch = new THREE.Mesh(new THREE.TorusGeometry((R1 - R0) / 2 + 0.6, 0.25, 8, 24, Math.PI), E.mat('#FF2EA8')); arch.position.set((R0 + R1) / 2, 0, fz); S.add(arch);
-    E.plane(S, 2 * R0 - 0.6, STR, '#5fcf4a', -0.005).position.z = -STR / 2;
-    const inC = new THREE.Mesh(new THREE.CircleGeometry(R0 - 0.3, 48, 0, Math.PI), new THREE.MeshToonMaterial({ color: '#5fcf4a', side: THREE.DoubleSide })); inC.rotation.x = Math.PI / 2; inC.position.y = -0.004; S.add(inC);
-    // pista de salto largo en el campo: carril, tabla y foso de arena
-    const rw = E.plane(S, 1.3, 50, red, 0.005); rw.position.set(RUN.x, 0.005, (RUN.startZ + RUN.boardZ) / 2 + 3);
     const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.02, 0.2), E.mat('#ffffff')); board.position.set(RUN.x, 0.01, RUN.boardZ); S.add(board);
-    const pit = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 10), E.mat('#f2d49a')); pit.position.set(RUN.x, 0.02, RUN.boardZ - 6.2); S.add(pit);
+    const pit = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 10), E.mat('#efd39c')); pit.position.set(RUN.x, 0.02, RUN.boardZ - 6.2); S.add(pit);
     for (let m = 5; m <= 9; m++) { const t = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.05), new THREE.MeshBasicMaterial({ color: '#ffffff' })); t.rotation.x = -Math.PI / 2; t.position.set(RUN.x, 0.08, RUN.boardZ - m); S.add(t); }
     G.mark = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.6, 0.06), E.mat('#FF2EA8')); G.mark.visible = false; S.add(G.mark);
     // vallas (10 por carril)
     const hg = []; const top = new THREE.BoxGeometry(1.05, 0.12, 0.05); top.translate(0, 0.76, 0); hg.push(top); [-0.48, 0.48].forEach((x) => { const l = new THREE.BoxGeometry(0.04, 0.76, 0.04); l.translate(x, 0.38, 0); hg.push(l); const f = new THREE.BoxGeometry(0.04, 0.04, 0.5); f.translate(x, 0.02, 0.2); hg.push(f); });
     const hgeo = E.mergeGeometries(hg), hmat = E.mat('#ffffff');
     if (MODE === 'vallas') for (let l = 0; l < NL; l++) HURD.forEach((s) => { const p = at(l, s), m = new THREE.Mesh(hgeo, hmat); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; S.add(m); G.hurdles.push({ m, lane: l, s, down: false }); });
-    // tribunas: curva + recta, público en recortes
-    const spots = [], stepsG = [], rows = c0.Q === 0 ? 6 : 9;
-    for (let row = 0; row < rows; row++) { const rr = R1 + 3 + row * 0.6, h = row * 0.42; for (let a = 0.02; a < Math.PI - 0.02; a += 0.7 / rr) if (r() < 0.86) spots.push([Math.cos(a) * rr, h, Math.sin(a) * rr, Math.atan2(-Math.cos(a), -Math.sin(a))]);
-      const g = new THREE.CylinderGeometry(rr + 0.3, rr + 0.3, h + 0.42, 64, 1, true, -Math.PI / 2, Math.PI); g.translate(0, (h + 0.42) / 2 - 0.42, 0); stepsG.push(g);
-      for (let z = -1; z > -STR; z -= 0.7) if (r() < 0.86) spots.push([rr, h, z, -Math.PI / 2]); }
-    S.add(new THREE.Mesh(E.mergeGeometries(stepsG), new THREE.MeshToonMaterial({ color: '#24446e', side: THREE.DoubleSide })));
-    const sideG = []; for (let row = 0; row < rows; row++) { const g = new THREE.BoxGeometry(0.6, row * 0.42 + 0.42, STR); g.translate(R1 + 3 + row * 0.6 + 0.3, (row * 0.42 + 0.42) / 2 - 0.42, -STR / 2); sideG.push(g); }
-    S.add(new THREE.Mesh(E.mergeGeometries(sideG), E.mat('#24446e')));
-    const fans = E.crowdFlat(S, spots, { rnd: r });
-    // vallas de patrocinadores a lo largo de la recta
-    const ads = E.canvasTex(1024, 32, (c, w, h) => { const sp = c0.sponsors; for (let i = 0; i < 8; i++) { const s = sp[i % sp.length]; c.fillStyle = s.bg; c.fillRect(i * w / 8, 0, w / 8, h); c.fillStyle = s.fg; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText(s.name, (i + 0.5) * w / 8, 23); } }, [4, 1]);
-    const ad = new THREE.Mesh(new THREE.PlaneGeometry(STR, 0.9), new THREE.MeshBasicMaterial({ map: ads, side: THREE.DoubleSide })); ad.position.set(R1 + 1.5, 0.45, -STR / 2); ad.rotation.y = -Math.PI / 2; S.add(ad);
     const sb = document.createElement('canvas'); sb.width = 512; sb.height = 128; G.sbT = new THREE.CanvasTexture(sb); G.sbC = sb; const sbm = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), new THREE.MeshBasicMaterial({ map: G.sbT })); sbm.position.set(R0 + 4, 8, -STR - 6); S.add(sbm);
     return { tick: (t) => fans.tick(t) };
   },

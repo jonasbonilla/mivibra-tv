@@ -19,6 +19,11 @@
   var reg = function (it) { MV.reg[it.key] = it; return it.key; };
 
   // ---------- Apariencia ----------
+  /** Celular o tablet (la app nativa o el navegador del teléfono), no TV ni PC */
+  MV.movil = function () { var d = MV.device || {}; return !d.tv && !d.webtv && !d.desktop; };
+  /** Celular vertical: barra de cinco botones y pantalla «Más» */
+  MV.tel = function () { return MV.movil() && window.innerWidth <= 760; };
+  (function () { var was = null; window.addEventListener('resize', function () { var t = MV.tel(); if (was === null) { was = !t; } if (t === was) return; was = t; if (MV.viewName && view.name !== 'boot' && !MV.playing && !MV.modalOpen() && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) MV.rerender && MV.rerender(); }); })();
   MV.applyLook = function () {
     var h = document.documentElement;
     h.dataset.theme = P.theme || 'gris';
@@ -26,6 +31,7 @@
     h.classList.toggle('no-anim', P.anim === false);
     h.classList.toggle('no-bg', P.bgAnim === false);
     h.classList.toggle('kids', MV.isKids());
+    h.classList.toggle('movil', MV.movil());
     applySeason();
   };
   /** Tema de la celebración del día (Halloween, Amor y Amistad, Navidad…): colores y adornos. Se puede apagar en Ajustes › Temas. */
@@ -127,6 +133,7 @@
     // Visor de fotos: Atrás del control lo cierra (en el TV el Atrás llega por aquí, no como tecla)
     if (MV.photoViewerOpen && MV.photoViewerOpen()) { MV.photoViewerClose(); return true; }
     if (MV.ytPlayer && MV.ytPlayer.isOpen() && !MV.ytPlayer.isMini()) { MV.ytPlayer.mini(); return true; }   // sigue sonando en el mini reproductor
+    if (MV._gsTr) { MV._gsTr(); return true; }
     if (MV.mvFrame && MV.mvFrame.open()) { MV.mvFrame.close(); return true; }
     if (MV.streamOpen && MV.streamOpen()) { MV.streamClose(); return true; }
     if (MV.modalOpen()) { MV.closeModal(); return true; }
@@ -203,6 +210,12 @@
     if (MV.adultOk()) mid.push(['adult', 'Adultos', IC.adult]);
     return [all[0]].concat(mid);   // Ajustes ya no va en el menú: está arriba, en el botón del perfil
   }
+  /** Barra de abajo del celular (maqueta aprobada): cinco botones; todo lo demás está en «Más» */
+  function telNav() {
+    if (MV.isKids()) return navItems();
+    return [['home', 'Inicio', IC.home], ['search', 'Buscar', IC.search], ['live', 'En vivo', IC.live], ['saved', 'Mi lista', IC.bookmark], ['mas', 'Más', IC.grid]];
+  }
+  function telOn(name) { var o = navOwner(name); if (MV.isKids()) return o; return ['home', 'search', 'live', 'saved'].indexOf(o) >= 0 ? o : 'mas'; }
   // +18 se vuelve a bloquear al salir de la app (no al abrir el reproductor: ahí la app también queda oculta)
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden || !S.adultUntil) return;
@@ -287,7 +300,10 @@
       app.innerHTML = IMGH('<div class="who-screen view-in">' + body + '</div>');
     } else {
       var p = MV.profile();
-      var side = '<nav class="side glass" aria-label="Menú">' +
+      var tel = MV.tel();
+      var side = tel ? '<nav class="side glass tel" aria-label="Menú">' + telNav().map(function (n) { var on = telOn(view.name) === n[0];
+        return '<button class="nav f' + (on ? ' on' : '') + '" data-act="nav" data-arg="' + n[0] + '" data-fid="nav-' + n[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + n[2] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav>' :
+        '<nav class="side glass" aria-label="Menú">' +
         '<img class="logo" src="img/isotipo.svg" alt="MiVibra TV">' +
         navItems().map(function (n) {
           return '<button class="nav f' + (navOwner(view.name) === n[0] ? ' on' : '') + '" data-act="nav" data-arg="' + n[0] + '" data-fid="nav-' + n[0] + '">' + n[2] + '<span>' + n[1] + '</span></button>';
@@ -296,9 +312,9 @@
       // Botones flotantes arriba en todas las pestañas: Buscar, Favoritos, Historial y Perfil
       var q = function (id, icon, label) { return '<button class="qbtn f' + (navOwner(view.name) === id ? ' on' : '') + '" data-act="nav" data-arg="' + id + '" data-fid="q-' + id + '" aria-label="' + label + '" title="' + label + '">' + icon + '</button>'; };
       // Arriba quedan solo Avisos, Descubrir y Buscar; Utilidades, Favoritos, Mi lista, Descargas e Historial pasan al menú del perfil
-      var quick = '<div class="qbar">' + MV.updBell() + q('search', IC.search, 'Buscar') +
+      var quick = '<div class="qbar">' + MV.updBell() + (tel ? '' : q('search', IC.search, 'Buscar')) +
         (p ? '<button class="qprof f' + (view.name === 'settings' ? ' on' : '') + '" data-act="' + (MV.isKids() ? 'go' : 'profMenu') + '" data-arg="profiles" data-fid="q-prof" aria-label="Perfil y ajustes"><img class="avatar" src="' + esc(MV.avatarOf(p.avatar)) + '" alt=""><span>' + esc(p.name) + '</span></button>' : '') + '</div>';
-      app.innerHTML = IMGH('<div class="shell">' + side + '<main class="main">' + quick + '<div class="view-in' + (still || (seenView[view.name] && poolOn()) ? ' still' : '') + '">' + body + '</div></main></div>');
+      app.innerHTML = IMGH('<div class="shell v-' + view.name + '">' + side + '<main class="main">' + quick + '<div class="view-in' + (still || (seenView[view.name] && poolOn()) ? ' still' : '') + '">' + body + '</div></main></div>');
     }
     if (!S.loading) seenView[view.name] = 1;
     fillRests(RESTS);
@@ -984,13 +1000,15 @@
     var yl = MV.isKids() ? null : MV.load('ytLast', null), ylv = yl && yl.list && yl.list[yl.idx || 0];
     if (ylv && yl.ts > Math.max(tvTs, sl && sl.ts || 0, (hist[0] && hist[0].ts) || 0, +MV.load('lastPlayTs', 0) || 0)) heroIt = { yt: true, v: ylv, t: yl.t || 0, key: 'yt:' + ylv.id, name: ylv.title, type: 'yt' };
     MV._heroIt = heroIt;
-    var out = '<div class="vhead"><div class="t"><span class="kick">' + esc(cap(new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }))) + '</span>' +
+    // Celular: el destacado a pantalla completa arriba, con el saludo encima, y enseguida «Seguir viendo»
+    var tel = MV.tel();
+    var out = tel ? '<div class="thead"><h1>' + greet() + (p ? ', ' + esc(p.name) : '') + '</h1></div>' + spotlight(movies, series) + hdrNow() + html + (cont.length ? row('Seguir viendo', cont.map(function (c) { return MV.resolve(c); }), 'poster') : '') :
+      '<div class="vhead"><div class="t"><span class="kick">' + esc(cap(new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }))) + '</span>' +
       '<h1>' + greet() + (p ? ', ' + esc(p.name) : '') + '</h1>' +
       '<span class="sub">' + [PC('live', live.length) ? PC('live', live.length).toLocaleString('es-CO') + ' canales en vivo' : '', PC('movies', movies.length) ? PC('movies', movies.length).toLocaleString('es-CO') + ' películas' : '', PC('series', series.length) ? PC('series', series.length).toLocaleString('es-CO') + ' series' : ''].filter(Boolean).join(' · ') + '</span></div>' +
       hdrNow() + '</div>';
-    out += html;   // celebración, cargando y "continúa desde otro dispositivo"
-    out += spotlight(movies, series);
-    out += '<div class="vmodes">' + HMODES.map(function (m) {
+    if (!tel) out += html + spotlight(movies, series);   // celebración, cargando y "continúa desde otro dispositivo"
+    if (!tel) out += '<div class="vmodes">' + HMODES.map(function (m) {
       return '<button class="vmode f" data-act="homeMode" data-arg="' + m[0] + '"><span class="ic">' + m[1] + '</span><span class="tx"><b>' + m[2] + '</b><small>' + m[3] + '</small></span></button>';
     }).join('') + '</div>';
     // (Sin el canal que se reproducía solo ni los recuadros: el Inicio queda con el destacado y las filas)
@@ -1067,7 +1085,7 @@
           '<p class="muted" style="margin:4px 4px 22px">Todavía no hay ' + esc(cname[1].toLowerCase()) + ' en tus listas.</p>');
       },
       live: function () { return row('En vivo', coFirst(live).slice(0, 30), 'ch', live.length + ' canales', 'live'); },
-      cont: function () { return row('Continuar viendo', cont.map(function (c) { return MV.resolve(c); }), 'wide'); },
+      cont: function () { return tel ? '' : row('Continuar viendo', cont.map(function (c) { return MV.resolve(c); }), 'wide'); },
       reading: function () {
         var rd = (MV.readRecent ? MV.readRecent() : []).map(function (r) { return (S.bookByKey && S.bookByKey[r.key]) || (r.path ? { key: r.key, name: r.name, path: r.path, kind: r.kind, type: 'book', group: 'De tu equipo' } : null); })
           .filter(function (b) { return b && bookPctOf(b) < 99 && !isRead(b); }).slice(0, 20);
@@ -1144,7 +1162,7 @@
   var HW_ALL = {
     browser: ['Navegador', 'Google, YouTube y más'], books: ['Lectura', 'Lo que estás leyendo'], music: ['Música y radio', 'Lo que suena'], support: ['Soporte', 'Actualizar y optimizar'],
     calendar: ['Calendario', 'El mes y la fecha de hoy'], quote: ['Frase del día', 'Un refrán distinto cada día'], countdown: ['Cuenta regresiva', 'Días para una fecha especial'],
-    games: ['Juegos', 'Consolas y juegos'], tienda: ['MiVibra Games Store', 'Juegos gratis'], libreria: ['MiVibra eBook Store', 'Libros gratis'], podcast: ['MiVibra Podcast', 'Graba con tu avatar'], movimiento: ['MiVibra Movimiento', 'Juega con tu cuerpo'],
+    games: ['Juegos', 'Consolas y juegos'], tienda: ['GameStore', 'Los juegos de MiVibra'], libreria: ['MiVibra eBook Store', 'Libros gratis'], podcast: ['MiVibra Podcast', 'Graba con tu avatar'], 
     photos: ['Fotos', 'Tus álbumes'], radio: ['Radio', 'Emisoras'], youtube: ['YouTube', 'Videos y tendencias']
   };
   var HW_ROWS = { suggest: 'Sugerido para ti', live: 'En vivo', cont: 'Continuar viendo', reading: 'Seguir leyendo', favs: 'Favoritos', mylist: 'Mi lista', trend: 'Tendencia esta semana', platforms: 'Plataformas', books: 'Mangas y libros' };
@@ -2169,6 +2187,28 @@
 
   // ---------- Ficha ----------
   var SEASEL = {};
+  /** Ficha en el celular (maqueta aprobada): fondo grande, un botón principal y las acciones con ícono */
+  function telDetail(it, prog, fav, img, facts) {
+    var ta = function (act, at, ic, tx, cls) { return '<button class="ta f' + (cls || '') + '" data-act="' + act + '" ' + at + '>' + ic + '<span>' + tx + '</span></button>'; }, K = 'data-key="' + esc(it.key) + '"', R = 'data-arg="' + esc(it.key) + '"';
+    var dl = it.type !== 'series' && A && A.dlStartVideo && it.url && !/\.m3u8|\/live\//i.test(it.url) ? MV.dlOf(it.key) : false;
+    return '<div class="detail tdet"><button class="gs-back f" data-act="back" aria-label="Volver">' + BACK + '</button><div class="bd" id="bd"></div>' +
+      '<div class="ps" style="--h:' + MV.hue(it.name) + '" id="ps">' + posterImg([img], it.name) + '</div>' +
+      '<div class="info"><h1 id="mtitle">' + esc(MV.cleanTitle(it.name) || it.name) + '</h1>' +
+      '<div class="facts" id="facts">' + facts.map(function (f) { return '<span class="pill">' + esc(f) + '</span>'; }).join('') + '</div>' +
+      '<div class="btns">' + (it.type === 'series' ? '<span id="splay" style="display:contents"><button class="btn f" disabled>' + IC.play + 'Cargando capítulos…</button></span>' :
+        prog ? '<button class="btn f" data-act="resume" ' + K + ' data-autofocus>' + IC.play + 'Continuar · ' + MV.fmtDur(prog.pos) + '</button><button class="btn ghost f" data-act="play" ' + K + '>Desde el inicio</button>'
+          : '<button class="btn f" data-act="play" ' + K + ' data-autofocus>' + IC.play + 'Reproducir</button>') + '</div>' +
+      '<div class="tas">' + ta('saveLater', K, MV.isSaved(it.key) ? IC.bookmarkFill : IC.bookmark, MV.isSaved(it.key) ? 'Guardado' : 'Mi lista') +
+        ta('fav', K, fav ? IC.heartFill : IC.heart, 'Favorito', fav ? ' favon' : '') +
+        (it.type !== 'live' && !it.adult ? ta('trailer', R, IC.trailer || IC.play, 'Tráiler') : '') +
+        (dl !== false ? ta('dlItem', K, IC.download, dl ? dlLabel(dl) : 'Descargar') : '') +
+        ta('langMenu', R, IC.settings, 'Audio') + (it.adult ? ta('adultCover', R, IC.search, 'Carátula') : '') + '</div>' +
+      '<p id="plot" class="clamp">' + esc(it.plot || '') + '</p><button class="more f" id="plotMore" data-act="plotMore" hidden>Leer más</button>' +
+      (it.type === 'series' ? '<div id="eps" class="eps"><div class="spinner"></div></div>' : '') +
+      rateHtml(it) + '<div id="where"></div><div id="cast"></div><span class="badge" id="metaSrc">' + (it.ia ? 'DOMINIO PÚBLICO · INTERNET ARCHIVE' : 'BUSCANDO FICHA…') + '</span></div></div>' +
+      '<div id="related">' + relatedHtml(it) + '</div>';
+  }
+  var BACK = MV.BACKI = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
   VIEWS.detail = function (key) {
     var it = S.byKey[key] || MV.reg[key];
     if (!it) return top('Ficha') + '<p class="muted">Este contenido ya no está en tus listas.</p>';
@@ -2176,6 +2216,7 @@
     reg(it); MV._detailKey = it.key; if (it.adult && !MV.poster(it)) MV.adultThumbWant(it, false);
     var prog = MV.progressOf(it.key), fav = MV.isFav(it.key), img = MV.poster(it);
     var facts = [it.year, it.type === 'series' ? 'Serie' : 'Película', it.group, it.rating ? '★ ' + it.rating : ''].concat((it.genres || []).map(D.genreName)).filter(Boolean);
+    if (MV.tel()) return telDetail(it, prog, fav, img, facts);
     return '<div class="detail"><div class="bd" id="bd"></div>' +
       '<div class="ps" style="--h:' + MV.hue(it.name) + '" id="ps">' + posterImg([img], it.name) + '</div>' +
       '<div class="info"><span class="badge" id="metaSrc">' + (it.ia ? 'DOMINIO PÚBLICO · INTERNET ARCHIVE' : 'BUSCANDO FICHA…') + '</span>' +
@@ -2186,7 +2227,7 @@
         (prog ? '<button class="btn f" data-act="resume" data-key="' + esc(it.key) + '" data-autofocus>' + IC.play + 'Continuar · ' + MV.fmtDur(prog.pos) + '</button><button class="btn ghost f" data-act="play" data-key="' + esc(it.key) + '">Desde el inicio</button>'
           : '<button class="btn f" data-act="play" data-key="' + esc(it.key) + '" data-autofocus>' + IC.play + 'Reproducir</button>')) +
       (it.type !== 'series' && A && A.dlStartVideo && it.url && !/\.m3u8|\/live\//i.test(it.url) ? (function () { var d = MV.dlOf(it.key); return '<button class="btn ghost f" data-act="dlItem" data-key="' + esc(it.key) + '">' + IC.download + (d ? dlLabel(d) : 'Descargar') + '</button>'; })() : '') +
-      '<button class="btn ghost f" data-act="saveLater" data-key="' + esc(it.key) + '">' + (MV.isSaved(it.key) ? IC.bookmarkFill + 'Guardado' : IC.bookmark + 'Guardar') + '</button>' +
+      '<button class="btn ghost f" data-act="saveLater" data-key="' + esc(it.key) + '">' + (MV.isSaved(it.key) ? IC.bookmarkFill + 'Guardado' : IC.bookmark + 'Mi lista') + '</button>' +
       '<button class="btn ghost f' + (fav ? ' favon' : '') + '" data-act="fav" data-key="' + esc(it.key) + '">' + (fav ? IC.heartFill : IC.heart) + (fav ? 'En favoritos' : 'Favorito') + '</button>' +
       (it.type !== 'live' && !it.adult ? '<button class="btn ghost f" data-act="trailer" data-arg="' + esc(it.key) + '">' + (IC.trailer || '') + 'Tráiler</button>' : '') +
       '<button class="btn ghost f" data-act="langMenu" data-arg="' + esc(it.key) + '">Audio y subtítulos</button>' +
@@ -2856,9 +2897,25 @@
       if (changed) MV.rerender();
     }, 2000);
   };
+  // ---------- Más (celular): GameStore arriba y todas las secciones ----------
+  VIEWS.mas = function () {
+    var hid = P.navHidden || [], T = [['nav', 'movies', IC.movie, 'Películas'], ['nav', 'series', IC.series, 'Series'], ['nav', 'music', IC.music, 'Música'], ['nav', 'books', IC.book, 'Lectura'], ['nav', 'sports', IC.live, 'Deportes'], ['nav', 'podcast', IC.mic, 'Podcast'],
+      ['nav', 'downloads', IC.download, 'Descargas'], ['nav', 'settings', IC.settings, 'Ajustes']].filter(function (t) { return VIEWS[t[1]] && hid.indexOf(t[1]) < 0; });
+    var ya = {}; T.forEach(function (t) { ya[t[1]] = 1; });
+    var img = function (f) { return '<img class="navimg" src="img/brands/' + f + '" alt="">'; };
+    var L = navItems().filter(function (n) { return n[0] !== 'home' && n[0] !== 'live' && !ya[n[0]]; }).map(function (n) { return ['nav', n[0], n[2], n[1]]; }).concat([
+      ['nav', 'games', IC.games, 'Emuladores'], ['nav', 'mangas', IC.anime || IC.book, 'Mangas'], ['navAudiobooks', '', IC.headphones, 'Audiolibros'], ['nav', 'radio', IC.radio, 'Radio'], ['nav', 'cursos', IC.play, 'Cursos'],
+      ['nav', 'youtube', IC.yt, 'YouTube'], ['openStreams', 'twitch', img('twitch.svg'), 'Twitch'], ['openStreams', 'kick', img('kick.svg'), 'Kick'], ['nav', 'browser', IC.globe, 'Navegador'], ['nav', 'telegram', IC.send, 'Telegram'], ['nav', 'party', IC.party, 'Fiesta'],
+      ['nav', 'favs', IC.heart, 'Favoritos'], ['nav', 'history', IC.history, 'Historial'], ['nav', 'utils', IC.grid, 'Utilidades'], ['adultOpen', '', IC.lock, '+18'], ['openDiag', '', IC.diag, 'Diagnóstico']
+    ]).filter(function (t) { return t[0] !== 'nav' || VIEWS[t[1]]; });
+    var at = function (t) { return ' data-act="' + t[0] + '"' + (t[1] ? ' data-arg="' + t[1] + '"' : '') + ' data-fid="ms-' + (t[1] || t[0]) + '"'; };
+    return '<div class="mas"><h1>Más</h1>' + (VIEWS.tienda ? '<button class="gs-ban f" data-act="nav" data-arg="tienda" data-fid="ms-tienda"><img src="https://simank19.github.io/mivibra-tv/movimiento/tienda/rc/portada.jpg" alt="" onerror="this.remove()"><span><b>GameStore</b><small>Todos los juegos en un solo lugar</small></span></button>' : '') +
+      '<div class="mas-g">' + T.map(function (t) { return '<button class="f"' + at(t) + '>' + t[2] + '<span>' + t[3] + '</span></button>'; }).join('') + '</div>' +
+      '<h2>Otras secciones</h2><div class="mas-l">' + L.map(function (t) { return '<button class="f"' + at(t) + '>' + t[2] + '<span>' + t[3] + '</span></button>'; }).join('') + '</div></div>';
+  };
   VIEWS.saved = function () {
     var f = MV.savedList().map(MV.resolve);
-    return top('Mi lista') + (f.length ? grid(f, 'poster', 'saved') : '<div class="empty glass"><h2>Tu lista está vacía</h2><p class="muted">En la ficha de una película o serie toca “Guardar” para verla después.</p></div>');
+    return top('Mi lista') + (f.length ? grid(f, 'poster', 'saved') : '<div class="empty glass"><h2>Tu lista está vacía</h2><p class="muted">En la ficha de una película o serie toca “Mi lista” para verla después.</p></div>');
   };
   VIEWS.history = function () {
     var h = MV.pdata().history;
@@ -3038,9 +3095,7 @@
     var access = A ? A.hasStorageAccess() : true;
     var pads = A ? JSON.parse(A.gamepads()) : [];
     return top('Juegos', '<button class="pill f" data-act="consoleOpen">' + IC.games.replace('<svg', '<svg width="18" height="18"') + 'Modo consola</button><button class="pill f" data-act="remoteQR">' + IC.phone.replace('<svg', '<svg width="18" height="18"') + 'Celular como mando</button>') +
-      (MV.VIEWS.movimiento ? '<section class="row"><h3>Juegos de MiVibra</h3>' +
-        (MV.VIEWS.tienda ? '<button class="banner glass f" data-act="nav" data-arg="tienda" data-fid="g-store" style="width:100%;text-align:left;cursor:pointer;margin-bottom:10px"><div class="t"><b>MiVibra Games Store</b><br><span class="muted">Juegos de MiVibra y carpetas de consolas</span></div><span class="btn f" style="pointer-events:none">Abrir</span></button>' : '') +
-        '<button class="banner glass f" data-act="nav" data-arg="movimiento" data-fid="g-mvm" style="width:100%;text-align:left;cursor:pointer"><div class="t"><b>MiVibra Movimiento</b><br><span class="muted">Deportes con tu avatar y la cámara del celular: 100 m con atletismo, bolos, tenis de mesa y playa</span></div><span class="btn f" style="pointer-events:none">Jugar</span></button></section>' : '') +
+      (MV.VIEWS.tienda ? '<button class="gs-ban f" data-act="nav" data-arg="tienda" data-fid="g-store"><img src="https://simank19.github.io/mivibra-tv/movimiento/tienda/rc/portada.jpg" alt="" loading="lazy" onerror="this.remove()"><span><b>GameStore</b><small>Los juegos de MiVibra, tus consolas y tu avatar</small></span></button>' : '') +
       (!access ? '<div class="banner glass"><div class="t"><b>Permite el acceso a la memoria, USB y discos duros</b><br><span class="muted">Así MiVibra TV encuentra tus ROMs en cualquier unidad conectada.</span></div><button class="btn f" data-act="storageAccess">Permitir acceso</button></div>' : '') +
       '<div class="btns" style="margin-bottom:16px"><button class="btn f" data-act="scanRoms">' + IC.refresh + 'Buscar juegos</button><button class="btn ghost f" data-act="romRoots">' + IC.usb + 'Carpetas y unidades</button><button class="btn ghost f" data-act="romsFromPhone">' + IC.phone + 'Enviar desde el celular</button><button class="btn ghost f" data-act="romDownload">' + IC.download + 'Descargar desde enlace</button><button class="btn ghost f" data-act="importBios">Importar BIOS</button></div>' +
       '<p class="muted" style="margin:-6px 0 14px">' + (pads.length ? 'Mandos conectados: ' + pads.map(function (p) { return esc(p.name); }).join(', ') : 'Sin mandos físicos conectados. Usa un mando Bluetooth/USB o tu celular.') + '</p>' +
@@ -4714,7 +4769,7 @@
     },
     dlRetry: function (key) { var d = MV.dlOf(key); if (!d) return; A.dlRemove(key); delete d.dmId; delete d.status; dlStart(d); MV.rerender(); },
     dlDel: function (key) { MV.confirm('¿Borrar esta descarga?', 'Se libera el espacio. Podrás descargarla otra vez.', 'Borrar').then(function (y) { if (y) { A.dlRemove(key); MV.toast('Descarga borrada'); MV.rerender(); } }); },
-    saveLater: function (_, el) { var it = S.byKey[el.dataset.key] || MV.reg[el.dataset.key]; if (!it) return; var on = MV.toggleSaved(it); MV.toast(on ? 'Guardado en Mi lista' : 'Quitado de Mi lista'); el.innerHTML = (on ? IC.bookmarkFill + 'Guardado' : IC.bookmark + 'Guardar'); },
+    saveLater: function (_, el) { var it = S.byKey[el.dataset.key] || MV.reg[el.dataset.key]; if (!it) return; var on = MV.toggleSaved(it); MV.toast(on ? 'Guardado en Mi lista' : 'Quitado de Mi lista'); if (el.classList.contains('sb-ic')) { el.textContent = on ? '✓' : '+'; return; } if (el.classList.contains('ta')) { el.innerHTML = (on ? IC.bookmarkFill : IC.bookmark) + '<span>' + (on ? 'Guardado' : 'Mi lista') + '</span>'; return; } el.innerHTML = (on ? IC.bookmarkFill + 'Guardado' : IC.bookmark + 'Mi lista'); },
     rate: function (n, el) {
       var it = S.byKey[el.dataset.key] || MV.reg[el.dataset.key]; if (!it) return;
       var v = MV.myRate(it.key) === +n ? 0 : +n; MV.setRate(it, v);

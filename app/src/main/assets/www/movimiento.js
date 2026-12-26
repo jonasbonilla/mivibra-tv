@@ -172,26 +172,10 @@
   });
 
   // ---------- Sección ----------
-  MV.VIEWS.movimiento = function () {
-    var m = meta, signed = !!uid();
-    var when = m ? new Date(m.at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '';
-    return MV.topHtml('MiVibra Movimiento') +
-      '<div class="mvm-hero glass">' +
-        '<div class="mvm-txt"><small>JUEGA CON TU CUERPO</small><h2>Deportes con tu avatar</h2>' +
-        '<p class="muted">Crea tu avatar en 3D y compite en estadios llenos. El celular hace de cámara (el video nunca sale del teléfono) o de mando; también puedes jugar con la pantalla táctil o el control.</p>' +
-        '<div class="btns"><button class="btn f" data-act="mvPlay" data-arg="baloncesto/" data-autofocus>Baloncesto</button><button class="btn f" data-act="mvPlay" data-arg="baile/">Bailar</button>' +
-        '<button class="btn f" data-act="mvPlay" data-arg="carrera/">Carrera loca</button>' +
-        '<button class="btn f" data-act="mvPlay" data-arg="bolos/">Jugar bolos</button>' +
-        '<button class="btn ghost f" data-act="mvEditor">' + (m ? 'Editar mi avatar' : 'Crear mi avatar') + '</button>' + (admin() ? '<button class="btn ghost f" data-act="nav" data-arg="mvmarcas">Logos y marcas</button>' : '') + '</div>' +
-        '<p class="mvm-st">' + (m ? 'Tu avatar <b>' + esc(m.name) + '</b> está guardado en tu cuenta · ' + when : signed ? 'Aún no has creado tu avatar: mientras tanto corres con uno de ejemplo.' : 'Inicia sesión en MiVibra para que tu avatar te siga a todos tus equipos.') + '</p></div>' +
-      '</div>' +
-      '<div class="mvm-grid">' + (MV.tienda ? MV.tienda.installedGames().map(function (g) { var n = MV.tienda.dlcOf(g.id);
-        return '<button class="mvm-card glass f" data-act="tdPlay" data-arg="' + esc(g.id) + '"><b>' + esc(g.nombre) + '</b><span>De la Tienda' + (n ? ' · ' + n + (n === 1 ? ' expansión' : ' expansiones') : '') + '</span></button>'; }).join('') : '') +
-        '<button class="mvm-card glass f" data-act="nav" data-arg="tienda"><b>MiVibra Games Store</b><span>Descarga juegos nuevos gratis</span></button>' + [['Baloncesto', 'Nuevo · 4 minijuegos', 1, 'baloncesto/'], ['Baile', 'Nuevo · tus canciones', 1, 'baile/'], ['Carrera loca', 'Nuevo · poderes y trampas', 1, 'carrera/'], ['Tiro con arco', 'Nuevo · con viento', 1, 'arco/'], ['Boxeo', 'Nuevo · 3 asaltos', 1, 'boxeo/'], ['200 m con vallas', 'Hasta 4 corredores', 1, 'vallas/'], ['100 m planos', 'Hasta 4 corredores', 1, 'planos/'], ['Salto largo', '3 intentos', 1, 'salto/'], ['Fútbol', 'Penales en el estadio', 1, 'futbol/'], ['Fútbol americano', 'Nuevo · reto del mariscal', 1, 'americano/'], ['Béisbol', 'Nuevo · derby de batazos', 1, 'beisbol/'], ['Tenis', 'Nuevo · en cancha', 1, 'tenis-cancha/'], ['Tenis de mesa', 'Derecha y revés', 1, 'tenis/'], ['Voleibol de playa', '2 contra 2', 1, 'voley/'], ['Bolos', 'Contra MiVibra o hasta 4', 1, 'bolos/'], ['Golfito', 'Nuevo · 5 mundos, por turnos', 1, 'golf/'], ['Dardos', 'Nuevo · 5 rondas', 1, 'dardos/'], ['Esquí', 'Nuevo · slalom', 1, 'esqui/']].map(function (g) {
-        return '<button class="mvm-card glass f' + (g[2] ? '' : ' soon') + '" data-act="' + (g[2] ? 'mvPlay' : 'mvSoon') + '" data-arg="' + (g[3] || 'vallas/') + '"><b>' + g[0] + '</b><span>' + g[1] + '</span></button>';
-      }).join('') + '</div>';
-  };
-  MV.VIEWS.movimiento.after = function () { if (meta === null && uid()) loadMeta().then(function (m) { if (m && MV.viewName() === 'movimiento') MV.rerender(); }); };
+  // Los juegos de Movimiento ahora viven en GameStore (tienda.js): esta sección abre la misma pantalla
+  MV.VIEWS.movimiento = function () { if (meta === null && uid()) loadMeta(); return MV.VIEWS.tienda ? MV.VIEWS.tienda() : MV.topHtml('GameStore'); };
+  MV.VIEWS.movimiento.after = function () { if (MV.VIEWS.tienda && MV.VIEWS.tienda.after) MV.VIEWS.tienda.after(); };
+  MV.mvAvatar = function () { return meta; };
   Object.assign(MV.ACT, {
     mvEditor: function () { openFrame('muneco/'); },
     mvPlay: function (p) { p = p || 'vallas/'; if (MV.onlineMenu && MV.onlineHas(p)) MV.onlineMenu(p, function () { openFrame(p); }); else openFrame(p); },
@@ -206,8 +190,7 @@
   var css = document.createElement('style');
   css.textContent = 'html.mvplaying #app,html.mvplaying #bg,html.mvplaying #deco{display:none!important}.mvframe{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9998;background:#3E4144}.mvframe iframe{width:100%;height:100%;border:0;display:block}' +
     '.mvframe-x{position:fixed;left:14px;bottom:14px;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(40,42,46,.55);color:#fff;display:grid;place-items:center;z-index:9999;cursor:pointer;opacity:.75}.mvframe-x:focus,.mvframe-x:hover{opacity:1;background:#F4F5F6;color:#2A2C2E}' +
-    '.mvm-hero{padding:34px 36px;border-radius:28px;margin-bottom:18px}.mvm-hero small{letter-spacing:.2em;font-weight:800;font-size:12px;opacity:.75}.mvm-hero h2{font-size:34px;margin:6px 0 8px}.mvm-hero p{max-width:640px}.mvm-st{font-size:14px;opacity:.85;margin-top:14px}' +
     '.mk-logo{display:flex;align-items:center;justify-content:center;height:84px;border-radius:16px;padding:10px;font-weight:800;overflow:hidden}.mk-logo img{max-width:100%;max-height:100%}' +
-    '.mvm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}.mvm-card{text-align:left;padding:22px;border-radius:22px;display:flex;flex-direction:column;gap:6px;color:inherit;cursor:pointer}.mvm-card b{font-size:20px}.mvm-card span{font-size:13px;opacity:.75}.mvm-card.soon{opacity:.6}';
+    '';
   document.head.appendChild(css);
 })();

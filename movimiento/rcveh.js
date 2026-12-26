@@ -18,6 +18,7 @@ export const M = {
 function sh(o) { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; }
 function reg(g) { g.userData.wheels = g.children.filter((c) => c.name === 'wheel').map((o) => ({ o, front: o.position.x < 0, r: o.userData.r, spin: new THREE.Group() })); return sh(g); }
 
+const DARK2 = M.dark.clone(); DARK2.side = THREE.DoubleSide;
 // Llanta: perfil redondeado (lathe) + tacos + rin de rayos
 export function wheel(r = 0.5, w = 0.4, o = {}) {
   const g = new THREE.Group(), lug = o.lug ?? 0.08, rim = o.rim ?? M.chrome;
@@ -34,7 +35,8 @@ export function wheel(r = 0.5, w = 0.4, o = {}) {
   }
   g.add(inst);
   // rin: disco + rayos + tuerca
-  const disk = new THREE.Mesh(new THREE.CylinderGeometry(ri, ri, w * 0.7, 32, 1, true), M.dark); disk.rotation.x = Math.PI / 2; g.add(disk);
+  const disk = new THREE.Mesh(new THREE.CylinderGeometry(ri, ri, w * 0.7, 32, 1, true), DARK2); disk.rotation.x = Math.PI / 2; g.add(disk);
+  const tapa = new THREE.Mesh(new THREE.CircleGeometry(ri, 32), DARK2); tapa.position.z = -w * 0.2; g.add(tapa);
   const face = new THREE.Mesh(new THREE.CylinderGeometry(ri * 0.98, ri * 0.98, 0.02, 32), rim); face.rotation.x = Math.PI / 2; face.position.z = w * 0.3; g.add(face);
   const sp = o.spokes ?? 6;
   for (let i = 0; i < sp; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(ri * 0.9, ri * 0.16, w * 0.12), rim); b.rotation.z = i / sp * Math.PI * 2; b.position.z = w * 0.33; b.geometry.translate(ri * 0.45, 0, 0); g.add(b); }

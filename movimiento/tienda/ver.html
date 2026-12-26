@@ -1,0 +1,12 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tráiler · MiVibra GameStore</title>
+<style>html,body{margin:0;height:100%;background:#050507;overflow:hidden}video{width:100%;height:100%;object-fit:contain;display:block}</style>
+<video id="v" autoplay playsinline></video>
+<script>
+// Tráiler a pantalla completa para la versión de TV: ?v=m/futbol.mp4&p=m/futbol.jpg · al terminar se cierra solo
+var q=new URLSearchParams(location.search),v=document.getElementById('v'),ok=/^[\w./-]+$/;
+function fin(){try{parent.postMessage({mv:'close'},'*')}catch(e){}}
+if(ok.test(q.get('p')||''))v.poster=q.get('p');v.onended=fin;v.onerror=fin;
+if(ok.test(q.get('v')||''))v.src=q.get('v');else fin();
+var p=v.play();if(p)p.catch(function(){v.muted=true;v.play().catch(function(){})});
+addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){v.paused?v.play():v.pause()}});
+</script></html>

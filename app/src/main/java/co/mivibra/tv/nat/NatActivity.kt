@@ -2144,21 +2144,23 @@ private fun GamesScreen(pid: String, onBack: () -> Unit) {
             if (err != null) android.widget.Toast.makeText(ctx, err, android.widget.Toast.LENGTH_LONG).show() else ver++
         }
     }
+    var sel by remember { mutableStateOf<NatMedia.StoreGame?>(null) }
+    var last by remember { mutableStateOf("") }
+    sel?.let { g -> StoreDetail(g, pid) { sel = null }; return }
     Column(Modifier.fillMaxSize().padding(end = 30.dp)) {
         SearchHead("Juegos", "Buscar juego…", q, { q = it }, {}, onBack) {
             Pill("Mis juegos" + (if (all.isNotEmpty()) " · ${all.size}" else ""), tab == "mine") { tab = "mine" }
-            Pill("MiVibra Games Store", tab == "store") { tab = "store" }
-            Pill("Movimiento", tab == "mov") { tab = "mov" }
+            Pill("GameStore", tab == "store") { tab = "store" }
+            Pill("Mi avatar", false) { GameWebActivity.open(ctx, NatMedia.MOVE + "muneco/?q=0") }
         }
-        if (tab == "store") { GameStore(pid, q); return@Column }
-        if (tab == "mov") { MoveGames(pid); return@Column }
+        if (tab == "store") { GameStore(q, last) { last = it.id; sel = it }; return@Column }
         if (tab == "emu") { EmuSettings(pid) { tab = "mine" }; return@Column }
         Row(Modifier.padding(bottom = 8.dp)) {
             Pill(if (scanning) "Buscando juegos…" else "⟳ Buscar juegos (memoria, USB, discos)", scanning) { if (!scanning) { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natScan&&MV.ACT.natScan()"); scanning = true } }
             Pill("Emuladores, BIOS y mandos", false) { tab = "emu" }
         }
         if (prep.isNotEmpty()) Text(prep, color = ACCENT, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-        if (all.isEmpty()) { Text("Aún no hay juegos. Conecta una USB o disco con tus ROMs (o cópialas a la memoria) y toca «Buscar juegos». También puedes obtener juegos gratis en MiVibra Games Store.", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp)); return@Column }
+        if (all.isEmpty()) { Text("Aún no hay juegos. Conecta una USB o disco con tus ROMs (o cópialas a la memoria) y toca «Buscar juegos». También puedes obtener juegos gratis en GameStore.", color = Color(0xFFB8BCC4), fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp)); return@Column }
         LazyRow(contentPadding = PaddingValues(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Pill("Todo · " + all.size, sys.isEmpty()) { sys = "" } }
             items(systems, key = { it.first }) { (s, n) -> Pill("$s · $n", sys == s) { sys = s } }
@@ -2199,61 +2201,155 @@ private fun GameCard(g: NatMedia.Game, onClick: () -> Unit) {
     }
 }
 
-// ---------------- MiVibra Games Store (todos los juegos son gratis) ----------------
+// ---------------- GameStore: todos los juegos en un solo lugar (deportes con tu cuerpo, Turbo RC, minigolf, consolas) ----------------
+private val CREMA = Color(0xFFF3EFEA)
+private val TINTA = Color(0xFF14100C)
+private val STORE_CATS = listOf("Con tu cuerpo", "Carreras", "Puntería", "Estadio", "Fiesta")
+/** Juegos con partida en línea (los mismos de online.js) */
+private val ONLINE = setOf("minigolf", "bolos", "dardos", "golf", "arco", "rc", "carrera", "tenis-cancha", "tenis", "boxeo", "futbol", "americano", "beisbol", "voley", "vallas", "planos", "salto", "esqui", "baile")
+private fun storePlay(ctx: android.content.Context, g: NatMedia.StoreGame) {
+    if (g.ruta.isNotBlank()) GameWebActivity.open(ctx, NatMedia.MOVE + g.ruta + "?q=0")
+    else co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdPlay&&MV.ACT.natTdPlay(" + JSONObject.quote(g.id) + ")")
+}
+
+/** Botón redondo de GameStore: el principal crema, los demás oscuros; con foco lleva el aro del color del tema */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun GameStore(pid: String, q: String) {
+private fun StoreBtn(text: String, main: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier.padding(end = 10.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = if (main) CREMA else Color(0xFF26231F), contentColor = if (main) TINTA else CREMA,
+            focusedContainerColor = if (main) CREMA else Color(0xFF3A352F), focusedContentColor = if (main) TINTA else CREMA),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, ACCENT), inset = (-3).dp, shape = RoundedCornerShape(50))),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)) {
+        Text(text, color = if (main) TINTA else CREMA, fontSize = if (main) 16.sp else 14.sp, fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(horizontal = if (main) 24.dp else 18.dp, vertical = if (main) 11.dp else 9.dp))
+    }
+}
+
+/** Botón según el estado: Jugar, Descargar o el avance */
+@Composable
+private fun StoreMain(g: NatMedia.StoreGame, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val pct = NatStoreState.busy.value[g.id]
+    when {
+        g.ruta.isNotBlank() || (pct == null && g.id in NatStoreState.inst.value) -> StoreBtn("▶  Jugar", true, modifier) { storePlay(ctx, g) }
+        pct != null -> StoreBtn(NatStoreState.label(g.id, pct), true, modifier) {}
+        else -> StoreBtn("Descargar gratis", true, modifier) { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdGet&&MV.ACT.natTdGet(" + JSONObject.quote(g.id) + ")"); NatStoreState.start(g.id) }
+    }
+}
+
+@Composable
+private fun GameStore(q: String, last: String, onPick: (NatMedia.StoreGame) -> Unit) {
     val ctx = LocalContext.current
     var all by remember { mutableStateOf<List<NatMedia.StoreGame>?>(Mem.m["store"] as? List<NatMedia.StoreGame>) }
-    var err by remember { mutableStateOf("") }
-    var sec by rememberSaveable { mutableStateOf("") }
-    var sel by remember { mutableStateOf<NatMedia.StoreGame?>(null) }
+    var sec by rememberSaveable { mutableStateOf("Todos") }
     LaunchedEffect(Unit) { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdState&&MV.ACT.natTdState()") }
-    LaunchedEffect(Unit) { if (all == null) try { val r = withContext(Dispatchers.IO) { NatMedia.store(ctx) }; Mem.m["store"] = r; all = r } catch (e: Exception) { all = emptyList(); err = "No se pudo abrir la tienda: " + (e.message ?: "sin conexión") } }
+    LaunchedEffect(Unit) { if (all == null) try { val r = withContext(Dispatchers.IO) { NatMedia.store(ctx) }; Mem.m["store"] = r; all = r } catch (e: Exception) { all = emptyList() } }
     // Lo que manda la app incluye las carpetas que publicaste (no están en la lista pública)
     val fromApp = remember(NatBus.data["storeCat"]) { NatBus.data["storeCat"]?.let { r -> try { val a = JSONArray(r); (0 until a.length()).map { a.getJSONObject(it) }.map {
-        NatMedia.StoreGame(it.optString("id"), it.optString("nombre"), it.optString("portada"), it.optString("sistema"), it.optString("categoria"), it.optString("corto"), it.optString("formato") == "rom") } } catch (_: Exception) { null } } }
-    val l = fromApp?.takeIf { it.isNotEmpty() } ?: all ?: run { Text("Cargando la tienda…", color = Color(0xFFB8BCC4), fontSize = 16.sp); return }
-    if (l.isEmpty()) { Text(err.ifBlank { "La tienda está vacía." }, color = Color(0xFFB8BCC4), fontSize = 16.sp); return }
-    val g = sel
-    if (g != null) {
-        BackHandler { sel = null }
-        Row(Modifier.fillMaxSize().padding(top = 6.dp)) {
-            Box(Modifier.size(260.dp, 340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1A1C21)), contentAlignment = Alignment.Center) {
-                if (g.art.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(g.art).size(520, 680).build(), g.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Text(g.name.take(2).uppercase(), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black)
-            }
-            Column(Modifier.padding(start = 28.dp).weight(1f)) {
-                Text(g.name, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                Text(listOf(if (g.rom) g.sys else "Juego de MiVibra", g.cat).filter { it.isNotBlank() }.joinToString("  ·  "), color = Color(0xFFD6D9DC), fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-                if (g.desc.isNotBlank()) Text(g.desc, color = Color(0xFFE2E5EA), fontSize = 16.sp, lineHeight = 23.sp, maxLines = 8, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
-                Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val inst = g.id in NatStoreState.inst.value
-                    val pct = NatStoreState.busy.value[g.id]
-                    when {
-                        pct != null -> WhiteBtn(NatStoreState.label(g.id, pct)) {}
-                        inst -> { WhiteBtn("▶ Jugar") { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdPlay&&MV.ACT.natTdPlay(" + JSONObject.quote(g.id) + ")") }
-                            Spacer(Modifier.width(10.dp)); Pill("Desinstalar", false) { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdDel&&MV.ACT.natTdDel(" + JSONObject.quote(g.id) + ")") } }
-                        else -> WhiteBtn("⬇ Obtener gratis") { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdGet&&MV.ACT.natTdGet(" + JSONObject.quote(g.id) + ")"); NatStoreState.start(g.id) }
-                    }
-                    Spacer(Modifier.width(10.dp)); Pill("Volver", false) { sel = null }
+        NatMedia.StoreGame(it.optString("id"), it.optString("nombre"), it.optString("portada"), it.optString("sistema"), it.optString("categoria"), it.optString("corto"), it.optString("formato") == "rom",
+            it.optString("desc"), it.optString("jugadores"), it.optString("video"), it.optString("dep"), it.optBoolean("destacado"), ctrl = NatMedia.ctrls(it)) } } catch (_: Exception) { null } } }
+    val own = remember { NatMedia.own(ctx) }
+    val l = remember(fromApp, all) { (fromApp?.takeIf { it.isNotEmpty() } ?: all ?: emptyList()) + own }
+    val systems = remember(l) { l.filter { it.rom }.map { it.sys }.filter { it.isNotBlank() }.distinct() }
+    val mine = remember(l) { l.filter { !it.rom } }
+    val cats = remember(l) { listOf("Todos") + STORE_CATS.filter { c -> mine.any { it.cat == c } } + mine.map { it.cat }.filter { it.isNotBlank() && it !in STORE_CATS }.distinct() }
+    val star = remember(l) { mine.firstOrNull { it.star } ?: mine.firstOrNull() }
+    val shown = remember(l, sec, q) { l.filter { if (q.isNotBlank()) (it.name + " " + it.dep).contains(q.trim(), true) else if (sec == "Todos") !it.rom && it.id != star?.id else if (sec.startsWith("sys:")) it.rom && it.sys == sec.drop(4) else !it.rom && it.cat == sec } }
+    val back = remember { FocusRequester() }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState(remember { val i = shown.indexOfFirst { it.id == last }; if (last.isNotEmpty() && i > 2 && star?.id != last) i + 2 else 0 })
+    // Al volver de la ficha, el foco regresa al juego que abriste
+    LaunchedEffect(Unit) { if (last.isNotEmpty()) for (n in 0..5) { kotlinx.coroutines.delay(80); try { back.requestFocus(); break } catch (_: Exception) {} } }
+    val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan) = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
+    LazyVerticalGrid(GridCells.Adaptive(190.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (star != null && q.isBlank()) item(span = full, key = "hero") {
+            Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF0D0C0B))) {
+                if (star.art.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(star.art).size(1100, 620).build(), star.name, Modifier.fillMaxHeight().fillMaxWidth(0.72f).align(Alignment.CenterEnd), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0.28f to Color(0xFF0D0C0B), 0.52f to Color(0x800D0C0B), 0.78f to Color(0x000D0C0B))))
+                Column(Modifier.align(Alignment.CenterStart).padding(start = 26.dp).fillMaxWidth(0.5f)) {
+                    Text(star.name, color = CREMA, fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp, maxLines = 2)
+                    Text(star.desc, color = Color(0xFFDAD3CB), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    if (star.players.isNotBlank()) Text(star.players.substringBefore(" · ") + " jugadores", color = Color(0xFFB8B0A8), fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) { StoreMain(star, if (last == star.id) Modifier.focusRequester(back) else Modifier); StoreBtn("Ver más") { onPick(star) } }
                 }
-                Text("Gratis. Al obtenerlo se descarga en el equipo y luego funciona sin internet.", color = Color(0xFFA39C94), fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
             }
         }
-        return
-    }
-    val systems = remember(l) { l.filter { it.rom }.map { it.sys }.filter { it.isNotBlank() }.distinct() }
-    val shown = l.filter { (if (sec.isEmpty()) !it.rom else it.rom && it.sys == sec) && (q.isBlank() || it.name.contains(q.trim(), true)) }
-    LazyRow(contentPadding = PaddingValues(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Pill("Juegos de MiVibra", sec.isEmpty()) { sec = "" } }
-        items(systems, key = { it }) { s -> Pill(s, sec == s) { sec = s } }
-    }
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (q.isBlank()) item(span = full, key = "cats") {
+            LazyRow(contentPadding = PaddingValues(vertical = 4.dp, horizontal = 3.dp)) {
+                items(cats, key = { it }) { c -> StoreCat(if (c == "Con tu cuerpo") "Juega con tu cuerpo" else c, sec == c) { sec = c } }
+                items(systems, key = { "sys:$it" }) { s -> StoreCat(s, sec == "sys:$s") { sec = "sys:$s" } }
+            }
+        }
+        if (shown.isEmpty()) item(span = full, key = "nada") { Text(if (q.isBlank()) "Cargando juegos…" else "No encontré «$q» en GameStore", color = Color(0xFFB8B0A8), fontSize = 16.sp) }
         itemsIndexed(shown, key = { i, x -> x.id + "#" + i }) { _, x ->
-            val st = NatStoreState.busy.value[x.id]?.let { "Descargando $it%" } ?: if (x.id in NatStoreState.inst.value) "✓ Instalado" else x.cat.ifBlank { x.sys }
-            ArtCard(x.name, st, x.art) { sel = x } }
+            val pct = NatStoreState.busy.value[x.id]
+            StoreCard(x, if (pct != null) "Descargando $pct %" else if (x.rom) x.sys else listOf(x.dep, x.desc).filter { it.isNotBlank() }.joinToString(" · "), if (x.id == last && star?.id != last) Modifier.focusRequester(back) else Modifier) { onPick(x) }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun StoreCat(text: String, on: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.padding(end = 9.dp), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = if (on) CREMA else Color(0xFF26231F), focusedContainerColor = if (on) CREMA else Color(0xFF3A352F)),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, ACCENT), inset = (-3).dp, shape = RoundedCornerShape(50))),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)) {
+        Text(text, color = if (on) TINTA else CREMA, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun StoreCard(g: NatMedia.StoreGame, sub: String, modifier: Modifier, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    var foc by remember { mutableStateOf(false) }
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().onFocusChanged { foc = it.isFocused }, shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent), scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)) {
+        Column {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1916)).then(if (foc) Modifier.border(3.dp, ACCENT, RoundedCornerShape(16.dp)) else Modifier), contentAlignment = Alignment.Center) {
+                if (g.art.startsWith("http")) AsyncImage(ImageRequest.Builder(ctx).data(g.art).size(420, 236).build(), g.name, Modifier.fillMaxSize().padding(if (foc) 3.dp else 0.dp).clip(RoundedCornerShape(14.dp)), contentScale = if (g.rom) ContentScale.Fit else ContentScale.Crop)
+                else Text(g.name.take(2).uppercase(), color = CREMA, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            }
+            Text(g.name, color = CREMA, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+            Text(sub, color = Color(0xFFB8B0A8), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp, bottom = 3.dp))
+        }
+    }
+}
+
+/** Ficha de un juego: portada a pantalla completa, tráiler, jugar en línea y sus modos */
+@Composable
+private fun StoreDetail(g: NatMedia.StoreGame, pid: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler { onBack() }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(g.id) { for (n in 0..5) { kotlinx.coroutines.delay(60); try { fr.requestFocus(); break } catch (_: Exception) {} } }
+    val inst = g.ruta.isBlank() && g.id in NatStoreState.inst.value
+    Box(Modifier.fillMaxSize().padding(end = 24.dp, bottom = 16.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF0D0C0B))) {
+        if (g.art.isNotBlank()) AsyncImage(ImageRequest.Builder(ctx).data(g.art).size(1280, 720).build(), g.name, Modifier.fillMaxHeight().fillMaxWidth(0.78f).align(Alignment.CenterEnd), contentScale = if (g.rom) ContentScale.Fit else ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0.22f to Color(0xFF0D0C0B), 0.5f to Color(0x990D0C0B), 0.8f to Color(0x000D0C0B))))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to Color(0x000D0C0B), 1f to Color(0xF20D0C0B))))
+        Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 22.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxWidth(0.62f)) {
+                Text(listOf(g.dep, g.sys, g.cat).firstOrNull { it.isNotBlank() } ?: "Juego de MiVibra", color = Color(0xFFFFB37A), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(g.name, color = CREMA, fontSize = 44.sp, lineHeight = 45.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.4).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Text(g.full.ifBlank { g.desc }, color = Color(0xFFE3DDD6), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+                Text(listOf(if (g.players.isNotBlank()) g.players.substringBefore(" · ") + (if (g.players == "1") " jugador" else " jugadores") else "", g.ctrl).filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xFFC9C2BA), fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StoreMain(g, Modifier.focusRequester(fr))
+                    if (g.video.isNotBlank()) StoreBtn("Ver tráiler") { GameWebActivity.open(ctx, NatMedia.MOVE + "tienda/ver.html?v=" + g.video + ".mp4") }
+                    if (g.id in ONLINE) StoreBtn("Jugar en línea") { openWeb(ctx, if (g.ruta.isNotBlank()) "natMv|" + g.ruta else "tdPlay|" + g.id, pid) }
+                    if (inst) StoreBtn("Desinstalar") { co.mivibra.tv.MainActivity.runJs("MV.ACT&&MV.ACT.natTdDel&&MV.ACT.natTdDel(" + JSONObject.quote(g.id) + ")") }
+                    StoreBtn("Volver") { onBack() }
+                }
+            }
+            if (g.mods.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                g.mods.take(4).forEach { (t, d) -> Column(Modifier.weight(1f).background(Color(0xF01C1916), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(t, color = CREMA, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(d, color = Color(0xFFC9C2BA), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)) } }
+            }
+        }
     }
 }
 
@@ -2465,41 +2561,6 @@ object SourcePicker {
 }
 
 private fun playNowPublic(ctx: android.content.Context, t: Triple<String, String, String>, item: NatDb.Item, alts: List<String>) = playNow(ctx, listOf(t), 0, false, item, 0, listOf(alts))
-
-
-// ---------------- MiVibra Movimiento: deportes con tu cuerpo (el celular hace de cámara o de mando) ----------------
-private const val MOVE_BASE = "https://simank19.github.io/mivibra-tv/movimiento/"
-private val MOVE = listOf(
-    Triple("Baloncesto", "Nuevo · 4 minijuegos", "baloncesto/"),
-    Triple("Baile", "Tus canciones", "baile/"), Triple("Carrera loca", "Poderes y trampas", "carrera/"), Triple("Tiro con arco", "Con viento", "arco/"),
-    Triple("Boxeo", "3 asaltos", "boxeo/"), Triple("200 m con vallas", "Hasta 4 corredores", "vallas/"), Triple("100 m planos", "Hasta 4 corredores", "planos/"),
-    Triple("Salto largo", "3 intentos", "salto/"), Triple("Fútbol", "Penales en el estadio", "futbol/"), Triple("Fútbol americano", "Reto del mariscal", "americano/"),
-    Triple("Béisbol", "Derby de batazos", "beisbol/"), Triple("Tenis", "En cancha", "tenis-cancha/"), Triple("Tenis de mesa", "Derecha y revés", "tenis/"),
-    Triple("Voleibol de playa", "2 contra 2", "voley/"), Triple("Bolos", "Contra MiVibra o hasta 4", "bolos/"), Triple("Golfito", "5 mundos, por turnos", "golf/"),
-    Triple("Dardos", "5 rondas", "dardos/"), Triple("Esquí", "Slalom", "esqui/"))
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun MoveGames(pid: String) {
-    val ctx = LocalContext.current
-    Text("Juega con tu cuerpo: el celular hace de cámara (el video nunca sale del teléfono) o de mando.", color = Color(0xFFC9CED6), fontSize = 15.sp, modifier = Modifier.padding(bottom = 10.dp))
-    Row(Modifier.padding(bottom = 10.dp)) { Pill("Crear o editar mi avatar", false) { GameWebActivity.open(ctx, MOVE_BASE + "muneco/?q=0") } }
-    LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(MOVE.size, key = { MOVE[it].third }) { i -> val (n, d, p) = MOVE[i]
-            Surface(onClick = { GameWebActivity.open(ctx, MOVE_BASE + p + "?q=0") }, modifier = Modifier.height(96.dp),
-                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = Color.hsv((i * 47f) % 360f, .55f, .45f), focusedContainerColor = Color.hsv((i * 47f) % 360f, .55f, .62f)),
-                border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, ACCENT))),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) {
-                Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Text(n, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                    Text(d, color = Color(0xDDFFFFFF), fontSize = 13.sp)
-                }
-            }
-        }
-    }
-}
 
 
 /** Estado de la tienda (lo cuenta la app que descarga): instalados y avance de cada descarga */

@@ -1,7 +1,7 @@
 /* MiVibra TV · Tienda de juegos.
    La lista de juegos vive en la web (movimiento/tienda.json, la arma avatarpack.py al publicar): un juego nuevo o una
    expansión aparece aquí sin actualizar la app. Al descargar, los archivos del juego quedan en la memoria de la app
-   (https://appassets.androidplatform.net/games/...) y funciona sin internet; luego aparece en MiVibra Movimiento.
+   (https://appassets.androidplatform.net/games/...) y funciona sin internet; luego aparece en GameStore.
    Si cambia algún archivo del juego (su "huella"), sale "Actualizar" solo para ese juego.
    Todos los juegos son gratis. Las expansiones (tipo "dlc") llevan "de" = id del juego y se cargan con ?dlc=a,b */
 (function () {
@@ -192,7 +192,9 @@
   }
   function extra() { return extraRaw().map(function (x) { return Object.assign({ tipo: 'juego' }, x, { ext: 1, huella: 'x' + hash(x.url + '|' + (x.version || '')) }); }).filter(function (g) { return isAdmin() || avail(g); }); }
   function hiddenIds() { var c = MV.acct && MV.acct.config; if (c && c.tiendaOcultos) { MV.save('tiendaOcultos', c.tiendaOcultos); return c.tiendaOcultos; } return MV.load('tiendaOcultos', []) || []; }
-  function allCat() { var hid = hiddenIds(); return (CAT || MV.load('tiendaCat', []) || []).filter(function (g) { g._oculto = hid.indexOf(g.id) >= 0; return !g._oculto || isAdmin(); }).concat(extra()); }
+  // Juegos propios que se abren sin descargar (deportes con tu cuerpo)
+  var PROP = (MV.JUEGOS || []).map(function (j) { return { id: j.id, tipo: 'juego', propio: 1, ruta: j.ruta, nombre: j.t, dep: j.dep, categoria: j.cat, corto: j.c, descripcion: j.d, jugadores: j.j, modos: j.mod, controles: ['cam', 'cel', 'rem'], portada: 'tienda/m/' + j.id + '.jpg', video: 'tienda/m/' + j.id + '.mp4' }; });
+  function allCat() { var hid = hiddenIds(); return (CAT || MV.load('tiendaCat', []) || []).concat(PROP).filter(function (g) { g._oculto = hid.indexOf(g.id) >= 0; return !g._oculto || isAdmin(); }).concat(extra()); }
   var CAT = null, catP = null, busy = {}, tab = 'tienda', catSel = 'Todos', Q = '', sysSel = '';
 
   function load(force) {
@@ -203,7 +205,7 @@
     return catP;
   }
   function byId(id) { return allCat().filter(function (g) { return g.id === id; })[0]; }
-  function installed(g) { return !!ST.inst[g.id]; }
+  function installed(g) { return !!(g.propio || ST.inst[g.id]); }
   function needsUpdate(g) { var i = ST.inst[g.id]; return !!(i && !i.remote && g.huella && i.huella !== g.huella); }
   function updates() { return allCat().filter(needsUpdate); }
   function mb(b) { return b ? (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)) + ' MB' : ''; }
@@ -237,7 +239,7 @@
       if (fail) throw fail;
       ST.inst[g.id] = { huella: g.huella, version: g.version, files: (g.archivos || []).map(function (f) { return f.p; }), at: Date.now(), tipo: g.tipo, de: g.de || '' };
       save(); delete busy[g.id];
-      MV.toast((g.tipo === 'dlc' ? 'Expansión lista: ' : 'Listo: ') + g.nombre + (g.tipo === 'dlc' ? '' : ' ya está en MiVibra Movimiento'), 3500);
+      MV.toast((g.tipo === 'dlc' ? 'Expansión lista: ' : 'Listo: ') + g.nombre + (g.tipo === 'dlc' ? '' : ' ya está en GameStore'), 3500);
       paint(g); refresh();
     }).catch(function (e) {
       save(); delete busy[g.id]; paint(g);
@@ -262,6 +264,7 @@
   /** Abre un juego de la tienda (desde la memoria si está descargado completo). */
   function play(g) {
     if (g.ext) return playExt(g);
+    if (g.propio) { if (MV.mvOpen) MV.mvOpen(BASE + g.ruta); else location.href = BASE + g.ruta; return; }
     var dl = Object.keys(ST.inst).filter(function (k) { return ST.inst[k].de === g.id; });
     var local = NATIVE && (g.archivos || []).every(function (f) { return ST.files[f.p]; });
     var url = (local ? LOCAL : BASE) + g.ruta + (dl.length ? '?dlc=' + dl.join(',') : '');
@@ -270,7 +273,7 @@
   function installExt(g) {
     var f = g.formato;
     // juego web sin la app (o en el PC): se juega directo desde su página
-    if (f === 'web' && (!HAS || DESK)) { ST.inst[g.id] = { ext: 1, formato: f, remote: true, huella: g.huella, at: Date.now(), tipo: 'juego' }; save(); MV.toast('Listo: ' + g.nombre + ' ya está en MiVibra Movimiento', 3500); paint(g); refresh(); return Promise.resolve(); }
+    if (f === 'web' && (!HAS || DESK)) { ST.inst[g.id] = { ext: 1, formato: f, remote: true, huella: g.huella, at: Date.now(), tipo: 'juego' }; save(); MV.toast('Listo: ' + g.nombre + ' ya está en GameStore', 3500); paint(g); refresh(); return Promise.resolve(); }
     if (!HAS) { MV.toast('Este juego se descarga en la app de MiVibra (TV, celular o PC)', 4000); return Promise.resolve(); }
     busy[g.id] = 0; paint(g);
     var src = /mediafire\.com\//i.test(g.url) && MV.bookSrc ? MV.bookSrc({ url: g.url }) : Promise.resolve(g.url);
@@ -279,7 +282,7 @@
       ST.inst[g.id] = { ext: 1, formato: f, huella: g.huella, version: g.version, ruta: r.ruta || '', path: r.path || '', at: Date.now(), tipo: 'juego' }; save();
       if (f === 'rom' && g.sistema && r.path && MV.S && MV.S.prefs) { MV.S.prefs.romSystem = MV.S.prefs.romSystem || {}; MV.S.prefs.romSystem[r.path] = g.sistema; if (MV.savePrefs) MV.savePrefs(); }
       if (f === 'rom' && MV.ACT.scanRoms) setTimeout(function () { MV.ACT.scanRoms(); }, 300);
-      MV.toast(f === 'apk' ? 'Sigue los pasos del instalador de Android para ' + g.nombre : 'Listo: ' + g.nombre + (f === 'rom' ? ' ya está en Juegos › ' + ((sysOf(g.sistema) || {}).name || 'tu consola') : f === 'pc' ? ' ya está en tus juegos' : ' ya está en MiVibra Movimiento'), 4500);
+      MV.toast(f === 'apk' ? 'Sigue los pasos del instalador de Android para ' + g.nombre : 'Listo: ' + g.nombre + (f === 'rom' ? ' ya está en Juegos › ' + ((sysOf(g.sistema) || {}).name || 'tu consola') : f === 'pc' ? ' ya está en tus juegos' : ' ya está en GameStore'), 4500);
       paint(g); refresh();
     }).catch(function (e) {
       delete busy[g.id]; paint(g);
@@ -326,71 +329,99 @@
   function natPush() { try { if (A && A.natStore) A.natStore(JSON.stringify({ inst: Object.keys(ST.inst), busy: busy })); } catch (e) {} }
   /** Catálogo completo (la lista pública + las carpetas que publicaste) para la tienda de la versión de TV */
   function natCat() {
-    try { if (A && A.natReply) A.natReply('storeCat', JSON.stringify(allCat().filter(function (g) { return g.tipo !== 'dlc'; }).map(function (g) {
+    try { if (A && A.natReply) A.natReply('storeCat', JSON.stringify(allCat().filter(function (g) { return g.tipo !== 'dlc' && !g.propio; }).map(function (g) {
       var pt = g.portada || ''; if (IARX.test(pt)) pt = ''; var img = ''; try { img = pt ? media(pt) : ''; } catch (e) {}
-      return { id: g.id, nombre: g.nombre || '', portada: /^https?:/.test(img) ? img : '', sistema: (sysOf(g.sistema) || {}).name || g.sistema || '', categoria: g.categoria || '', corto: g.corto || g.descripcion || '', formato: g.formato || '' };
+      return { id: g.id, nombre: g.nombre || '', portada: /^https?:/.test(img) ? img : '', sistema: (sysOf(g.sistema) || {}).name || g.sistema || '', categoria: g.categoria || '', corto: g.lema || g.corto || g.descripcion || '', desc: g.descripcion || '', jugadores: g.jugadores || '', dep: g.dep || '', destacado: !!g.destacado, controles: g.controles || [], video: /^tienda\/.*\.mp4$/.test(g.video || '') ? g.video.slice(7, -4) : '', formato: g.formato || '' };
     }))); } catch (e) {}
   }
   function paint(g) {
     clearTimeout(natT); natT = setTimeout(natPush, 250);
     var el = document.getElementById('tdB-' + g.id); if (el) el.innerHTML = btnHtml(g);
-    var m = document.getElementById('tdM-' + g.id); if (m) m.innerHTML = btnHtml(g, true);
+    var m = document.getElementById('tdM-' + g.id); if (m) m.innerHTML = m.className === 'gs-go' ? gsMain(g) : btnHtml(g, true);
   }
-  function refresh() { if (MV.viewName && (MV.viewName() === 'tienda' || MV.viewName() === 'movimiento') && !MV.modalOpen()) MV.rerender(); }
+  function refresh() { if (MV.viewName && (MV.viewName() === 'tienda' || MV.viewName() === 'movimiento' || MV.viewName() === 'juego') && !MV.modalOpen()) MV.rerender(); }
 
   MV.VIEWS.tienda = function () {
     try { return tiendaView(); } catch (e) {
       console.error(e); window.__e=e.stack;
-      return MV.topHtml('MiVibra Games Store', '') + '<div class="banner glass"><div class="t"><b>No se pudo mostrar la tienda</b><br><span class="muted">' + esc(String(e && e.message || e)) + '</span></div><button class="btn f" data-act="nav" data-arg="games">Volver</button></div>';
+      return MV.topHtml('GameStore', '') + '<div class="banner glass"><div class="t"><b>No se pudo mostrar la tienda</b><br><span class="muted">' + esc(String(e && e.message || e)) + '</span></div><button class="btn f" data-act="nav" data-arg="games">Volver</button></div>';
     }
   };
+  // ---------- GameStore: pantalla principal (maqueta aprobada) ----------
+  // Los juegos de MiVibra que se abren de una vez (juegosmv.js) van junto con los de la lista pública y los del administrador
+  var PLAYI = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3l15 9-15 9z" fill="currentColor" stroke="none"/></svg>';
+  var ORDEN = ['Con tu cuerpo', 'Carreras', 'Puntería', 'Estadio', 'Fiesta'];
+  function gsSub(g) { return g.formato ? FMT[g.formato] : (g.dep ? g.dep + ' · ' : '') + (g.corto || ''); }
+  function gsCard(g) {
+    try {
+      var pt = IARX.test(g.portada || '') ? '' : g.portada;
+      return '<button class="gs-card f" data-act="tdOpen" data-arg="' + esc(g.id) + '" data-fid="gs-' + esc(g.id) + '"><span class="gs-im">' + (pt ? '<img src="' + esc(media(pt)) + '" alt="" loading="lazy" decoding="async" onerror="this.remove()">' : '') +
+        (busy[g.id] != null ? '<em>' + busy[g.id] + ' %</em>' : state(g) === 'upd' ? '<em>Actualizar</em>' : '') + '</span><b>' + esc(g.nombre) + (g._oculto ? ' (oculto)' : '') + '</b><small>' + esc(gsSub(g)) + '</small></button>';
+    } catch (e) { console.error('gs card', g, e); return ''; }
+  }
+  function gsMain(g, big) {
+    var st = state(g);
+    if (st === 'busy') return btnHtml(g, true);
+    var act = st === 'inst' ? 'tdPlay' : 'tdGet', tx = st === 'inst' ? 'Jugar' : st === 'upd' ? 'Actualizar' : 'Descargar' + (g.tamano ? ' · ' + mb(g.tamano) : '');
+    if (st === 'inst' && g.formato === 'apk') return '<span class="muted">Instalada en Android</span>';
+    return '<button class="gs-play f" data-act="' + act + '" data-arg="' + esc(g.id) + '" data-fid="gs-go"' + (big ? ' data-autofocus' : '') + '>' + (st === 'inst' ? PLAYI : '') + esc(tx) + '</button>' + (st === 'upd' ? '<button class="gs-b f" data-act="tdPlay" data-arg="' + esc(g.id) + '">Jugar</button>' : '');
+  }
+  function gsMeta(g) { var j = String(g.jugadores || '').split(' · '); return [j[0] ? j[0] + (j[0] === '1' ? ' jugador' : /jugador/.test(j[0]) ? '' : ' jugadores') + (j[1] ? ' · ' + j[1] : '') : '', [].concat(g.controles || []).map(function (c) { return CTRL[c] || c; }).join(', ')].filter(Boolean).join(' · '); }
   function tiendaView() {
-    var all = allCat(), games = all.filter(function (g) { return g.tipo !== 'dlc'; });
-    var ups = updates(), mine = games.filter(installed);
-    var tabs = [['tienda', 'Tienda'], ['mios', 'Mis juegos' + (mine.length ? ' · ' + mine.length : '')], ['upd', 'Actualizaciones' + (ups.length ? ' · ' + ups.length : '')]];
-    var head = MV.topHtml('MiVibra Games Store', (isAdmin() ? '<button class="btn f sm" data-act="tdNew" style="margin:0 8px 0 0">Cargar juego</button><button class="btn ghost f sm" data-act="tdRomDir" style="margin:0 8px 0 0">Carpeta de ROMs</button><button class="btn ghost f sm" data-act="tdFixCovers" style="margin:0 8px 0 0">Completar carátulas</button><button class="btn ghost f sm" data-act="tdRelink" style="margin:0 12px 0 0">Cambiar enlace</button>' : '') + '<span class="muted">Todos gratis · los de MiVibra van a Movimiento y los de consola a su consola en Juegos</span>') +
-      '<div class="chips" style="margin-bottom:16px">' + tabs.map(function (t) { return '<button class="chip f' + (tab === t[0] ? ' on' : '') + '" data-act="tdTab" data-arg="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
-    if (!CAT && !games.length) return head + '<p class="muted">Cargando la tienda…</p>';
-    if (tab === 'mios') return head + (mine.length ? '<div class="td-grid">' + mine.map(card).join('') + '</div>' + '<p class="muted" style="margin-top:14px">Para quitar un juego y liberar espacio, ábrelo y elige Desinstalar.</p>' : '<p class="muted">Aún no has descargado juegos de la tienda.</p>');
-    if (tab === 'upd') return head + (ups.length ? '<div class="btns" style="margin-bottom:14px"><button class="btn f" data-act="tdUpdAll">Actualizar todo</button></div><div class="td-grid">' + ups.map(card).join('') + '</div>' : '<p class="muted">Todo está al día.</p>');
-    // Cada consola tiene su carpeta con su logo; afuera quedan los juegos de MiVibra (web, PC, apps)
+    var all = allCat(), games = all.filter(function (g) { return g.tipo !== 'dlc'; }), adm = isAdmin();
+    var ups = updates(), mine = games.filter(function (g) { return !g.propio && installed(g); });
+    var hb = function (act, arg, t, on) { return '<button class="gs-b f' + (on ? ' on' : '') + '" data-act="' + act + '"' + (arg ? ' data-arg="' + arg + '"' : '') + ' data-fid="gsh-' + (arg || act) + '">' + t + '</button>'; };
+    var admin = adm ? '<div class="gs-adm">' + hb('tdNew', '', 'Cargar juego') + hb('tdRomDir', '', 'Carpeta de ROMs') + hb('tdFixCovers', '', 'Completar carátulas') + hb('tdRelink', '', 'Cambiar enlace') + hb('nav', 'mvmarcas', 'Logos y marcas') + '</div>' : '';
+    var back = '<button class="gs-back f" data-act="tdTab" data-arg="tienda" aria-label="Volver a GameStore">' + MV.BACKI + '</button>';
+    if (tab === 'mios') return '<div class="gs"><div class="gs-h">' + back + '<h1>Mis juegos</h1></div>' + (mine.length ? '<div class="gs-grid">' + mine.map(gsCard).join('') + '</div><p class="muted" style="margin-top:18px">Para liberar espacio, abre un juego y elige Desinstalar.</p>' : '<p class="muted">Aquí quedan los juegos que descargues. Los de MiVibra que se juegan con tu cuerpo no necesitan descarga.</p>') + '</div>';
+    if (tab === 'upd') return '<div class="gs"><div class="gs-h">' + back + '<h1>Novedades</h1></div>' + (ups.length ? '<div class="btns" style="margin-bottom:14px"><button class="gs-play f" data-act="tdUpdAll">Actualizar todo</button></div><div class="gs-grid">' + ups.map(gsCard).join('') + '</div>' : '<p class="muted">Todo está al día.</p>') + '</div>';
     var roms = games.filter(function (g) { return g.formato === 'rom'; }), bySys = {};
     roms.forEach(function (g) { (bySys[g.sistema || '?'] = bySys[g.sistema || '?'] || []).push(g); });
     var sx = sysSel && sysOf(sysSel);
     if (sysSel && !bySys[sysSel]) sysSel = '';
-    var base = sysSel ? (bySys[sysSel] || []) : games.filter(function (g) { return g.formato !== 'rom'; });
-    var star = sysSel ? null : (base.filter(function (g) { return g.destacado; })[0] || base[0]);
-    var cats = ['Todos'].concat(base.map(function (g) { return g.categoria; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }));
-    if (cats.indexOf(catSel) < 0) catSel = 'Todos';
-    var shown = base.filter(function (g) { return catSel === 'Todos' || g.categoria === catSel; });
-    // Filtros: género, año y jugadores; y el orden (cada consola guarda los suyos)
-    var fid = 'td-' + (sysSel || 'mv');
-    if (MV.flt) shown = MV.flt.apply(fid, shown, [
-      { key: 'gen', label: 'Género', of: function (g) { return String(g.categoria || '').split(/\s*[,/]\s*/); } },
-      { key: 'ano', label: 'Año', of: function (g) { var m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec([g.corto, g.descripcion].join(' ')); return m ? m[1] : ''; } },
-      { key: 'jug', label: 'Jugadores', of: function (g) { return g.jugadores ? String(g.jugadores) : ''; } }
-    ], [['rec', 'Recientes', null], ['az', 'Nombre A–Z', function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); }], ['ano', 'Año', function (a, b) { var y = function (g) { var m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec([g.corto, g.descripcion].join(' ')); return m ? +m[1] : 9999; }; return y(a) - y(b); }]]);
-    var folders = sysSel ? '' : Object.keys(bySys).map(function (id) { var y = sysOf(id) || { id: id, name: 'Otras consolas' }; return { y: y, n: bySys[id].length }; })
-      .sort(function (a, b) { return b.n - a.n; });
-    var foldersHtml = !sysSel && folders.length ? '<h3 style="margin:22px 0 12px">Consolas</h3><div class="td-sysgrid">' + folders.map(function (f) {
-      var lg = CLOGO.indexOf(f.y.id) >= 0 ? '<img src="img/consolelogos/c-' + f.y.id + '.webp" alt="" onerror="this.remove()">' : '<b>' + esc(f.y.mono || f.y.name) + '</b>';
-      return '<button class="td-sys glass f" data-act="tdSysOpen" data-arg="' + esc(f.y.id) + '" style="--c:' + (f.y.color || '#444') + '"><span class="td-syslg">' + lg + '</span><span class="td-sysn">' + esc(f.y.name) + '</span><i>' + f.n + (f.n === 1 ? ' juego' : ' juegos') + '</i></button>';
-    }).join('') + '</div><h3 style="margin:26px 0 0">Juegos de MiVibra</h3>' : '';
-    var sysHead = sx || sysSel ? '<div class="td-syshead"><button class="btn ghost sm f" data-act="tdSysOpen" data-arg="">← Consolas</button>' + (CLOGO.indexOf(sysSel) >= 0 ? '<img src="img/consolelogos/c-' + esc(sysSel) + '.webp" alt="" onerror="this.remove()">' : '') + '<h2>' + esc(sx ? sx.name : 'Otras consolas') + '</h2><span class="muted">' + base.length + (base.length === 1 ? ' juego' : ' juegos') + '</span></div>' : '';
-    var box = '<div class="booksearch" style="margin:16px 0"><input class="in f" id="tdQ" placeholder="' + (sysSel ? 'Buscar en ' + esc((sysOf(sysSel) || {}).name || 'esta consola') : 'Buscar en la tienda de juegos') + '…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>';
+    var box = '<div class="booksearch gs-q"><input class="in f" id="tdQ" placeholder="' + (sysSel ? 'Buscar en ' + esc((sx || {}).name || 'esta consola') : 'Buscar un juego') + '…" value="' + esc(Q) + '" autocomplete="off" enterkeyhint="search"></div>';
     if (Q) {
-      var w = MV.norm(Q).split(' ').filter(Boolean), hit = (sysSel ? (bySys[sysSel] || []) : games).filter(function (g) { var t = MV.norm([g.nombre, g.categoria, g.corto, g.descripcion, g.genero].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); });
-      return head + box + '<p class="muted" style="margin:12px 0">' + (hit.length ? hit.length + (hit.length === 1 ? ' juego' : ' juegos') + ' para “' + esc(Q) + '”' : 'No encontré “' + esc(Q) + '” en la tienda') + '</p><div class="td-grid">' + hit.map(card).join('') + '</div>';
+      var w = MV.norm(Q).split(' ').filter(Boolean), hit = (sysSel ? (bySys[sysSel] || []) : games).filter(function (g) { var t = MV.norm([g.nombre, g.dep, g.categoria, g.corto, g.descripcion, g.genero].join(' ')); return w.every(function (x) { return t.indexOf(x) >= 0; }); });
+      return '<div class="gs"><div class="gs-h"><h1>GameStore</h1></div>' + box + '<p class="muted" style="margin:12px 0">' + (hit.length ? hit.length + (hit.length === 1 ? ' juego' : ' juegos') + ' para “' + esc(Q) + '”' : 'No encontré “' + esc(Q) + '” en GameStore') + '</p><div class="gs-grid">' + hit.filter(function (g) { return g.formato !== 'rom'; }).map(gsCard).join('') + '</div><div class="td-grid" style="margin-top:16px">' + hit.filter(function (g) { return g.formato === 'rom'; }).map(card).join('') + '</div></div>';
     }
-    return head + box + sysHead +
-      (star ? '<div class="td-hero glass">' +
-        '<div class="td-hero-media">' + (star.video ? '<video src="' + esc(media(star.video)) + '" poster="' + esc(media(star.portada)) + '" autoplay muted loop playsinline></video>' : '<img src="' + esc(media(star.portada)) + '" alt="">') + '</div>' +
-        '<div class="td-hero-txt"><small>' + (state(star) === 'new' ? 'NUEVO EN LA TIENDA' : 'DESTACADO') + '</small><h2>' + esc(star.nombre) + '</h2><p class="muted">' + esc(star.descripcion || star.corto || '') + '</p>' +
-        '<div class="td-ctrls">' + [].concat(star.controles || []).map(function (c) { return '<span>' + esc(CTRL[c] || c) + '</span>'; }).join('') + '</div>' +
-        '<div class="btns"><span id="tdM-' + esc(star.id) + '">' + btnHtml(star, true) + '</span><button class="btn ghost f" data-act="tdOpen" data-arg="' + esc(star.id) + '">Ver detalles</button></div></div></div>' : '') +
-      (sysSel ? '' : foldersHtml) +
-      '<div style="margin-top:14px">' + (MV.flt ? MV.flt.bar(fid) : '') + '</div>' +
-      '<div class="td-grid"' + (foldersHtml ? ' style="margin-top:12px"' : '') + '>' + shown.map(card).join('') + '</div>';
+    if (sysSel) {   // una consola por dentro: con sus filtros y sus cajas
+      var shown = bySys[sysSel], yr = function (g) { var m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec([g.corto, g.descripcion].join(' ')); return m ? m[1] : ''; };
+      if (MV.flt) shown = MV.flt.apply('td-' + sysSel, shown, [
+        { key: 'gen', label: 'Género', of: function (g) { return String(g.categoria || '').split(/\s*[,/]\s*/); } }, { key: 'ano', label: 'Año', of: yr }, { key: 'jug', label: 'Jugadores', of: function (g) { return g.jugadores ? String(g.jugadores) : ''; } }
+      ], [['rec', 'Recientes', null], ['az', 'Nombre A–Z', function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); }], ['ano', 'Año', function (a, b) { return (+yr(a) || 9999) - (+yr(b) || 9999); }]]);
+      return '<div class="gs"><div class="gs-h"><button class="gs-back f" data-act="tdSysOpen" data-arg="" aria-label="Volver a las consolas">' + MV.BACKI + '</button>' + (CLOGO.indexOf(sysSel) >= 0 ? '<img class="gs-slg" src="img/consolelogos/c-' + esc(sysSel) + '.webp" alt="" onerror="this.remove()">' : '') + '<h1>' + esc(sx ? sx.name : 'Otras consolas') + '</h1><span class="muted">' + bySys[sysSel].length + '</span></div>' + box +
+        '<div style="margin:0 0 12px">' + (MV.flt ? MV.flt.bar('td-' + sysSel) : '') + '</div><div class="td-grid">' + shown.map(card).join('') + '</div></div>';
+    }
+    var base = games.filter(function (g) { return g.formato !== 'rom'; }), nc = Object.keys(bySys).length;
+    var star = base.filter(function (g) { return g.destacado; })[0] || base[0];
+    var otras = base.map(function (g) { return g.categoria; }).filter(function (c, i, a) { return c && ORDEN.indexOf(c) < 0 && a.indexOf(c) === i; });
+    var cats = ['Todos'].concat(ORDEN.filter(function (c) { return base.some(function (g) { return g.categoria === c; }); }), nc ? ['Consolas'] : [], otras);
+    if (cats.indexOf(catSel) < 0) catSel = 'Todos';
+    var body = '';
+    if (catSel === 'Consolas') body = '<div class="td-sysgrid">' + Object.keys(bySys).map(function (id) { return { y: sysOf(id) || { id: id, name: 'Otras consolas' }, n: bySys[id].length }; }).sort(function (a, b) { return b.n - a.n; }).map(function (f) {
+      var lg = CLOGO.indexOf(f.y.id) >= 0 ? '<img src="img/consolelogos/c-' + f.y.id + '.webp" alt="" onerror="this.remove()">' : '<b>' + esc(f.y.mono || f.y.name) + '</b>';
+      return '<button class="td-sys f" data-act="tdSysOpen" data-arg="' + esc(f.y.id) + '" style="--c:' + (f.y.color || '#444') + '"><span class="td-syslg">' + lg + '</span><span class="td-sysn">' + esc(f.y.name) + '</span><i>' + f.n + (f.n === 1 ? ' juego' : ' juegos') + '</i></button>';
+    }).join('') + '</div>';
+    else body = '<div class="gs-grid">' + base.filter(function (g) { return catSel === 'Todos' ? g !== star || base.length < 3 : g.categoria === catSel; }).map(gsCard).join('') + '</div>';
+    return '<div class="gs gs-main">' + (star ? '<section class="gs-hero"><img class="gs-bg" src="' + esc(media(star.portada)) + '" alt="" decoding="async">' +
+        '<div class="gs-h"><h1>GameStore</h1>' + (ups.length ? hb('tdTab', 'upd', 'Novedades · ' + ups.length) : '') + (mine.length ? hb('tdTab', 'mios', 'Mis juegos') : '') + hb('mvEditor', '', 'Mi avatar') + '</div>' +
+        '<div class="gs-tx"><h2>' + esc(star.nombre) + '</h2><p>' + esc(star.lema || star.corto || '') + '</p><small>' + esc(gsMeta(star)) + '</small><div class="gs-bs"><span id="tdM-' + esc(star.id) + '" class="gs-go">' + gsMain(star, true) + '</span>' + hb('tdOpen', star.id, 'Ver más') + '</div></div></section>' : '<div class="gs-h"><h1>GameStore</h1></div>') +
+      '<div class="gs-cats">' + cats.map(function (c) { return '<button class="gs-b f' + (catSel === c ? ' on' : '') + '" data-act="tdCat" data-arg="' + esc(c) + '" data-fid="gsc-' + esc(c) + '">' + esc(c === 'Con tu cuerpo' ? 'Juega con tu cuerpo' : c) + '</button>'; }).join('') + '</div>' + body + box + admin + '</div>';
+  }
+  /** Ficha de un juego: portada a pantalla completa, tráiler, modos y cómo se juega */
+  MV.VIEWS.juego = function (id) {
+    var g = byId(id); if (!g) return '<div class="gs"><div class="gs-h"><button class="gs-back f" data-act="back" aria-label="Volver">' + MV.BACKI + '</button><h1>Ese juego ya no está</h1></div></div>';
+    var dlcs = allCat().filter(function (d) { return d.tipo === 'dlc' && d.de === g.id; }), key = g.propio ? g.ruta : g.id, on = MV.onlineHas && MV.onlineHas(key);
+    return '<div class="gs gs-fic"><section class="gs-hero"><img class="gs-bg" src="' + esc(media(g.portada)) + '" alt="" decoding="async"><div class="gs-h"><button class="gs-back f" data-act="back" aria-label="Volver a GameStore">' + MV.BACKI + '</button></div>' +
+        '<div class="gs-tx">' + (g.dep || g.categoria ? '<i>' + esc(g.dep || g.categoria) + '</i>' : '') + '<h2>' + esc(g.nombre) + '</h2><p>' + esc(g.descripcion || g.corto || '') + '</p><small>' + esc(gsMeta(g)) + '</small>' +
+        '<div class="gs-bs"><span id="tdM-' + esc(g.id) + '" class="gs-go">' + gsMain(g, true) + '</span>' + (g.video ? '<button class="gs-b f" data-act="gsTrailer" data-arg="' + esc(g.id) + '">Ver tráiler</button>' : '') + (on ? '<button class="gs-b f" data-act="gsOnline" data-arg="' + esc(g.id) + '">Jugar en línea</button>' : '') + '</div></div></section>' +
+      ((g.modos || []).length ? '<h3>Modos</h3><div class="gs-mods">' + g.modos.map(function (m) { return '<div><b>' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span></div>'; }).join('') + '</div>' : '') +
+      ((g.fotos || []).length ? '<div class="gs-fotos">' + g.fotos.slice(0, 3).map(function (f) { return '<img src="' + esc(media(f)) + '" alt="" loading="lazy" onerror="this.remove()">'; }).join('') + '</div>' : '') +
+      (dlcs.length ? '<h3>Expansiones</h3>' + dlcs.map(function (d) { return '<div class="td-dlc"><div><b>' + esc(d.nombre) + '</b><br><span class="muted">' + esc(d.corto || '') + (d.tamano ? ' · ' + mb(d.tamano) : '') + '</span></div><span id="tdB-' + esc(d.id) + '">' + (installed(g) ? btnHtml(d) : '<span class="muted">Primero descarga el juego</span>') + '</span></div>'; }).join('') : '') +
+      (g.novedades ? '<h3>Lo nuevo</h3><p class="gs-nov">' + esc(g.novedades) + '</p>' : '') + (g.creditos ? '<p class="muted" style="font-size:13px">' + esc(g.creditos) + '</p>' : '') +
+      '<div class="gs-adm">' + (!g.propio && installed(g) && NATIVE && ST.inst[g.id].remote ? '<button class="gs-b f" data-act="tdGet" data-arg="' + esc(g.id) + '">Guardar para jugar sin internet' + (g.tamano ? ' · ' + mb(g.tamano) : '') + '</button>' : '') +
+        (!g.propio && installed(g) ? '<button class="gs-b f" data-act="tdDel" data-arg="' + esc(g.id) + '">Desinstalar</button>' : '') +
+        (isAdmin() ? (g.ext ? '<button class="gs-b f" data-act="tdEdit" data-arg="' + esc(g.id) + '">Editar</button>' : '') + '<button class="gs-b f" data-act="tdRemove" data-arg="' + esc(g.id) + '">' + (g.ext ? 'Eliminar de GameStore' : g._oculto ? 'Volver a mostrar' : 'Ocultar para todos') + '</button>' : '') + '</div></div>';
   };
   var CLOGO = ['nes', 'snes', 'gb', 'gbc', 'gba', 'n64', 'nds', 'md', 'sms', 'gg', 'psx', 'a26', 'a78', 'lynx', 'pce', 'ngp', 'ws', 'arcade', 'neogeo', 'psp', 'dc', 'gc', 'sg1000',
     '32x', 'segacd', 'saturn', '3do', 'vb', 'a52', 'jaguar', 'coleco', 'c64', 'amiga', 'cpc', 'zx', 'ps2', 'ps3', 'ps4', 'vita', 'xbox', 'x360', 'wii', 'wiiu', '3ds'];
@@ -484,7 +515,7 @@
     var ch = function (act, k, lbl, on) { return '<button class="chip f' + (on ? ' on' : '') + '" data-act="' + act + '" data-arg="' + k + '">' + lbl + '</button>'; };
     MV.modal('<h2>' + (F.id ? 'Editar juego' : 'Cargar juego a la Tienda') + '</h2><p class="muted">Lo verán todos los usuarios. Comparte el archivo como público (cualquiera con el enlace).</p>' +
       '<h4 style="margin:6px 0">Formato</h4><div class="chips">' + Object.keys(FMT).map(function (k) { return ch('tdFmt', k, FMT[k], F.formato === k); }).join('') + '</div>' +
-      '<p class="muted" style="font-size:13px">' + ({ web: 'Un .zip con index.html adentro (o el enlace a la página del juego). Se juega dentro de MiVibra y pasa a MiVibra Movimiento.', rom: 'La ROM (.sfc, .gba, .zip, .7z…): se baja a tus juegos de consolas y se abre con los emuladores.', apk: 'La APK: se baja y Android pide instalarla. Solo en TV y celulares Android.', pc: 'Un .exe o un .zip/.7z con el juego: solo en MiVibra para PC.' })[F.formato] + '</p>' +
+      '<p class="muted" style="font-size:13px">' + ({ web: 'Un .zip con index.html adentro (o el enlace a la página del juego). Se juega dentro de MiVibra y pasa a GameStore.', rom: 'La ROM (.sfc, .gba, .zip, .7z…): se baja a tus juegos de consolas y se abre con los emuladores.', apk: 'La APK: se baja y Android pide instalarla. Solo en TV y celulares Android.', pc: 'Un .exe o un .zip/.7z con el juego: solo en MiVibra para PC.' })[F.formato] + '</p>' +
       (F.formato === 'rom' ? '<h4 style="margin:10px 0 6px">Consola</h4><div class="chips" style="flex-wrap:wrap;overflow:visible"><button class="chip f' + (RD.sys === 'auto' ? ' on' : '') + '" data-act="tdRdSys" data-arg="auto">✨ Detectar sola (varias consolas)</button>' + sysList().map(function (x) { return ch('tdSys', x.id, x.name, F.sistema === x.id); }).join('') + '</div>' +
         '<p class="muted" style="font-size:13px">Solo escribe el nombre del juego: la carátula, las fotos, la descripción, el año y el género se buscan solos al publicar.</p>' : '') +
       FIELDS.map(function (f) { if (f[0] === 'archivo' && F.formato !== 'rom' && F.formato !== 'pc') return ''; if (F.formato === 'rom' && ROM_SKIP.indexOf(f[0]) >= 0) return ''; var v = esc(F[f[0]] || '');
@@ -704,8 +735,16 @@
     tdCtl: function (k, el) { var c = F.controles || (F.controles = []), i = c.indexOf(k); if (i >= 0) c.splice(i, 1); else c.push(k); if (el) el.classList.toggle('on', i < 0); },
     tdSave: function () { saveForm(); },
     tdCat: function (c) { catSel = c; MV.rerender(); },
-    tdSysOpen: function (id) { sysSel = id || ''; catSel = 'Todos'; MV.rerender(); window.scrollTo(0, 0); },
-    tdOpen: function (id) { var g = byId(id); if (g) detail(g); },
+    tdSysOpen: function (id) { sysSel = id || ''; catSel = id ? 'Todos' : 'Consolas'; MV.rerender(); window.scrollTo(0, 0); },
+    tdOpen: function (id) { var g = byId(id); if (!g) return; if (g.formato === 'rom') detail(g); else MV.go('juego', id); },
+    gsTrailer: function (id) {
+      var g = byId(id); if (!g) return; var v = document.createElement('div'); v.className = 'gs-tr';
+      v.innerHTML = '<video src="' + esc(media(g.video)) + '" poster="' + esc(media(g.portada)) + '" autoplay playsinline controls></video><button class="gs-back f" aria-label="Cerrar el tráiler">✕</button>';
+      var fin = function () { v.remove(); MV._gsTr = null; MV.focusFirst && MV.focusFirst(); }; MV._gsTr = fin;
+      v.querySelector('button').onclick = fin; v.querySelector('video').onended = fin; v.querySelector('video').onerror = function () { fin(); MV.toast('El tráiler no abrió. Revisa tu conexión.', 3500); };
+      document.body.appendChild(v); v.querySelector('button').focus();
+    },
+    gsOnline: function (id) { var g = byId(id); if (g && MV.onlineMenu) MV.onlineMenu(g.propio ? g.ruta : g.id, function () { play(g); }); },
     // Desde la versión de TV: descargar sin abrir esta versión, y jugar volviendo allá al cerrar
     natTdGet: function (id) { load().then(function () { var g = byId(id); if (!g) { MV.toast('No se encontró ese juego en la Tienda. Actualiza y vuelve a intentar.'); natPush(); return; } Promise.resolve(install(g)).then(function () { natPush(); setTimeout(function () { if (MV.natSyncNow) MV.natSyncNow(); }, 4000); }); }); },
     natTdState: function () { load().then(function () { natPush(); natCat(); }); },
@@ -716,10 +755,10 @@
         A.natPlayUrl((local ? LOCAL : BASE) + g.ruta + (dl.length ? '?dlc=' + dl.join(',') : '')); return; }
       MV._mvNat = true; play(g); }); },
     // Desde la tienda de la versión de TV: abre la tienda con ese juego (carga la lista si hace falta)
-    natTd: function (id) { load().then(function () { MV.go('tienda'); setTimeout(function () { var g = byId(id); if (g) detail(g); }, 300); }); },
+    natTd: function (id) { load().then(function () { MV.go('tienda'); setTimeout(function () { var g = byId(id); if (g) MV.ACT.tdOpen(id); }, 300); }); },
     tdGet: function (id) { var g = byId(id); if (g) install(g); },
     tdUpdAll: function () { updates().reduce(function (p, g) { return p.then(function () { return install(g); }); }, Promise.resolve()); },
-    tdPlay: function (id) { var g = byId(id); if (g) { if (MV.modalOpen()) MV.closeModal(true); if ((!g.formato || g.formato === 'web') && MV.onlineMenu && MV.onlineHas(g.id)) MV.onlineMenu(g.id, function () { play(g); }); else play(g); } },
+    tdPlay: function (id) { var g = byId(id); if (g) { if (MV.modalOpen()) MV.closeModal(true); if (MV.viewName() === 'juego') return play(g); if (g.propio) return MV.ACT.mvPlay(g.ruta); if ((!g.formato || g.formato === 'web') && MV.onlineMenu && MV.onlineHas(g.id)) MV.onlineMenu(g.id, function () { play(g); }); else play(g); } },
     tdDel: function (id) { var g = byId(id); if (!g) return; MV.confirm('¿Desinstalar ' + g.nombre + '?', 'Se borra de este equipo para liberar espacio. Lo puedes volver a descargar gratis cuando quieras.', 'Desinstalar').then(function (ok) { if (ok) { MV.closeModal(true); uninstall(g); } }); }
   });
 
@@ -746,10 +785,7 @@
     '.td-body{position:relative;padding:12px 16px 16px;display:flex;flex-direction:column;gap:6px}.td-del{position:absolute;right:12px;top:10px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--text);font-size:14px}.td-del:focus{outline:3px solid var(--accent)}.td-body b{padding-right:40px}.td-body b{font-size:17px}.td-body span{font-size:13px}' +
     '.btn.sm{height:38px;padding:0 16px;font-size:14px;margin-top:4px}' +
     '.td-prog{display:flex;flex-direction:column;gap:6px;margin-top:6px;min-width:150px}.td-prog span{font:700 13px var(--ui);opacity:.85}.td-prog i{display:block;height:8px;border-radius:9px;background:var(--accent);box-shadow:0 0 0 999px rgba(255,255,255,.08) inset}' +
-    '.td-hero{display:grid;grid-template-columns:1.25fr 1fr;border-radius:28px;overflow:hidden}.td-hero-media{min-height:280px;background:#000}.td-hero-media video,.td-hero-media img{width:100%;height:100%;object-fit:cover;display:block}' +
-    '.td-hero-txt{padding:28px 30px;display:flex;flex-direction:column;gap:10px;justify-content:center}.td-hero-txt small{letter-spacing:.18em;font-weight:800;font-size:12px;color:var(--accent-text,var(--accent))}.td-hero-txt h2{margin:0;font-size:36px}.td-hero-txt p{margin:0;max-width:560px}' +
     '.td-ctrls{display:flex;flex-wrap:wrap;gap:8px}.td-ctrls span{padding:5px 12px;border-radius:999px;background:var(--glass);border:1px solid var(--line);font:600 12px var(--ui)}' +
-    '@media (max-width:820px){.td-hero{grid-template-columns:1fr}.td-hero-media{min-height:0;aspect-ratio:16/9}.td-hero-txt{padding:18px}.td-hero-txt h2{font-size:28px}}' +
     '.td-det{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;max-width:1100px}.td-det-media video,.td-det-media>img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:18px;background:#000;display:block}' +
     '.td-shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.td-shots img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px}' +
     '.td-det-txt{display:flex;flex-direction:column;gap:12px}.td-det-txt h2{margin:0;font-size:32px}.td-det-txt h4{margin:6px 0 0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-text,var(--accent))}' +
@@ -757,5 +793,32 @@
     '.td-dlc{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--line)}' +
     '.dialog:has(.td-det){max-width:1160px!important;width:min(1160px,94vw)!important}' +
     '@media (max-width:820px){.td-det{grid-template-columns:1fr}}';
+  // GameStore
+  css.textContent += '.gs{--gx:clamp(20px,3.4vw,44px);color:#F3EFEA}.gs h1{margin:0;flex:1;font:800 26px var(--ui);letter-spacing:-.02em}.gs h3{margin:26px 0 12px;font:700 20px var(--ui)}' +
+    '.gs-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}.gs-slg{max-height:40px;max-width:130px;object-fit:contain}' +
+    'html .gs-b,html .gs-play,html .gs-back{border:0;font:700 16px var(--ui);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;flex:none}' +
+    '.gs-b{height:46px;border-radius:23px;padding:0 21px;background:#26231F;color:#F3EFEA}.gs-b.on{background:#F3EFEA;color:#14100C}' +
+    '.gs-play{height:54px;border-radius:27px;padding:0 30px;background:#F3EFEA;color:#14100C;font-weight:800!important;font-size:18px!important}' +
+    '.gs-back{width:46px;height:46px;border-radius:23px;background:rgba(13,12,11,.82);color:#F3EFEA;padding:0}' +
+    'html .gs .f:focus-visible,html .gs .f.kf,html .gs-ban.f:focus-visible,html .gs-ban.f.kf,html .mas .f:focus-visible,html .mas .f.kf,html .gs-tr .f:focus{box-shadow:0 0 0 4px var(--accent)!important;outline:none!important}' +
+    '.gs-hero{position:relative;overflow:hidden;border-radius:30px;min-height:430px;display:flex;flex-direction:column;justify-content:space-between;padding:26px var(--gx) 30px;background:#0D0C0B;margin-bottom:20px}' +
+    '.gs-bg{position:absolute;right:0;top:0;width:72%;height:100%;object-fit:cover}.gs-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0D0C0B 30%,rgba(13,12,11,.72) 48%,rgba(13,12,11,0) 76%),linear-gradient(0deg,rgba(13,12,11,.9),rgba(13,12,11,0) 30%)}' +
+    '.gs-hero>.gs-h,.gs-tx{position:relative;z-index:1}.gs-tx{max-width:min(560px,60%);display:flex;flex-direction:column;align-items:flex-start;gap:12px}.gs-tx h2{margin:0;font:800 clamp(40px,5.6vw,74px)/.94 var(--ui);letter-spacing:-.04em;text-wrap:balance}' +
+    '.gs-tx p{margin:0;font:400 18px/1.45 var(--ui);color:#DAD3CB}.gs-tx small{font:600 15px/1.4 var(--ui);color:#B8B0A8}.gs-tx i{font:700 16px var(--ui);color:#FFB37A}' +
+    '.gs-bs{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:6px}.gs-go{display:flex;gap:12px;align-items:center}.gs-bs .gs-b{height:54px;border-radius:27px;padding:0 24px}' +
+    '.gs-cats{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:5px;margin:0 -5px 14px}.gs-cats::-webkit-scrollbar{display:none}.gs-cats .gs-b{height:44px;border-radius:22px}' +
+    '.gs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:22px 18px;align-items:start}.gs-card{border:0;background:none;color:#F3EFEA;padding:0;text-align:left;cursor:pointer;display:block;min-width:0;border-radius:20px}' +
+    '.gs-im{position:relative;display:block;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#1C1916;margin-bottom:10px}.gs-im img{width:100%;height:100%;object-fit:cover;display:block}.gs-im em{position:absolute;right:10px;top:10px;padding:5px 12px;border-radius:14px;background:var(--accent);color:var(--on-accent,#14100C);font:800 12px var(--ui)}' +
+    'html .gs-card.f:focus-visible,html .gs-card.f.kf{box-shadow:none!important}html .gs-card.f:focus-visible .gs-im,html .gs-card.f.kf .gs-im{box-shadow:0 0 0 4px var(--accent)}' +
+    '.gs-card b{display:block;font:800 18px/1.2 var(--ui);letter-spacing:-.01em}.gs-card small{display:block;margin-top:3px;font:400 14px/1.35 var(--ui);color:#B8B0A8}' +
+    '.gs-q{margin:26px 0 0}.gs-adm{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.gs .td-sys{background:#1C1916;border:0}' +
+    '.gs-mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.gs-mods div{border-radius:22px;background:#1C1916;padding:18px 22px;display:flex;flex-direction:column;gap:6px}.gs-mods b{font:800 19px var(--ui)}.gs-mods span,.gs-nov{font:400 15px/1.45 var(--ui);color:#C9C2BA}.gs-nov{margin:0;max-width:680px}' +
+    '.gs-fotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:18px}.gs-fotos img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:22px;display:block}' +
+    '.gs-tr{position:fixed;inset:0;z-index:9998;background:#050507;display:flex;align-items:center;justify-content:center}.gs-tr video{width:100%;height:100%;object-fit:contain}.gs-tr .gs-back{position:absolute;left:18px;top:max(18px,env(safe-area-inset-top));background:rgba(38,35,31,.9);font-size:18px}' +
+    '.gs-ban{position:relative;display:block;width:100%;height:168px;border:0;padding:0;border-radius:24px;overflow:hidden;background:#26231F;color:#F3EFEA;text-align:left;cursor:pointer;margin:0 0 14px}.gs-ban img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 65%}.gs-ban::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(13,12,11,.88),rgba(13,12,11,0) 70%)}' +
+    '.gs-ban>span{position:absolute;z-index:1;left:18px;right:18px;bottom:16px;display:flex;flex-direction:column;gap:3px}.gs-ban b{font:800 24px var(--ui);letter-spacing:-.02em}.gs-ban small{font:600 14px var(--ui);color:#DAD3CB}' +
+    '@media (max-width:760px){.gs-hero{margin:0 -14px 18px;border-radius:0;min-height:432px;padding:max(16px,env(safe-area-inset-top)) 20px 8px}.gs-bg{width:100%;height:100%}.gs-hero::after{background:linear-gradient(0deg,#0D0C0B 3%,rgba(13,12,11,.72) 36%,rgba(13,12,11,0) 66%),linear-gradient(180deg,rgba(13,12,11,.7),rgba(13,12,11,0) 26%)}' +
+      '.gs-hero>.gs-h{padding-right:0}.gs h1{font-size:20px}.gs-hero .gs-h .gs-b{background:rgba(13,12,11,.82);height:44px;padding:0 16px;font-size:14px}.gs-tx{max-width:none;gap:9px}.gs-tx h2{font-size:42px}.gs-tx p{font-size:15px}.gs-tx small{font-size:13.5px}.gs-play,.gs-bs .gs-b{height:50px;border-radius:25px}.gs-b{font-size:15px!important}' +
+      '.gs-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}.gs-im{aspect-ratio:3/2}.gs-card b{font-size:16px}.gs-card small{font-size:13px}.gs-cats{margin:0 -14px 14px;padding:5px 20px}.gs-fic .gs-hero{min-height:0;padding-bottom:4px}.gs-fic .gs-bg{height:320px}.gs-fic .gs-hero::after{bottom:auto;height:321px;background:linear-gradient(0deg,#0D0C0B 3%,rgba(13,12,11,.55) 26%,rgba(13,12,11,0) 56%)}.gs-fic .gs-tx{margin-top:158px}.gs-fic .gs-tx h2{font-size:40px}}';
   document.head.appendChild(css);
 })();

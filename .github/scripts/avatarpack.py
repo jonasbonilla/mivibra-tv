@@ -114,6 +114,8 @@ def main():
         shutil.copytree(os.path.join(OVR, 'mg'), os.path.join(out, 'mg'), dirs_exist_ok=True)
     if os.path.isdir(os.path.join(OVR, 'rchdr')):
         shutil.copytree(os.path.join(OVR, 'rchdr'), os.path.join(out, 'rchdr'), dirs_exist_ok=True)
+    if os.path.isdir(os.path.join(OVR, 'rcm')):   # Turbo RC: carros propios y fotos de las pistas
+        shutil.copytree(os.path.join(OVR, 'rcm'), os.path.join(out, 'rcm'), dirs_exist_ok=True)
     if os.path.exists(os.path.join(OVR, 'tenis.html')):
         os.makedirs(os.path.join(out, 'tenis'), exist_ok=True)
         shutil.copy(os.path.join(OVR, 'tenis.html'), os.path.join(out, 'tenis', 'index.html'))

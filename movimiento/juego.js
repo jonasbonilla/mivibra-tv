@@ -253,17 +253,19 @@ export async function startGame(cfg) {
     const W = w >= 0 ? P[w] : P[0], a = W.av ? W.av.scene.position : new THREE.Vector3();
     if (cpuWon) { sfx.play('abucheo', 0.5); const me = P.find((p) => !p.cpu); if (me && me.av) { const h = headOf(me.av); FX.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } P.forEach((p) => { if (!p.cpu && MVLink.players[p.slot]) MVLink.say('Ganó MiVibra… ¡la revancha!', false, p.slot); }); setTimeout(endMenu, 4600); return; }
     ctx.crowd('ole'); setTimeout(() => ctx.crowd('aplausos'), 600);
-    FX.party([a.x, a.y + 0.3, a.z], cfg.partyWord ? cfg.partyWord(w) : '¡CAMPEÓN!', '#FFE600');
+    if (cfg.pant) FX.confetti([a.x, a.y + 2.4, a.z], true, 2); else FX.party([a.x, a.y + 0.3, a.z], cfg.partyWord ? cfg.partyWord(w) : '¡CAMPEÓN!', '#FFE600');
     setTimeout(() => FX.fireworks([a.x, a.y, a.z - 6], 6, 5, 5), 900);
     P.forEach((p) => { if (!p.cpu && MVLink.players[p.slot]) MVLink.say(p === W ? '¡Ganaste! Celebra para la foto' : 'Buen juego. ¡La revancha!', p === W, p.slot); });
     const slots = P.filter((p) => !p.cpu && MVLink.players[p.slot]).map((p) => p.slot);
-    const foto = () => MVPhoto.take({ title, sub: cfg.title + (cfg.photoSub ? ' · ' + cfg.photoSub(ctx) : ''), slots: !W.cpu && MVLink.players[W.slot] ? [W.slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, W.av), done: endMenu });
+    ctx.foto = (done) => MVPhoto.take({ title, sub: cfg.titulo || cfg.title, slots: !W.cpu && MVLink.players[W.slot] ? [W.slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, W.av), done });
+    const foto = cfg.pant ? endMenu : () => MVPhoto.take({ title, sub: cfg.title + (cfg.photoSub ? ' · ' + cfg.photoSub(ctx) : ''), slots: !W.cpu && MVLink.players[W.slot] ? [W.slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, W.av), done: endMenu });
     if (w < 0) { setTimeout(foto, 1900); return; }
     FX.slow(0.7, 0.35);
     setTimeout(() => { if (ctx.state !== 'end') return; CINE.campeon(W.av, { otros: P, titulo: title, sub: sub || '¡Celebra! Tu avatar copia tus movimientos', kicker: cfg.titulo || cfg.title, limita: cfg.limitaCamara,
       al2: () => { FX.confetti([a.x, a.y + 2.4, a.z], true, 2); ctx.crowd('ole'); }, al3: () => FX.fireworks([a.x, a.y, a.z - 5], 7, 5, 5), fin: () => { if (ctx.state === 'end') foto(); } }); }, 650);
   }
   function endMenu() {
+    if (cfg.pant && !NET.on) return cfg.pant.fin(ctx, menuPick);
     if (NET.on) {
       MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: ctx.rivalLeft ? 'Tu rival se fue' : ctx.win === NET.seat ? '¡Ganaste!' : ctx.win < 0 ? '¡Empate!' : 'Gana ' + NET.rival, dim: 0.25,
         items: (ctx.rivalLeft || !NET.open ? [] : [{ id: 'again', label: again.rival ? 'Revancha (' + NET.rival + ' quiere)' : 'Revancha', icon: '↻' }]).concat([{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
@@ -275,17 +277,18 @@ export async function startGame(cfg) {
   const MODES = cfg.modes || [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔', two: true }];
   function startMenu() {
     ctx.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); ui.keys(''); ui.touch([]); ui.meter(null); $('pauseBtn').classList.remove('on');
+    if (cfg.pant) return cfg.pant.menu(ctx, menuPick);
     const n = MVLink.count();
     MVHand.menu({ kicker: cfg.kicker || 'MIVIBRA MOVIMIENTO', title: cfg.title, sub: (cfg.sub || '') + ' ' + (n ? 'Celular conectado.' : 'Conecta el celular, usa la pantalla o el control.'),
       items: MODES.concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
   }
   function pause() {
-    if (ctx.state === 'menu' || ctx.state === 'end' || ctx.state === 'load' || MVHand.open) return;
+    if (ctx.state === 'menu' || ctx.state === 'end' || ctx.state === 'load' || MVHand.open || (cfg.pant && cfg.pant.abierta())) return;
     if (NET.on) {   // en línea el juego no se detiene: menú de mensajes rápidos y salir
       MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: 'Contra ' + NET.rival, sub: 'El juego sigue mientras eliges.', items: QM.map((t, i) => ({ id: 'qm' + i, label: t, icon: '💬' })).concat([{ id: 'resume', label: 'Volver al juego', icon: '▶' }, { id: 'exit', label: 'Abandonar (cuenta como derrota)', icon: '✕' }]), back: 'resume', onPick: menuPick });
       return;
     }
-    ctx.paused = true;
+    ctx.paused = true; if (cfg.pant) return cfg.pant.pausa(ctx, menuPick);
     MVHand.menu({ kicker: 'EN PAUSA', title: 'Pausa', items: [{ id: 'resume', label: 'Continuar', icon: '▶' }, { id: 'again', label: 'Reiniciar', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'resume', onPick: menuPick });
   }
   async function setMode(id) {
@@ -311,7 +314,7 @@ export async function startGame(cfg) {
     cfg.start(ctx, ctx.mode);
   }
   function menuPick(id) {
-    ctx.paused = false;
+    ctx.paused = false; if (cfg.pant) cfg.pant.cierra();
     if (id === 'resume') return;
     if (NET.on && /^qm\d$/.test(id)) { sendQM(+id.slice(2)); return; }
     if (NET.on && id === 'again') { again.me = true; NET.send({ t: 'again' }); if (again.rival) restartOnline(); else { ui.cue('Esperando que ' + NET.rival + ' acepte la revancha…', true, 8000); endMenu(); } return; }
@@ -402,7 +405,7 @@ export async function startGame(cfg) {
   // ---------- Controles ----------
   const held = new Set(); ctx.held = held;
   addEventListener('keydown', (e) => {
-    if (MVHand.key(e)) { e.preventDefault(); return; }
+    if (MVHand.key(e) || (cfg.pant && cfg.pant.key(e))) { e.preventDefault(); return; }
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'MediaPlayPause' || e.key === 'Backspace') { pause(); e.preventDefault(); return; }
     const ok = e.key === 'Enter' || e.key === ' ' || e.keyCode === 23;
     if (!held.has(e.key) && ctx.state === 'play' && !ctx.paused && cfg.key) cfg.key(ctx, e.key, ok, e.mvSlot);
@@ -436,17 +439,18 @@ export async function startGame(cfg) {
   const camL = new THREE.Vector3(); let camInit = false;
   function camera(dt) {
     if (CINE.update(dt)) { camL.copy(CINE.l); return; }
-    let p, l, k = 3;
+    let p, l, k = 3, fm = 0;
+    if (cfg.camMenu && (ctx.state === 'menu' || ctx.state === 'load')) { const c = cfg.camMenu(ctx); p = c[0]; l = c[1]; k = 2.5; fm = c[2]; } else
     if (ctx.state === 'menu' || ctx.state === 'load') { const o = cfg.orbit || { c: [0, 1, 0], r: 9, y: 3.5 }, a = performance.now() / 8000; p = new THREE.Vector3(o.c[0] + Math.sin(a) * o.r, o.y, o.c[2] + Math.cos(a) * o.r); l = new THREE.Vector3(...o.c); k = 2; }
     else if (ctx.state === 'end' && ctx.t > 0.6) { const W = (ctx.cpuWon ? P.find((p) => !p.cpu) : P[Math.max(0, ctx.win)]).av; if (W) { const s = W.scene.position, f = new THREE.Vector3(0, 0, 1).applyQuaternion(W.scene.quaternion); const sd = new THREE.Vector3(f.z, 0, -f.x); // de lado (para que la máquina no tape a tu avatar triste)
         p = ctx.cpuWon ? s.clone().addScaledVector(f, 1.7).addScaledVector(sd, 1.5).add(new THREE.Vector3(0, 1.25, 0)) : s.clone().addScaledVector(f, 3.2).add(new THREE.Vector3(0.6, 1.5, 0));
-        l = s.clone().add(new THREE.Vector3(0, ctx.cpuWon ? 0.85 : 1.0, 0)); k = ctx.cpuWon ? 60 : 2.5; } }
-    let fov = cfg.fov || 50;
+        l = s.clone().add(new THREE.Vector3(0, ctx.cpuWon ? 0.85 : 1.0, 0)); if (cfg.pant && !ctx.cpuWon) { if (cam.aspect > 1) { p.addScaledVector(sd, -0.95); l.addScaledVector(sd, -0.95); } else l.y -= 0.45; } k = ctx.cpuWon ? 60 : 2.5; } }
+    let fov = fm || cfg.fov || 50;
     if (!p) { const c = cfg.camera ? cfg.camera(ctx, dt) : null; if (c) { p = c[0]; l = c[1]; k = c[2] || 3; if (c[3]) fov = c[3]; } }
     // acercar o alejar (para ver lejos sin dejar de ver tu avatar en 3ra persona)
     if (Math.abs(cam.fov - fov) > 0.05 && !FX.punching) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-dt * 3)); cam.updateProjectionMatrix(); }
     if (!p) return;
-    if (!camInit) { cam.position.copy(p); camL.copy(l); camInit = true; }
+    if (!camInit) { cam.position.copy(p); camL.copy(l); camInit = true; if (fm) { cam.fov = fm; cam.updateProjectionMatrix(); } }
     const a = 1 - Math.exp(-dt * k); cam.position.lerp(p, a); camL.lerp(l, a); cam.lookAt(camL);
   }
 
@@ -473,7 +477,7 @@ export async function startGame(cfg) {
     FX.render(R, S, cam, rdt);
   }
   MVLink.open((txt, ok) => { $('cst').textContent = txt; $('cst').classList.toggle('ok', !!ok); if (MVLink.code) { $('code').textContent = MVLink.code; if (!$('qr').src) $('qr').src = MVLink.qr(5); } });
-  MVLink.onChange = () => { if (ctx.state === 'menu' && MVHand.open) startMenu(); };
+  MVLink.onChange = () => { if (ctx.state === 'menu' && (MVHand.open || (cfg.pant && cfg.pant.abierta()))) startMenu(); };
   setTimeout(() => { if (MVLink.code) { $('code').textContent = MVLink.code; const q = MVLink.qr(5); if (q) $('qr').src = q; } }, 400);
   requestAnimationFrame(loop);
   try { await loadAvatars(); } catch (e) { console.error(e); $('loading').textContent = 'No se pudo cargar el avatar'; return ctx; }

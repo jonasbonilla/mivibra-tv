@@ -98,7 +98,6 @@ button{font:inherit;cursor:pointer}
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script type="module">
-import { FilesetResolver, PoseLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const $ = (id) => document.getElementById(id);
 // nariz, hombros, codos, muñecas, caderas, rodillas, tobillos, orejas (giro de cabeza), índices y pulgares (giro de la mano), puntas de los pies
 const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 7, 8, 19, 20, 21, 22, 31, 32, 17, 18, 29, 30];
@@ -110,27 +109,66 @@ if (preset) $('code').value = preset;
 function status(t, ok, sub) { $('st').textContent = t; $('dot').classList.toggle('ok', !!ok); if (sub) $('sub').textContent = sub; }
 function msg(t, ok) { $('msg').textContent = t; $('msg').classList.toggle('ok', !!ok); }
 
+const espera = (p, ms, t) => { let h; return Promise.race([p, new Promise((_, no) => { h = setTimeout(() => no(new Error(t)), ms); })]).finally(() => clearTimeout(h)); };
+const paso = (t) => { if ($('go')) $('go').textContent = t; };
+// ---------- Cámara ----------
+// Algunas cámaras aceptan un modo (por ejemplo 60 cuadros) y luego no entregan imagen: se espera la primera imagen
+// de verdad y, si no llega, se prueba un modo más sencillo. El que funcione se recuerda para la próxima.
+const MODOS = [{ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, { width: { ideal: 640 }, height: { ideal: 480 } }, {}];
+const suelta = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
+/** Pide la cámara. Si contesta después de que ya no se esperaba, se apaga para no dejarla ocupada */
+async function pide(v, ms) {
+  let tarde = false; const g = navigator.mediaDevices.getUserMedia({ video: v, audio: false }); g.then((q) => { if (tarde) q.getTracks().forEach((t) => t.stop()); }).catch(() => {});
+  try { return await espera(g, ms, 'ocupada'); } catch (e) { tarde = true; throw e; }
+}
+async function imagen(v) {   // hasta que llegue la primera imagen
+  v.muted = true; try { const q = v.play(); if (q) q.catch(() => {}); } catch (e) {}
+  for (let i = 0; i < 50; i++) { if (v.videoWidth && v.readyState >= 2) return; if (i === 20) v.play().catch(() => {}); await new Promise((ok) => setTimeout(ok, 100)); }
+  throw new Error('sin imagen');
+}
 async function camera() {
-  if (stream) stream.getTracks().forEach((t) => t.stop());
-  // Celulares con buen procesador: más resolución (te ve mejor de lejos y con poca luz)
-  const hi = (navigator.hardwareConcurrency || 4) >= 6;
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: hi ? 1280 : 640 }, height: { ideal: hi ? 720 : 480 }, frameRate: { ideal: hi ? 60 : 30 } }, audio: false });
-  LUZ.reset(stream.getVideoTracks()[0]);
-  const v = $('vid'); v.srcObject = stream; await v.play();
-  v.style.transform = $('ov').style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Este navegador no deja usar la cámara. Abre el enlace en Chrome.');
+  suelta(); try { AVISA && AVISA.postMessage('camara'); } catch (e) {}
+  let permiso = ''; try { permiso = (await espera(navigator.permissions.query({ name: 'camera' }), 800, '')).state; } catch (e) {}
+  let k0 = 0; try { k0 = Math.min(MODOS.length - 1, +localStorage.getItem('mv-cam-' + facing) || 0); } catch (e) {} if ((navigator.hardwareConcurrency || 4) < 6) k0 = Math.max(k0, 1);
+  const v = $('vid'); let ult = null;
+  for (let k = k0; k < MODOS.length; k++) {
+    if (k > k0) paso('Probando otro modo de cámara…');
+    try {
+      // sin permiso dado todavía, se deja tiempo para tocar «Permitir»
+      const st = await pide(Object.assign({}, MODOS[k], k === MODOS.length - 1 && k > k0 ? {} : { facingMode: facing }), permiso === 'granted' || k > k0 ? 9000 : 60000);
+      stream = st; v.srcObject = st; await imagen(v); LUZ.reset(st.getVideoTracks()[0]);
+      v.style.transform = $('ov').style.transform = facing === 'user' ? 'scaleX(-1)' : 'none'; try { localStorage.setItem('mv-cam-' + facing, k); } catch (e) {} return;
+    } catch (e) { ult = e; suelta(); v.srcObject = null; if (e && (e.name === 'NotAllowedError' || e.name === 'NotFoundError')) throw e; await new Promise((ok) => setTimeout(ok, 350)); }
+  }
+  try { localStorage.removeItem('mv-cam-' + facing); } catch (e) {}
+  throw new Error('La cámara no entrega imagen' + (ult && ult.name === 'NotReadableError' || ult && ult.message === 'ocupada' ? ': otra app o pestaña la está usando. Ciérrala (videollamadas, otras pestañas de este juego)' : '. Cierra otras pestañas y apps que usen la cámara') + ' y toca «Intentar de nuevo».');
+}
+// Si abres el enlace otra vez, la pestaña vieja suelta la cámara y el TV para que la nueva pueda entrar
+const AVISA = window.BroadcastChannel ? new BroadcastChannel('mv-camara') : null;
+if (AVISA) AVISA.onmessage = () => { suelta(); $('vid').srcObject = null; paused = true; clearInterval(retry); retry = 1; try { peer && peer.destroy(); } catch (e) {} conn = null; status('En pausa', false, 'La cámara se abrió en otra pestaña'); msg('Puedes cerrar esta pestaña'); };
+// ---------- Detección del cuerpo ----------
+let VIS = null; const BUF = {};
+async function baja(q) {   // baja el modelo mostrando cuánto lleva; si la descarga se queda quieta 15 s, avisa
+  if (BUF[q]) return BUF[q]; const c = new AbortController(); let h; const vivo = () => { clearTimeout(h); h = setTimeout(() => c.abort(), 15000); }; vivo();
+  try { const x = await fetch('https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_' + q + '/float16/1/pose_landmarker_' + q + '.task', { signal: c.signal }); if (!x.ok) throw new Error('HTTP ' + x.status);
+    const tot = +x.headers.get('content-length') || 0, rd = x.body.getReader(), L = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; vivo(); L.push(value); n += value.length; if (tot) paso('Preparando la detección… ' + Math.min(99, Math.round(n / tot * 100)) + ' %'); }
+    const o = new Uint8Array(n); let i = 0; L.forEach((z) => { o.set(z, i); i += z.length; }); return BUF[q] = o;
+  } catch (e) { throw new Error('No se pudo bajar la detección del cuerpo. Revisa el internet del celular y toca «Intentar de nuevo».'); } finally { clearTimeout(h); }
 }
 async function model(q) {
-  quality = q || quality;
-  if (!files) files = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  q = q || quality; const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/', falla = 'No se pudo cargar la detección del cuerpo. Revisa el internet del celular y toca «Intentar de nuevo».';
+  if (!VIS) VIS = await espera(import(MP + 'vision_bundle.mjs'), 30000, falla).catch(() => { throw new Error(falla); });
+  if (!files) files = await espera(VIS.FilesetResolver.forVisionTasks(MP + 'wasm'), 30000, falla);
   // "full" ve mejor manos, pies y giros; "lite" es más rápido en celulares sencillos
-  const url = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_' + quality + '/float16/1/pose_landmarker_' + quality + '.task';
+  const buf = await baja(q); quality = q; paso('Preparando la detección…');
   // umbrales bajos: en un golpe o un salto la imagen sale movida y no conviene soltarte para volver a buscarte
-  const opts = (d) => ({ baseOptions: { modelAssetPath: url, delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+  const crea = (d) => VIS.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetBuffer: buf.slice(), delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
   const old = landmarker; let gpu = true;
-  try { landmarker = await PoseLandmarker.createFromOptions(files, opts('GPU')); } catch (e) { gpu = false; landmarker = await PoseLandmarker.createFromOptions(files, opts('CPU')); }
+  try { landmarker = await espera(crea('GPU'), 25000, 'gpu'); } catch (e) { gpu = false; landmarker = await espera(crea('CPU'), 40000, falla); }
   if (old) try { old.close(); } catch (e) {}
   if (!gpu && quality !== 'lite') return model('lite');
-  $('sub').textContent = 'Detección ' + ({ heavy: 'máxima', full: 'precisa', lite: 'rápida' })[quality] + (code ? ' · código ' + code : '');
+  if (conn) $('sub').textContent = 'Detección ' + ({ heavy: 'máxima', full: 'precisa', lite: 'rápida' })[quality] + ' · código ' + code;
 }
 function onData(d) {
   if (!d) return;
@@ -158,9 +196,10 @@ function reconnect() {
   retry = setInterval(() => { if (!conn) link(); }, 1500);
 }
 function connect(c) {
-  code = c;
+  code = c; if (conn && conn.open) return Promise.resolve(); if (peer) try { peer.destroy(); } catch (e) {}
+  if (!window.Peer) return Promise.reject(new Error('No se pudo cargar la conexión. Revisa el internet del celular y vuelve a abrir el enlace.'));
   return new Promise((res, rej) => {
-    peer = new Peer();
+    const peer1 = peer = new Peer();
     const fail = setTimeout(() => rej(new Error('No encontré el TV. Revisa el código y que el juego esté abierto.')), 15000);
     let first = true;
     peer.on('open', () => { if (!first) return; first = false;
@@ -169,9 +208,9 @@ function connect(c) {
       c0.on('data', onData);
       c0.on('close', () => { if (conn === c0) { conn = null; reconnect(); } });
     });
-    peer.on('disconnected', () => { setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} }, 1000); });
+    peer.on('disconnected', () => { setTimeout(() => { try { if (!peer1.destroyed) peer1.reconnect(); } catch (e) {} }, 1000); });
     peer.on('error', (e) => {
-      if (conn || retry) return;   // durante la reconexión los errores son normales (el juego aún está cargando)
+      if (peer !== peer1 || conn || retry) return;   // durante la reconexión los errores son normales (el juego aún está cargando)
       clearTimeout(fail); rej(new Error(e.type === 'peer-unavailable' ? 'No encontré el TV con ese código.' : 'No se pudo conectar (' + e.type + ').'));
     });
   });
@@ -285,11 +324,14 @@ function tune(fps) {
   if (fps < 18 && quality !== 'lite') { goodN = 0; if (++slowN >= 3) { if (quality === 'heavy') noHeavy = true; set(quality === 'heavy' ? 'full' : 'lite'); } return; } slowN = 0;
   if (quality === 'full' && !noHeavy && (navigator.hardwareConcurrency || 4) >= 8 && fps >= 27 && cost < 13) { if (++goodN >= 5) set('heavy'); } else goodN = 0;
 }
+let malas = 0;
+// Si un cuadro falla no se corta todo: se sigue con el próximo
+function ve(src, now) { try { const r = landmarker.detectForVideo(src, now); malas = 0; return r; } catch (e) { if (++malas === 30 && !busyModel) { busyModel = true; model('lite').catch(() => {}).then(() => { busyModel = false; }); } return {}; } }
 function loop(shot) {
   const v = $('vid');
   if (!paused && landmarker && v.readyState >= 2 && v.currentTime !== lastVT) {
     lastVT = v.currentTime;
-    const now = performance.now(), src = LUZ.frame(v), r = landmarker.detectForVideo(src, now), lm = r.landmarks && r.landmarks[0], wl = r.worldLandmarks && r.worldLandmarks[0];
+    const now = performance.now(), src = LUZ.frame(v), r = ve(src, now), lm = r.landmarks && r.landmarks[0], wl = r.worldLandmarks && r.worldLandmarks[0];
     const at = shot && now - shot >= 0 && now - shot < 250 ? Math.max(shotAt + 1, shot) : Math.max(shotAt + 1, now); shotAt = at;
     cost += (performance.now() - now - cost) * 0.1;
     draw(lm, v.videoWidth, v.videoHeight);
@@ -308,19 +350,21 @@ $('go').onclick = async () => {
   const code = $('code').value.replace(/\D/g, '');
   if (code.length !== 6) { $('err').textContent = 'El código tiene 6 números'; return; }
   $('go').disabled = true; $('err').textContent = '';
+  // El TV se busca de una vez, sin esperar a la cámara: así cada cosa falla (o funciona) por su lado y se sabe cuál es
+  status('Buscando el TV…', false, 'Código ' + code); let tv = null; const red = connect(code).then(() => { tv = true; }, (e) => { tv = e; status('No conectó con el TV', false, 'Código ' + code); });
   try {
-    $('go').textContent = 'Abriendo la cámara…'; await camera();
-    $('go').textContent = 'Preparando la detección…'; await model((navigator.hardwareConcurrency || 4) >= 6 ? 'full' : 'lite');
-    $('go').textContent = 'Conectando con el TV…'; await connect(code);
+    paso('Abriendo la cámara…'); await camera();
+    paso('Preparando la detección…'); await model((navigator.hardwareConcurrency || 4) >= 6 ? 'full' : 'lite');
+    if (!tv) paso('Conectando con el TV…'); await red; if (tv !== true) throw tv;
     $('start').remove();
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     loop();
   } catch (e) {
-    $('err').textContent = e && e.name === 'NotAllowedError' ? 'Permite el uso de la cámara para jugar.' : (e && e.message) || String(e);
-    $('go').disabled = false; $('go').textContent = 'Intentar de nuevo';
+    $('err').textContent = (e && e.name === 'NotAllowedError' ? 'Permite el uso de la cámara para jugar: toca el candado junto a la dirección y activa Cámara.' : (e && e.message) || String(e)) + (conn ? ' El TV sí está conectado.' : '');
+    $('go').disabled = false; paso('Intentar de nuevo');
   }
 };
-$('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await camera(); } catch (e) { msg('No se pudo cambiar de cámara'); } };
+$('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await camera(); } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; msg('No se pudo cambiar de cámara'); camera().catch(() => {}); } };
 // ---- Subir una canción al TV (para el juego de baile) ----
 $('songBtn').onclick = () => { if (!peer || !code) return status('Primero conéctate al TV', false); $('songFile').click(); };
 $('songFile').onchange = () => { const f = $('songFile').files[0]; if (!f) return; if (f.size > 25e6) return status('La canción pesa mucho (máx. 25 MB)', false);

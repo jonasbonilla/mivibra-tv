@@ -471,11 +471,12 @@ private fun KindScreen(kind: Int, onOpen: (NatDb.Item) -> Unit) {
     Row(Modifier.padding(top = 4.dp)) { Pill("🔍 Buscar en " + (if (kind == NatDb.SERIES) "series" else "películas"), false) { finding = true } }
     val g = memo<List<Pair<String, Int>>?>("groups:$kind", null) { NatDb.get(ctx).groups(kind) } ?: return@Column
     if (g.isEmpty()) { Empty(); return@Column }
+    val autos = (memo<List<Pair<String, Int>>?>("autos:$kind", null) { NatDb.get(ctx).autos(kind, 0) } ?: return@Column).map { it.first }.toSet()
     LazyColumn(contentPadding = PaddingValues(bottom = 60.dp)) {
         item(key = "est") { FetchRow("De estreno", onOpen, ck = "k$kind:est") { n -> NatDb.get(ctx).estrenos(kind, n) } }
         item(key = "new") { FetchRow("Recién agregadas", onOpen, ck = "k$kind:new") { n -> NatDb.get(ctx).latest(kind, n) } }
         // Categorías automáticas (géneros y décadas) antes de las de la lista; las vacías no se muestran
-        items(NatDb.AUTO, key = { "auto:" + it.name }) { a -> FetchRow(a.name, onOpen, ck = "k$kind:a:${a.name}") { n -> NatDb.get(ctx).byAuto(a, kind, 0, n) } }
+        items(NatDb.AUTO.filter { it.name in autos }, key = { "auto:" + it.name }) { a -> FetchRow(a.name, onOpen, ck = "k$kind:a:${a.name}") { n -> NatDb.get(ctx).byAuto(a, kind, 0, n) } }
         items(g, key = { it.first }) { (name, n) -> FetchRow("$name · $n", onOpen, onAll = { all = name }, ck = "k$kind:g:$name") { n -> NatDb.get(ctx).byGroup(kind, name, n, 0, "year") } }
     }
     }
@@ -1133,11 +1134,12 @@ private fun CollectionScreen(k: String, onOpen: (NatDb.Item) -> Unit, onKey: (St
                 LaunchedEffect(k) { groups = io(emptyList()) { NatDb.get(ctx).tagGroups(tag) } }
                 val g = groups
                 if (g != null && g.isEmpty()) Text("Tus listas no traen contenido de esta sección.", color = Color(0xFFB8BCC4), fontSize = 17.sp, modifier = Modifier.padding(top = 30.dp))
+                val autos = memo("autosT:$tag", emptyList<Pair<String, Int>>()) { NatDb.get(ctx).autos(0, tag) }.map { it.first }.toSet()
                 LazyColumn(contentPadding = PaddingValues(bottom = 60.dp)) {
                     item(key = "find") { Row(Modifier.padding(top = 6.dp)) { Pill("🔍 Buscar en " + title.lowercase(), false) { finding = true } } }
                     item(key = "all") { FetchRow("Todo", onOpen, ck = "tag:$tag:all") { n -> NatDb.get(ctx).byTag(tag, n) } }
                     item(key = "new") { FetchRow("Recién agregado", onOpen, ck = "tag:$tag:new") { n -> NatDb.get(ctx).byAuto(NatDb.Auto("new"), 0, tag, n) } }
-                    items(NatDb.AUTO, key = { "auto:" + it.name }) { a -> FetchRow(a.name, onOpen, ck = "tag:$tag:a:${a.name}") { n -> NatDb.get(ctx).byAuto(a, 0, tag, n) } }
+                    items(NatDb.AUTO.filter { it.name in autos }, key = { "auto:" + it.name }) { a -> FetchRow(a.name, onOpen, ck = "tag:$tag:a:${a.name}") { n -> NatDb.get(ctx).byAuto(a, 0, tag, n) } }
                     items(g.orEmpty(), key = { it.first }) { (name, _) -> FetchRow(name, onOpen, ck = "tag:$tag:$name") { n -> NatDb.get(ctx).byTagGroup(tag, name, n) } }
                 }
             }

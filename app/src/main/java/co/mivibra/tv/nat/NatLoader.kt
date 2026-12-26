@@ -128,6 +128,8 @@ object NatLoader {
         }
         db.setMeta("fmt", FMT)
         try { db.rebuildFts() } catch (_: Exception) {}
+        // Las categorías se marcan aquí, por detrás (antes se hacía al abrir y la pantalla se reiniciaba sola mientras la usabas)
+        try { db.ensureGen() } catch (_: Exception) {}
         gen++; changed(ctx)
         return errs
     }
@@ -212,7 +214,7 @@ object NatLoader {
         db.keepTmp(list, tmp)
         val mark = db.epMark()
         val w = db.writer(); var ord = 0
-        val seriesSeen = HashSet<String>()
+        val seriesSeen = HashMap<String, Int>()   // serie → capítulos leídos
         try {
             BufferedReader(InputStreamReader(Net.body(c), Charsets.UTF_8), 64 * 1024).use { r ->
                 var inf: String? = null; var ua = ""; var ref = ""
@@ -238,8 +240,9 @@ object NatLoader {
                         val e = epOf(name)
                         val show = (e?.first ?: name).trim()
                         val sid = list + ":s:" + norm(show)
-                        if (seriesSeen.add(sid)) w.item(sid, NatDb.SERIES, show, grp, logo, "", tmp, ord)
-                        w.ep(sid, e?.second ?: 1, e?.third ?: ord, name.removePrefix(show).trim(' ', '-', '|', ':').ifBlank { name }, tu, logo)
+                        val nth = (seriesSeen[sid] ?: 0) + 1; seriesSeen[sid] = nth
+                        if (nth == 1) w.item(sid, NatDb.SERIES, show, grp, logo, "", tmp, ord)
+                        w.ep(sid, e?.second ?: 1, e?.third ?: nth, name.removePrefix(show).trim(' ', '-', '|', ':').ifBlank { name }, tu, logo)
                     } else w.item(list + ":" + t.hashCode() + ":" + ord, kind, name, grp, logo, tu, tmp, ord, "", attrs["tvg-id"].orEmpty())
                     if (ord % 5000 == 0) progress("$lname: ${"%,d".format(ord)} títulos…")
                 }

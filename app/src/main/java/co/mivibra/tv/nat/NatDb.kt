@@ -278,6 +278,13 @@ class NatDb private constructor(private val appCtx: Context) : SQLiteOpenHelper(
         if (a.bit != 0) where.append(" AND gen>0 AND (gen & ${a.bit})<>0")
         return cur("SELECT $COLS, MAX(ord) o FROM items WHERE $where AND logo<>''$F GROUP BY dk ORDER BY o DESC LIMIT $limit", arrayOf())
     }
+    /** Categorías automáticas que sí tienen títulos (una sola consulta en vez de una por categoría) */
+    fun autos(kind: Int, tag: Int): List<Pair<String, Int>> {
+        val where = if (tag > 0) "kind IN (1,2) AND (tags & $tag)<>0" else "kind=$kind"
+        val cols = AUTO.joinToString(",") { "SUM((gen & ${it.bit})<>0)" }
+        return readableDatabase.rawQuery("SELECT $cols FROM items WHERE $where AND gen>0 AND logo<>''$F", null).use { c ->
+            if (!c.moveToFirst()) emptyList() else AUTO.mapIndexedNotNull { i, a -> val n = c.getInt(i); if (n > 0) a.name to n else null } }
+    }
     /** Marca una sola vez cada título con sus categorías automáticas (antes cada fila revisaba 100.000 nombres y tardaba). Devuelve cuántos marcó */
     fun ensureGen(): Int {
         val db = writableDatabase

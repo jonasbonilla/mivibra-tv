@@ -96,7 +96,7 @@ async function setHole(c, n) {
 }
 
 const ctx = await startGame({
-  id: 'minigolf', title: 'Minigolf', kicker: 'MIVIBRA MOVIMIENTO · MINIGOLF 3D', loading: 'Armando los hoyos…', fov: 55, players: 4, maxPlayers: 4,
+  id: 'minigolf', title: 'Minigolf', titulo: 'Hoyo maestro', lema: 'Rampas, molinos y agua: veinte hoyos para un solo campeón.', kicker: 'MIVIBRA MOVIMIENTO · MINIGOLF 3D', loading: 'Armando los hoyos…', fov: 55, players: 4, maxPlayers: 4,
   sub: '20 hoyos con rampas, plataformas que giran y agua. Por turnos: gana quien use menos golpes.', turns: true, startSound: 'aplausos', ambient: ['aplausos', 'aves'],
   how: 'Balancea los brazos juntos como con un putter: más largo y rápido = más fuerza. Inclínate a los lados para apuntar.',
   credit: 'Hoyos y física: Open Golf (MIT) · árboles: Kenney (CC0) · avatares MiVibra',
@@ -317,7 +317,7 @@ function holed(c) {
   G.phase = 'in'; G.ball.gone = true; const k = G.turn, n = G.strokes[k][G.ci], par = G.par, q = toW(G.ph.hp);
   c.sfx.play('hoyo'); const word = n === 1 ? '¡HOYO EN UNO!' : n <= par - 2 ? '¡ÁGUILA!' : n < par ? '¡BIRDIE!' : n === par ? '¡PAR!' : '¡ADENTRO!';
   c.FX.pop(q.x, q.y + 1.2, q.z, word, n <= par ? '#FFE600' : '#00E5FF', n === 1 ? 1.1 : 0.8); c.FX.confetti([q.x, q.y + 2, q.z], n < par, 1.5); c.FX.stars([q.x, q.y + 0.2, q.z], 7);
-  if (n === 1) { c.FX.slow(0.8, 0.3); c.FX.fireworks([q.x, q.y, q.z - 4], 5, 4, 5); c.FX.flash('#FFE600', 0.3); } c.crowd(n <= par ? 'ole' : 'aplausos');
+  if (n === 1) { c.FX.slow(0.8, 0.3); c.FX.fireworks([q.x, q.y, q.z - 4], 5, 4, 5); c.FX.flash('#FFE600', 0.3); } c.crowd(n <= par ? 'ole' : 'aplausos'); if (n < par || n === 1) c.momento(k, { texto: n === 1 ? '¡Hoyo en uno!' : '¡Bajo par!', paso: n === 1 ? 'mortal' : 'puno', d: n === 1 ? 1.9 : 1.2, tras: 800 });
   if (!c.P[k].cpu) c.say(k, word, true);
   setTimeout(() => endTurn(c), 2000);
 }

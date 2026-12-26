@@ -67,6 +67,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
 import { Espejo, celebrate, facesCam, snapCanvas, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
+import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -386,7 +387,9 @@ function placeScene(dt, now) {
 }
 // cámara: detrás de ti, siguiendo un poco la bola
 const cP = new THREE.Vector3(0, 2.5, 3.9), cL = new THREE.Vector3(0, 0.7, -0.8), tP = new THREE.Vector3(), tL = new THREE.Vector3();
+const CINE = new Cine(cam);
 function camera(dt) {
+  if (CINE.update(dt)) { cP.copy(cam.position); cL.copy(CINE.l); return; }
   if (G.state === 'end' && G.win >= 0 && SIDES[G.win].av) { const wv = G.cpuWon ? 0 : G.win, p = SIDES[wv].av.scene.position, d = wv === 0 ? -1 : 1; tP.set(p.x + 0.5, 1.6, p.z + d * 3.2); tL.set(p.x - 0.3, 0.9, p.z); }
   else if (G.state === 'menu' || G.state === 'load') { const a = performance.now() / 6000; tP.set(Math.sin(a) * 3.6, 2.4, Math.cos(a) * 3.6); tL.set(0, 0.7, 0); }
   else { tP.set(PADS[0].x * 0.2 + 0.55, 2.75, PZ + 2.3); tL.set(B.live ? B.p.x * 0.2 : 0, 0.6, -0.7); }
@@ -413,10 +416,10 @@ function endGame() {
   const title = G.mode === 'cpu' ? (w === 0 ? '¡Ganaste!' : 'Gana MiVibra') : '¡Gana ' + SIDES[w].name + '!';
   G.cpuWon = G.mode === 'cpu' && w === 1;
   if (G.cpuWon) { big(title, '¡La próxima es tuya!', 2400); const me = SIDES[0].av; if (me) { const h = headOf(me); FXC.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } setTimeout(endMenu, 3800); return; }
-  big(title, '¡Celebra! Tu avatar baila contigo', 2400);
   { const a = SIDES[w].av ? SIDES[w].av.scene.position : { x: 0, y: 0, z: 0 }; FXC.party([a.x, 0.3, a.z], '¡CAMPEÓN!', '#FFE600'); setTimeout(() => FXC.fireworks([0, 0.5, 0], 5, 3, 3.5), 900); }
   const ps = ctl(w) === 'cam' && MVLink.players[slotOf(w)] ? [slotOf(w)] : (G.mode === 'cpu' && MVLink.players[0] ? [0] : []);
-  setTimeout(() => MVPhoto.take({ title, sub: 'Tenis de mesa · ' + G.sc[0] + ' – ' + G.sc[1], slots: ps, snap: () => portraitSnap(R, S, SIDES[w].av), done: endMenu }), 1800);
+  const foto = () => MVPhoto.take({ title, sub: 'Tenis de mesa · ' + G.sc[0] + ' – ' + G.sc[1], slots: ps, snap: () => portraitSnap(R, S, SIDES[w].av), done: endMenu });
+  FXC.slow(0.7, 0.35); setTimeout(() => { if (G.state !== 'end') return; const A = SIDES[w].av, a = A.scene.position; CINE.campeon(A, { giro: 0.7, limita: (p) => { p.y = Math.max(p.y, 1.55); }, otros: SIDES, titulo: title, sub: G.sc[0] + ' – ' + G.sc[1], kicker: 'Tenis de mesa', al2: () => { FXC.confetti([a.x, 2.4, a.z], true, 2); SND.play('cheer', 0.8); }, al3: () => FXC.fireworks([a.x, 0.5, a.z - 4], 6, 3, 3.5), fin: () => { if (G.state === 'end') foto(); } }); }, 650);
 }
 function endMenu() {
   const w = G.win;
@@ -442,9 +445,11 @@ function menuPick(id) {
     SND.init(); $('connect').classList.remove('on'); $('loading').style.display = ''; $('loading').textContent = 'Preparando…';
     setMode(id === 'again' ? G.mode : id).then(() => {
       $('loading').style.display = 'none'; HAND.forEach((H) => (H.sh0 = null)); G.win = -1; [0, 1].forEach((k) => { const a = SIDES[k].av; if (a) a.swingT = 0; }); G.sc = [0, 0]; G.server = Math.random() < 0.5 ? 0 : 1; G.serveN = 0; PADS[0].x = 0.2; PADS[1].x = -0.2;
-      big(G.mode === 'two' ? '¡A jugar!' : '¡A jugar!', 'Partido a ' + G.winTo + ' · ' + (G.mode === 'two' ? '2 jugadores' : 'contra MiVibra (' + LVL[G.lvl].name + ')'), 1600);
+      const ya = () => { big(G.mode === 'two' ? '¡A jugar!' : '¡A jugar!', 'Partido a ' + G.winTo + ' · ' + (G.mode === 'two' ? '2 jugadores' : 'contra MiVibra (' + LVL[G.lvl].name + ')'), 1600);
       MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < 2 ? (G.mode === 'two' ? 'Eres ' + SIDES[k].name + (k === 0 ? ' (cerca)' : ' (al fondo)') : 'Mueve la mano: la raqueta te sigue') : 'Esta partida es de 2', true, k); });
-      newPoint();
+      newPoint(); };
+      if (id === 'again') return ya(); SND.play('cheer', 0.6); G.state = 'menu';
+      CINE.entrada({ c: [0, 0.8, 0], r: 4.6, y: 2.4, kicker: G.mode === 'two' ? '2 jugadores' : 'Contra MiVibra', titulo: 'Furia de mesa', lema: 'La bola no espera. Tu muñeca tampoco.', todos: SIDES, jugadores: SIDES.map((p, k) => ({ av: p.av, nombre: p.name, color: k ? '#8E5CF7' : '#FF6A3D', sub: k && G.mode === 'cpu' ? 'Nivel ' + LVL[G.lvl].name.toLowerCase() : 'Listo para ganar' })), limita: (p) => { p.y = Math.max(p.y, 1.4); }, sfx: (t) => { if (t === 'retrato') SND.play('cheer', 0.5); }, fin: ya });
     });
     return;
   }

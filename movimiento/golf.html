@@ -119,7 +119,7 @@ function buildWorld(c, W) {
 }
 
 const ctx = await startGame({
-  id: 'golf', title: 'Golfito', kicker: 'MIVIBRA MOVIMIENTO · MINIGOLF', loading: 'Armando los hoyos…', fov: 55,
+  id: 'golf', title: 'Golfito', titulo: 'Golfito de los cinco mundos', lema: 'Del jardín al espacio, en quince hoyos.', kicker: 'MIVIBRA MOVIMIENTO · MINIGOLF', loading: 'Armando los hoyos…', fov: 55,
   sub: '5 mundos de 3 hoyos. Por turnos: cada uno juega el hoyo y luego el otro. Gana quien use menos golpes.', turns: true, startSound: 'aplausos', ambient: ['aplausos', 'aves'],
   how: 'Balancea los brazos juntos como con un putter: más largo el movimiento = más fuerza. Inclínate para apuntar.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
@@ -277,7 +277,7 @@ function holed(c) {
   G.phase = 'wait'; G.ball.in = true; const k = G.turn, n = G.strokes[k][G.idx()], par = WORLDS[G.world].holes[G.hole].par, q = G.track.at(0.97);
   c.sfx.play('hoyo'); const word = n === 1 ? '¡HOYO EN UNO!' : n < par ? '¡BAJO PAR!' : n === par ? '¡PAR!' : '¡ADENTRO!';
   c.FX.pop(q.x, q.y + 1.4, q.z, word, n <= par ? '#FFE600' : '#00E5FF', n === 1 ? 1.1 : 0.8); c.FX.confetti([q.x, q.y + 2.5, q.z], n < par, 1.5); c.FX.stars([q.x, q.y + 0.3, q.z], 7);
-  if (n === 1) { c.FX.slow(0.8, 0.3); c.FX.fireworks([q.x, q.y, q.z - 5], 5, 4, 5); c.FX.flash('#FFE600', 0.3); } c.crowd(n <= par ? 'ole' : 'aplausos');
+  if (n === 1) { c.FX.slow(0.8, 0.3); c.FX.fireworks([q.x, q.y, q.z - 5], 5, 4, 5); c.FX.flash('#FFE600', 0.3); } c.crowd(n <= par ? 'ole' : 'aplausos'); if (n < par || n === 1) c.momento(k, { texto: n === 1 ? '¡Hoyo en uno!' : '¡Bajo par!', paso: n === 1 ? 'mortal' : 'puno', d: n === 1 ? 1.9 : 1.2, tras: 800 });
   if (!c.P[k].cpu && k === 0) G.starAcc = (G.starAcc || 0) + (n < par ? 3 : n === par ? 2 : 1);
   setTimeout(() => endTurn(c), 2000);
 }

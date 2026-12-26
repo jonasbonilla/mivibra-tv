@@ -13,6 +13,7 @@ import { createFX } from './fx.js';
 import { SFX } from './sfx.js';
 import { makeSound } from './sonido.js';
 import { readSaved, fromApp, bodyReader } from './playa.js';
+import { Cine } from './cine.js';
 
 export { THREE, E, reachArm, dance, DANCES, facesCam };
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
@@ -152,6 +153,7 @@ export async function startGame(cfg) {
   const cam = new THREE.PerspectiveCamera(cfg.fov || 50, innerWidth / innerHeight, 0.05, 900);
   addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
   const FX = createFX(THREE, S, cam, Q), sfx = new SFX();
+  const CINE = new Cine(cam);
   const REC = makeSound({ files: cfg.ambient || ['ovacion', 'aplausos', 'estadio-ambiente'] });
   let sndOn = false;
   const LVL = cfg.levels || [{ name: 'Fácil', k: 0.55 }, { name: 'Normal', k: 0.78 }, { name: 'Difícil', k: 1 }];
@@ -218,6 +220,9 @@ export async function startGame(cfg) {
     // pega un objeto a la mano (raqueta, bate, arco, palo, dardo…)
     hold(k, side, obj) { const a = P[k].av; if (!a) return; const h = a.humanoid.getRawBoneNode(side + 'Hand'); if (h) h.add(obj); },
     end(w, title, sub) { endGame(w, title, sub); },
+    cine: CINE,
+    // momento clave: corte corto a la reacción del jugador (solo si nadie está jugando en ese instante con la cámara del celular en línea)
+    momento(k, o = {}) { setTimeout(() => { if (ctx.state === 'play' && !ctx.paused && !NET.on && P[k] && P[k].av) CINE.momento(P[k].av, Object.assign({ color: P[k].color, sub: P[k].name }, o)); }, o.tras === undefined ? 700 : o.tras); },
     online: NET.on ? NET : null,
     /** ¿Este jugador se maneja en este equipo? (en línea, el del otro llega por la red) */
     isLocal: (k) => !NET.on || k === NET.seat,
@@ -244,7 +249,7 @@ export async function startGame(cfg) {
     // ¿Ganó la máquina? Entonces ella celebra y tu avatar se pone triste (sin fiesta ni foto de celebración)
     const cpuWon = w >= 0 && P[w].cpu && P.some((p) => !p.cpu);
     ctx.cpuWon = cpuWon;
-    ui.big(title, sub || (cpuWon ? '¡La próxima es tuya!' : '¡Celebra! Tu avatar baila contigo'), 2600);
+    if (cfg.alFinal) cfg.alFinal(ctx, w); CINE.fin(true); if (cpuWon || w < 0) ui.big(title, sub || (cpuWon ? '¡La próxima es tuya!' : '¡Buen juego!'), 2600); else ui.cue('');  $('cue').classList.remove('on');
     const W = w >= 0 ? P[w] : P[0], a = W.av ? W.av.scene.position : new THREE.Vector3();
     if (cpuWon) { sfx.play('abucheo', 0.5); const me = P.find((p) => !p.cpu); if (me && me.av) { const h = headOf(me.av); FX.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } P.forEach((p) => { if (!p.cpu && MVLink.players[p.slot]) MVLink.say('Ganó MiVibra… ¡la revancha!', false, p.slot); }); setTimeout(endMenu, 4600); return; }
     ctx.crowd('ole'); setTimeout(() => ctx.crowd('aplausos'), 600);
@@ -252,7 +257,11 @@ export async function startGame(cfg) {
     setTimeout(() => FX.fireworks([a.x, a.y, a.z - 6], 6, 5, 5), 900);
     P.forEach((p) => { if (!p.cpu && MVLink.players[p.slot]) MVLink.say(p === W ? '¡Ganaste! Celebra para la foto' : 'Buen juego. ¡La revancha!', p === W, p.slot); });
     const slots = P.filter((p) => !p.cpu && MVLink.players[p.slot]).map((p) => p.slot);
-    setTimeout(() => MVPhoto.take({ title, sub: cfg.title + (cfg.photoSub ? ' · ' + cfg.photoSub(ctx) : ''), slots: !W.cpu && MVLink.players[W.slot] ? [W.slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, W.av), done: endMenu }), 1900);
+    const foto = () => MVPhoto.take({ title, sub: cfg.title + (cfg.photoSub ? ' · ' + cfg.photoSub(ctx) : ''), slots: !W.cpu && MVLink.players[W.slot] ? [W.slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, W.av), done: endMenu });
+    if (w < 0) { setTimeout(foto, 1900); return; }
+    FX.slow(0.7, 0.35);
+    setTimeout(() => { if (ctx.state !== 'end') return; CINE.campeon(W.av, { otros: P, titulo: title, sub: sub || '¡Celebra! Tu avatar copia tus movimientos', kicker: cfg.titulo || cfg.title, limita: cfg.limitaCamara,
+      al2: () => { FX.confetti([a.x, a.y + 2.4, a.z], true, 2); ctx.crowd('ole'); }, al3: () => FX.fireworks([a.x, a.y, a.z - 5], 7, 5, 5), fin: () => { if (ctx.state === 'end') foto(); } }); }, 650);
   }
   function endMenu() {
     if (NET.on) {
@@ -284,6 +293,16 @@ export async function startGame(cfg) {
     P.forEach((p, k) => { if (k === 0) return; p.cpu = !(m.two && k < (m.n || 2)); p.name = p.cpu ? (cfg.cpuName ? cfg.cpuName(k) : 'MiVibra') : 'Jugador ' + (k + 1); });
     P[0].name = m.two ? 'Jugador 1' : myRec.name || 'Tú';
   }
+  // Cinemática de entrada (al elegir un modo; en la revancha se va directo al juego)
+  function entrada(m) {
+    MVHand.pauseEnabled = false; $('connect').classList.remove('on'); ui.keys(''); if (!sndOn) { sndOn = true; REC.init(); sfx.ac(); if (cfg.onSound) cfg.onSound(ctx); }
+    if (cfg.antesEntrada) cfg.antesEntrada(ctx, ctx.mode);
+    P.forEach((p) => { if (p.av && p.av.anim) p.av.anim.play('Idle', { fade: 0.2 }); }); ctx.crowd('aplausos');
+    const o = cfg.orbit || {}, solo = m && (m.solo || cfg.solo);
+    CINE.entrada(Object.assign({ c: o.c, r: o.r, y: o.y, kicker: m ? m.label : cfg.title, titulo: cfg.titulo || cfg.title, lema: cfg.lema || cfg.sub,
+      jugadores: P.filter((p, k) => p.av && p.av.scene.visible && !(solo && k)).slice(0, 2).map((p) => ({ av: p.av, nombre: p.name, color: p.color, sub: p.cpu ? 'Nivel ' + LVL[ctx.lvl].name.toLowerCase() : 'Listo para ganar' })),
+      todos: P, limita: cfg.limitaCamara, sfx: (t) => { if (t === 'retrato') ctx.crowd('ole'); }, fin: begin }, cfg.cine || {}));
+  }
   function begin() {
     if (!sndOn) { sndOn = true; REC.init(); sfx.ac(); if (cfg.onSound) cfg.onSound(ctx); }
     $('connect').classList.remove('on'); $('pauseBtn').classList.toggle('on', TOUCH);
@@ -304,7 +323,7 @@ export async function startGame(cfg) {
     if (id === 'exit') { if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); return; }
     const m = MODES.find((x) => x.id === id);
     if (m && m.two && !cfg.shareController && MVLink.count() < (m.n || 2) && !TOUCH && !cfg.turns) { ui.cue('Para ' + (m.n || 2) + ' jugadores conecta ' + (m.n || 2) + ' celulares con el mismo código', true); return startMenu(); }
-    if (m || id === 'again') { setMode(id === 'again' ? ctx.mode : id); begin(); }
+    if (m || id === 'again') { setMode(id === 'again' ? ctx.mode : id); if (id === 'again' || NET.on || cfg.sinEntrada) begin(); else entrada(m); }
   }
   MVHand.onPause = () => pause();
   $('pauseBtn').onclick = () => pause();
@@ -416,6 +435,7 @@ export async function startGame(cfg) {
   // ---------- Cámara ----------
   const camL = new THREE.Vector3(); let camInit = false;
   function camera(dt) {
+    if (CINE.update(dt)) { camL.copy(CINE.l); return; }
     let p, l, k = 3;
     if (ctx.state === 'menu' || ctx.state === 'load') { const o = cfg.orbit || { c: [0, 1, 0], r: 9, y: 3.5 }, a = performance.now() / 8000; p = new THREE.Vector3(o.c[0] + Math.sin(a) * o.r, o.y, o.c[2] + Math.cos(a) * o.r); l = new THREE.Vector3(...o.c); k = 2; }
     else if (ctx.state === 'end' && ctx.t > 0.6) { const W = (ctx.cpuWon ? P.find((p) => !p.cpu) : P[Math.max(0, ctx.win)]).av; if (W) { const s = W.scene.position, f = new THREE.Vector3(0, 0, 1).applyQuaternion(W.scene.quaternion); const sd = new THREE.Vector3(f.z, 0, -f.x); // de lado (para que la máquina no tape a tu avatar triste)
@@ -443,7 +463,7 @@ export async function startGame(cfg) {
       if (a.anim) a.anim.update(dt);
       if (ctx.state === 'end' && k === ctx.win) celebrate(a, dt, ctx.camOf(k) ? EJ[p.slot] : null, p.cel, facesCam(a.scene, cam));
       else if (ctx.state === 'end' && !p.cpu && ctx.win >= 0 && P[ctx.win].cpu) { sad(a, dt, p.cel); p.cel.tt = (p.cel.tt || 0) - dt; if (p.cel.tt <= 0) { p.cel.tt = 0.11; const h = headOf(a), f = new THREE.Vector3(0, 0, 1).applyQuaternion(a.scene.getWorldQuaternion(new THREE.Quaternion())); FX.tears([h.x, h.y, h.z], [f.x, f.y, f.z]); p.cel.bu = (p.cel.bu || 0.8) - 0.11; if (p.cel.bu <= 0) { p.cel.bu = 1.8; FX.pop(h.x, h.y + 0.5, h.z, ['¡BUAAA!', '¡SNIF!', 'ñaaa…'][(Math.random() * 3) | 0], '#5ec8ff', 0.55); } } }
-      else if (cfg.pose && ctx.state !== 'load' && (ctx.state !== 'menu' || cfg.poseInMenu)) cfg.pose(ctx, k, a, dt);
+      else if (cfg.pose && !(CINE.activa && ctx.state === 'menu') && ctx.state !== 'load' && (ctx.state !== 'menu' || cfg.poseInMenu)) cfg.pose(ctx, k, a, dt);
       a.update(dt);
       if (a.blob) { a.scene.getWorldPosition(tmpV); a.blob.position.set(tmpV.x, (cfg.floorY ? cfg.floorY(tmpV) : 0) + 0.015, tmpV.z); a.blob.visible = a.scene.visible; } });
     if (cfg.frame) cfg.frame(ctx, dt, now / 1000);

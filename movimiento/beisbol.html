@@ -20,7 +20,7 @@ const G = { inn: 0, bat: 0, n: 0, sc: [0, 0], phase: 'wait', pitch: null, hit: n
 let ballM, fans, AIM;
 
 const ctx = await startGame({
-  id: 'beisbol', title: 'Béisbol', kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Marcando el diamante…', fov: 50,
+  id: 'beisbol', title: 'Béisbol', titulo: 'Fuera del parque', lema: 'Míralo venir, espera… y manda la bola a la tribuna.', kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Marcando el diamante…', fov: 50,
   sub: 'Derby de batazos: 2 entradas de 5 lanzamientos. ¡Busca el jonrón!', turns: true, startSound: 'silbato',
   how: 'Ponte de lado como bateador y haz el swing con las dos manos justo cuando llegue la pelota.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
@@ -176,7 +176,7 @@ function result(pts, word) {
   const k = G.bat; G.sc[k] += pts; G.log[k].push(pts); G.n++; ctx.sfx.play(pts ? 'ole' : word === '¡STRIKE!' ? 'error' : 'abucheo', pts ? 1 : 0.5);
   if (pts) ctx.crowd(pts >= 3 ? 'ole' : 'aplausos');
   const b = ballM.position; ctx.FX.pop(pts ? b.x * 0.5 : 0, pts ? Math.max(2, b.y + 1.5) : 2, pts ? b.z * 0.6 : 3, word + (pts ? ' +' + pts : ''), pts >= 4 ? '#FFE600' : pts ? '#00E5FF' : '#B9B1A8', pts >= 4 ? 1.4 : 0.9);
-  if (pts >= 4) { ctx.FX.flash('#FFE600', 0.3); ctx.ui.big('¡JONRÓN!', '+4 carreras', 1600); }
+  if (pts >= 4) { ctx.FX.flash('#FFE600', 0.3); ctx.momento(k, { texto: '¡Jonrón!', paso: 'saltogiro', d: 1.7, tras: 500 }); }
   hud();
   setTimeout(() => {
     ballM.visible = false; G.swingT = -1;

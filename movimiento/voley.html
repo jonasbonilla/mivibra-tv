@@ -57,6 +57,7 @@ import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
 import { prepara, playa } from '../mundos.js';
 import { Espejo, celebrate, facesCam, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
+import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
 import { makeSound } from '../sonido.js';
 import * as E from '../estilo.js';
@@ -228,10 +229,11 @@ function endGame() {
   const title = w === 0 ? '¡Ganó tu equipo!' : 'Gana MiVibra';
   G.cpuWon = w === 1 && !teamOf(1).some((p) => isHuman(p));
   if (G.cpuWon) { big(title, '¡La próxima es tuya!', 2400); SND.play('abucheo', 0.6); const me = PL[0].av; if (me) { const h = headOf(me); FXC.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } setTimeout(endMenu, 3800); return; }
-  big(title, '¡Celebra! Tu avatar baila contigo', 2400); SND.play('ovacion'); SND.play('aplausos', 0.7, 1, 1);
+  SND.play('ovacion'); SND.play('aplausos', 0.7, 1, 1);
   { const a = teamOf(w)[0].av ? teamOf(w)[0].av.scene.position : { x: 0, y: 0, z: 0 }; FXC.party([a.x, 0.3, a.z], w === 0 ? '¡GANAMOS!' : '¡BIEN!', '#FFE600'); setTimeout(() => FXC.fireworks([0, 0, -10], 6, 8, 7), 900); }
   const hs = PL.filter((p) => isHuman(p) && MVLink.players[p.slot]).map((p) => p.slot);
-  setTimeout(() => MVPhoto.take({ title, sub: 'Voleibol de playa · ' + G.sc[0] + ' – ' + G.sc[1], slots: hs.slice(0, 1), snap: () => portraitSnap(R, S, PL[0].av), done: endMenu }), 1800);
+  const foto = () => MVPhoto.take({ title, sub: 'Voleibol de playa · ' + G.sc[0] + ' – ' + G.sc[1], slots: hs.slice(0, 1), snap: () => portraitSnap(R, S, PL[0].av), done: endMenu });
+  FXC.slow(0.7, 0.35); setTimeout(() => { if (G.state !== 'end') return; const A = teamOf(w)[0].av, a = A.scene.position; CINE.campeon(A, { titulo: title, sub: G.sc[0] + ' – ' + G.sc[1], kicker: 'Voleibol de playa', al2: () => { FXC.confetti([a.x, 2.6, a.z], true, 2); SND.play('ovacion', 0.8); }, al3: () => FXC.fireworks([a.x, 0, a.z - 6], 7, 5, 6), fin: () => { if (G.state === 'end') foto(); } }); }, 650);
 }
 function endMenu() { MVHand.menu({ kicker: 'FIN DEL PARTIDO', title: G.sc[0] + ' – ' + G.sc[1], sub: G.win === 0 ? '¡Ganó tu equipo!' : 'Gana MiVibra', dim: 0.25, items: [{ id: 'again', label: 'Revancha', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'edit', label: 'Cambiar mi avatar', icon: '☺' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'menu', onPick: menuPick }); }
 
@@ -293,11 +295,13 @@ function frameScene(dt, now) {
     }
     a.update(dt);
   });
-  ball.visible = G.state !== 'menu' && G.state !== 'load';
+  ball.visible = G.state !== 'end' && G.state !== 'menu' && G.state !== 'load';
   ballSh.position.set(ball.position.x, 0.02, ball.position.z); ballSh.material.opacity = clamp(0.38 - ball.position.y * 0.05, 0.1, 0.38); ballSh.visible = ball.visible;
   mark.material.opacity = 0.5 + Math.sin(now / 150) * 0.3;
 }
+const CINE = new Cine(cam);
 function camera(dt) {
+  if (CINE.update(dt)) { cam.userData.l = CINE.l.clone(); return; }
   let p, l;
   if (G.state === 'menu' || G.state === 'load') { const a = performance.now() / 8000; p = new THREE.Vector3(Math.sin(a) * 15, 5, Math.cos(a) * 15); l = new THREE.Vector3(0, 1, 0); }
   else if (G.state === 'end') { const s = PL[G.win === 0 || G.cpuWon ? 0 : 2].av.scene.position; p = new THREE.Vector3(s.x + 0.8, 1.7, s.z + (G.win === 0 ? -3.4 : 3.4)); l = new THREE.Vector3(s.x, 1.0, s.z); }
@@ -322,10 +326,12 @@ function menuPick(id) {
     sndStart(); $('connect').classList.remove('on'); G.two = MVLink.count() >= 2;
     PL[0].slot = 0; PL[0].name = G.two ? 'Jugador 1' : (myRec.name || 'Tú'); PL[1].slot = G.two ? 1 : -1; PL[1].name = G.two ? 'Jugador 2' : 'Compañera';
     BODY.forEach((b) => b.recenter()); G.sc = [0, 0]; G.serveTeam = 0; G.serveIdx = [0, 0]; G.win = -1; resetPositions(); drawScore();
-    $('keys').classList.toggle('on', !MVLink.fresh(0));
+    const ya = () => { $('keys').classList.toggle('on', !MVLink.fresh(0));
     MVHand.pauseEnabled = true; SND.play('pito'); big('¡A jugar!', 'Partido a ' + G.winTo + ' · ' + LVL[G.lvl].name, 1600);
     PL.filter(isHuman).forEach((p) => MVLink.say('Eres ' + p.name + '. Muévete a la marca naranja y golpea cuando llegue la bola', true, p.slot));
-    setTimeout(serve, 1500); return;
+    setTimeout(serve, 1500); };
+    if (id === 'again') { ya(); return; } SND.play('aplausos', 0.7);
+    CINE.entrada({ c: [0, 1, 0], r: 15, y: 6, kicker: '2 contra 2', titulo: 'Remate en la playa', lema: 'Arena, sol y un remate que nadie va a parar.', todos: PL, jugadores: [PL[0], PL[1], PL[2]].map((p, k) => ({ av: p.av, nombre: p.name || 'MiVibra', color: k > 1 ? '#8E5CF7' : '#FF6A3D', sub: k > 1 ? 'Nivel ' + LVL[G.lvl].name.toLowerCase() : k ? 'Tu equipo' : 'Listo para ganar' })), dJugador: 1.6, sfx: (t) => { if (t === 'retrato') SND.play('ovacion', 0.6); }, fin: ya }); return;
   }
   if (id === 'edit') { location.href = '../editor/' + location.search; return; }
   if (id === 'exit') { if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); }

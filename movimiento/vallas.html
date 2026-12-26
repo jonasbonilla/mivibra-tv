@@ -30,7 +30,7 @@ const G = { phase: 'pre', t: 0, order: [], att: 0, best: [0, 0], marks: [[], []]
 const TITLE = { vallas: '200 m con vallas', planos: '100 m planos', salto: 'Salto largo' }[MODE];
 
 const ctx = await startGame({
-  id: MODE, title: TITLE, kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Marcando la pista…', fov: 55, players: MODE === 'salto' ? 2 : 4,
+  id: MODE, title: TITLE, titulo: { vallas: 'Rompevallas', planos: 'Relámpago', salto: 'Salto al infinito' }[MODE], lema: { vallas: 'Doscientos metros, diez vallas y nadie te va a esperar.', planos: 'Cien metros. Un disparo. Corre como si te persiguieran.', salto: 'Tres intentos para volar más lejos que nadie.' }[MODE], kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Marcando la pista…', fov: 55, players: MODE === 'salto' ? 2 : 4,
   sub: MODE === 'vallas' ? '200 metros y 10 vallas. Corre y salta a tiempo.' : MODE === 'planos' ? '100 metros a toda velocidad.' : '3 intentos: corre y salta justo antes de la tabla.',
   how: 'Trota en tu sitio (rápido = más velocidad) y salta de verdad para pasar las vallas.', turns: MODE === 'salto', startSound: 'disparo',
   cpuName: (k) => ['', 'Rayito', 'Chispa', 'Turbo'][k],

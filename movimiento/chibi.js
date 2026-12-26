@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadCuerpo } from './cuerpo.js';
+import { conVida } from './vida.js';
 
 // ---------- Opciones del editor ----------
 export const OPC = {
@@ -160,6 +161,7 @@ export async function buildChibi(rec, opts = {}) {
   // parpadeo
   const abierta = cm.map; let cerrada = null, sig = 1.5 + Math.random() * 3, antes = 0; const upd = av.update;
   av.update = (dt) => { upd(dt); brazos(); const t = performance.now() / 1000, d = Math.min(0.1, t - (antes || t)); antes = t; sig -= d; const c = sig < 0; if (sig < -0.13) sig = 2.2 + Math.random() * 3.6; if (c && !cerrada) cerrada = pinta(true); const w = c ? cerrada : abierta; if (cm.map !== w) cm.map = w; };
+  if (!opts.sinVida) conVida(av);
   av.setColor = () => {}; const quita = av.dispose; av.dispose = () => { tex.forEach((t) => t.dispose()); av.scene.traverse((o) => { if (o.material) { if (o.material.dispose) o.material.dispose(); } }); base.forEach((o) => o.geometry.dispose()); };
   return av;
 }

@@ -21,7 +21,7 @@ const G = { sc: [0, 0], server: 0, phase: 'wait', ball: null, last: -1, bounces:
 let ballM, shadow, rk = [];
 
 const ctx = await startGame({
-  id: 'tenis-cancha', title: 'Tenis', kicker: 'MIVIBRA MOVIMIENTO · CANCHA', loading: 'Pintando las líneas…', fov: 50,
+  id: 'tenis-cancha', title: 'Tenis', titulo: 'Punto de quiebre', lema: 'Muerte súbita a siete. Cada pelota vale el partido.', kicker: 'MIVIBRA MOVIMIENTO · CANCHA', loading: 'Pintando las líneas…', fov: 50,
   sub: 'Muerte súbita a 7 puntos. Tu avatar corre solo: tú pegas y eliges el lado.', startSound: 'silbato',
   how: 'Haz el movimiento de raqueta cuando llegue la pelota: hacia la izquierda o la derecha para elegir el lado.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }],

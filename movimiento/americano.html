@@ -28,7 +28,7 @@ function bot(S, col, helmet) {   // jugador sencillo (barato): cuerpo, casco, pi
 }
 
 const ctx = await startGame({
-  id: 'americano', title: 'Fútbol americano', kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Pintando las yardas…', fov: 52,
+  id: 'americano', title: 'Fútbol americano', alFinal: (c, w) => { const k = Math.max(0, w); c.P.forEach((p, i) => { p.av.scene.position.set(i === k ? 0 : 2.6, 0, QBZ - (i === k ? 0 : 1.2)); p.av.scene.rotation.y = 0; }); }, titulo: 'Mariscal de campo', lema: 'Cinco jugadas para llegar a la zona. Suelta el pase antes de que te tumben.', kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Pintando las yardas…', fov: 52,
   sub: 'Reto del mariscal: 5 jugadas cada uno. Pase 3, pase largo 5, touchdown 7.', turns: true, startSound: 'silbato',
   how: 'Apunta con el brazo hacia un lado y lanza el balón hacia adelante (como un pase).',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
@@ -78,7 +78,7 @@ const ctx = await startGame({
     ring.position.copy(G.rec[G.sel].p).setY(0.04); ring.visible = G.phase === 'live' && !p.cpu;
   },
   frame(c, dt) {
-    const bots = G.rec.concat(G.def, [G.rush]);
+    const bots = G.rec.concat(G.def, [G.rush]); bots.forEach((B) => { B.g.visible = B.b.visible = c.state === 'play'; });
     bots.forEach((B) => { const sp = B.v.length(); B.ph += dt * sp * 2.2; B.g.position.copy(B.p); B.g.position.y = Math.abs(Math.sin(B.ph)) * 0.06 * clamp(sp, 0, 1); if (sp > 0.2) B.g.rotation.y = Math.atan2(B.v.x, B.v.z);
       B.legs[0].rotation.x = Math.sin(B.ph) * 0.7 * clamp(sp / 4, 0, 1); B.legs[1].rotation.x = -B.legs[0].rotation.x; B.b.position.set(B.p.x, 0.015, B.p.z); });
     if (c.state !== 'play') return;
@@ -148,7 +148,7 @@ function sacked(c) { G.phase = 'after'; G.after = c.P[G.turn].av.scene.position.
 function outcome(c, pts, word, at) {
   G.sc[G.turn] += pts; G.n[G.turn]++; hud(); c.ui.meter(null);
   c.FX.pop(at.x, 2.6, at.z, word + (pts ? ' +' + pts : ''), pts >= 7 ? '#FFE600' : pts ? '#00E5FF' : '#B9B1A8', pts >= 7 ? 1.3 : 0.9);
-  if (pts >= 7) { c.FX.confetti([at.x, 4, at.z], true, 4); c.FX.fireworks([0, 0, -D / 2 - 4], 6, 10, 10); c.FX.flash('#FFE600', 0.3); c.crowd('ole'); c.sfx.play('perfecto'); }
+  if (pts >= 7) { c.FX.confetti([at.x, 4, at.z], true, 4); c.FX.fireworks([0, 0, -D / 2 - 4], 6, 10, 10); c.FX.flash('#FFE600', 0.3); c.crowd('ole'); c.sfx.play('perfecto'); c.momento(G.turn, { texto: '¡Touchdown!', paso: 'avion', d: 1.5, tras: 900 }); }
   else if (pts) { c.FX.stars([at.x, 1.6, at.z], 6); c.crowd('aplausos'); c.sfx.play('ok'); } else c.sfx.play(word.startsWith('¡INT') ? 'abucheo' : 'error', 0.6);
   setTimeout(() => {
     if (G.n[0] >= PLAYS && G.n[1] >= PLAYS) { const w = G.sc[0] >= G.sc[1] ? 0 : 1; return c.end(w, G.sc[0] === G.sc[1] ? '¡Empate!' : c.P[w].cpu ? 'Gana MiVibra' : '¡Gana ' + c.P[w].name + '!', G.sc[0] + ' – ' + G.sc[1]); }

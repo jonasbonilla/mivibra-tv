@@ -74,6 +74,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
 import { Espejo, celebrate, facesCam, snapCanvas, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
+import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -511,15 +512,16 @@ function endGame(after) {
   MVHand.pauseEnabled = false;
   if (!after) {
     G.state = 'end'; CEL.t = 0; CEL.style = null; let wi = 0, title, sub;
-    if (G.np > 1) { const t = PL.slice(0, G.np).map((p) => scores(p.rolls)[9] || 0); wi = t.indexOf(Math.max(...t)); setCur(wi); title = '¡Gana ' + PL[wi].name + '!'; sub = 'Bolos · ' + t[wi] + ' puntos'; }
+    if (G.np > 1) { const t = PL.slice(0, G.np).map((p) => scores(p.rolls)[9] || 0); wi = t.indexOf(Math.max(...t)); setCur(wi); title = wi === 0 && G.cpu ? '¡Ganaste!' : '¡Gana ' + PL[wi].name + '!'; sub = 'Bolos · ' + t[wi] + ' puntos'; }
     else { const tot = scores()[9] || 0; title = tot >= 120 ? '¡Juegazo!' : '¡Buen juego!'; sub = 'Bolos · ' + tot + ' puntos'; }
     // si ganó la máquina: tu avatar triste con lágrimas (sin fiesta ni foto)
     G.cpuWon = !!(PL[wi] && PL[wi].cpu);
     if (G.cpuWon) { setCur(0); big('Gana MiVibra', '¡La próxima es tuya!', 2600); drawScore(); SND.play && SND.play('abucheo'); { const h = headOf(av); FXC.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } setTimeout(() => endGame(true), 3800); return; }
-    big(title, '¡Celebra! Tu avatar baila contigo', 2600); drawScore();
+    drawScore();
     { const p = av ? av.scene.position : { x: 0, y: 0, z: 2 }; FXC.party([p.x, 0.3, p.z - 1.5], '¡GENIAL!', '#FFE600'); setTimeout(() => FXC.fireworks([p.x, 0.5, p.z - 6], 6, 3, 3), 900); }
     const slot = MVLink.players[PL[wi].slot] ? PL[wi].slot : MVLink.players.findIndex(Boolean);
-    setTimeout(() => MVPhoto.take({ title, sub, slots: slot >= 0 ? [slot] : [], snap: () => portraitSnap(R, S, av), done: () => endGame(true) }), 1800);
+    const foto = () => MVPhoto.take({ title, sub, slots: slot >= 0 ? [slot] : [], snap: () => portraitSnap(R, S, av), done: () => endGame(true) }); FXC.slow(0.7, 0.35);
+    setTimeout(() => { if (G.state !== 'end' || !av) return; const p = av.scene.position; CINE.campeon(av, { titulo: title, sub, kicker: 'Bolos', limita: (q) => { q.x = Math.max(-1, Math.min(1, q.x)); q.y = Math.max(q.y, 0.95); }, al2: () => FXC.confetti([p.x, 2.4, p.z], true, 2), al3: () => FXC.fireworks([p.x, 0.5, p.z - 6], 6, 3, 3), fin: () => { if (G.state === 'end') foto(); } }); }, 900);
     return;
   }
   if (G.np > 1) { const rk = PL.slice(0, G.np).map((p) => ({ p, t: scores(p.rolls)[9] || 0 })).sort((a, b) => b.t - a.t); drawScore();
@@ -538,7 +540,9 @@ function menuPick(id) {
   if (id === 'play' || id === 'players') return countMenu();
   if (id === 'friends') return countMenu();
   if (/^n[1-4]$/.test(id) || id === 'cpu' || id === 'again') { const cpu = id === 'cpu' || (id === 'again' && G.cpu), n = id === 'again' ? (G.np || 1) - (G.cpu ? 1 : 0) : id === 'cpu' ? 1 : +id[1]; SND.init(); G.state = 'load'; $('loading').style.display = ''; $('loading').textContent = n > 1 ? 'Preparando jugadores…' : 'Preparando…';
-    setPlayers(n, cpu).then(() => { $('loading').style.display = 'none'; G.frame = 0; G.standing = 10; resetPins(true); $('connect').classList.remove('on'); if (n > 1) { big(turnName(PL[0]), n + ' jugadores · 10 turnos', 1800); MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < n ? (k === 0 ? 'Empiezas tú' : 'Eres ' + PL[k].name + '. Espera tu turno') : 'Esta partida es de ' + n, true, k); }); } newRoll(); }); return; }
+    setPlayers(n, cpu).then(() => { $('loading').style.display = 'none'; G.frame = 0; G.standing = 10; resetPins(true); $('connect').classList.remove('on'); const ya = () => { if (n > 1) { big(turnName(PL[0]), n + ' jugadores · 10 turnos', 1800); MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < n ? (k === 0 ? 'Empiezas tú' : 'Eres ' + PL[k].name + '. Espera tu turno') : 'Esta partida es de ' + n, true, k); }); } newRoll(); };
+      if (id === 'again') return ya(); G.state = 'menu'; if (av) { av.scene.position.set(0, 0, 0.4); av.scene.rotation.y = 0.15; }
+      CINE.entrada({ c: [0, 0.6, -9], r: 6, y: 2.2, a0: 0.12, giro: 0.24, kicker: cpu ? 'Contra MiVibra' : n > 1 ? n + ' jugadores' : '1 jugador', titulo: 'Chuza total', lema: 'Diez pinos, una línea perfecta y todos callados.', jugadores: [{ av: PL[0].av, nombre: PL[0].name, color: '#FF6A3D', sub: 'Listo para ganar' }], limita: (p) => { p.x = Math.max(-2.2, Math.min(2.2, p.x)); }, sfx: () => {}, fin: ya }); }); return; }
   if (id === 'menu') return startMenu();
   if (id === 'cam') { $('connect').classList.add('on'); return startMenu(); }
   if (id === 'edit') { location.href = '../editor/' + location.search; return; }
@@ -571,7 +575,9 @@ addEventListener('keydown', (e) => {
 
 // ---------- Cámara de TV ----------
 const cp = new THREE.Vector3(), cl = new THREE.Vector3(), tP = new THREE.Vector3(), tL = new THREE.Vector3();
+const CINE = new Cine(cam);
 function camera(dt) {
+  if (CINE.update(dt)) { cp.copy(cam.position); cl.copy(CINE.l); return; }
   if ((G.cel > 0 && G.state === 'sweep' && G.t < G.sw0) || G.state === 'end' || G.state === 'menu') { const x = av ? av.scene.position.x : 0, z = av ? av.scene.position.z : 0.4; tP.set(x - 0.35, 1.25, z - 2.5); tL.set(x, 0.85, z); }
   else if (G.state === 'roll' && ball2.z > -14) { tP.set(ball2.x * 0.4 + 0.3, 0.7, Math.min(ball2.z + 2.6, 3)); tL.set(ball2.x * 0.2, 0.2, ball2.z - 6); }
   else if (G.state === 'sweep') { tP.set(1.25, 1.3, -15.4); tL.set(-0.1, 0.75, -18.8); }   // de lado: se ve la máquina bajar, barrer y poner los pinos
@@ -645,7 +651,7 @@ MVLink.open((txt, ok) => { $('cst').textContent = txt; $('cst').classList.toggle
 resetPins(true); G.standing = 10; drawScore();
 requestAnimationFrame(loop);
 loadAvatar().then(() => { $('loading').style.display = 'none'; startMenu(); }).catch((e) => { console.error(e); $('loading').textContent = 'No se pudo cargar el avatar'; });
-window.MVB = { G, PL, EJ, pinsetter, knockSome: (n) => PINS.slice(0, n).forEach((p) => { p.down = true; p.tilt = 1.5; p.x += (Math.random() - 0.5) * 0.3; }), setPlayers, ball2, PINS, settle: () => settle(), release: (p, h) => { startSwing(); release(p, h); }, pick: (id) => { MVHand.close(); menuPick(id); }, scores };
+window.MVB = { G, PL, end: () => endGame(), pick: (id) => { MVHand.close(); menuPick(id); }, EJ, pinsetter, knockSome: (n) => PINS.slice(0, n).forEach((p) => { p.down = true; p.tilt = 1.5; p.x += (Math.random() - 0.5) * 0.3; }), setPlayers, ball2, PINS, settle: () => settle(), release: (p, h) => { startSwing(); release(p, h); }, scores };
 </script>
 </body>
 </html>

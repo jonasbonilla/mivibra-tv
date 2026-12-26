@@ -30,7 +30,7 @@ const ideal = (d) => clamp(0.42 + (d - 2.5) * 0.055, 0.40, 0.78);
 const ancho = () => [0.13, 0.095, 0.065][ctx.lvl];
 
 const ctx = await startGame({
-  id: 'baloncesto', title: 'Baloncesto', kicker: 'MIVIBRA MOVIMIENTO · COLISEO', loading: 'Abriendo el coliseo…', fov: 52,
+  id: 'baloncesto', title: 'Baloncesto', titulo: 'Reyes del triple', lema: 'El coliseo lleno y el reloj corriendo. Que no toque el aro.', kicker: 'MIVIBRA MOVIMIENTO · COLISEO', loading: 'Abriendo el coliseo…', fov: 52,
   sub: 'Lanza con tus brazos: la fuerza y la dirección salen de ti.', startSound: 'silbato',
   how: 'Lleva las manos al pecho y súbelas como si lanzaras. En defensa, salta con los brazos arriba.',
   modes: [{ id: 'duelo', label: 'Uno contra uno', icon: '▶' }, { id: 'triples', label: 'Concurso de triples', icon: '③' }, { id: 'lluvia', label: 'Lluvia de balones', icon: '☂' }, { id: 'letras', label: 'Repite el tiro', icon: 'M' }, { id: 'dos', label: '2 jugadores: a 21', icon: '⚔', two: true }, { id: 'triples2', label: '2 jugadores: triples', icon: '⚔', two: true }],
@@ -131,7 +131,7 @@ const defiende = (k) => G.def === k && !ctx.P[k].cpu && (G.fase === 'apunta' || 
 function salta(k) { G.saltos = G.saltos || []; if (ctx.t - (G.saltos[k] ?? -9) < 0.9) return; G.saltos[k] = ctx.t; if (G.def === k) G.tapaT = ctx.t; ctx.sfx.play('salto'); if (G.def === k && G.ult && G.fase === 'vuela' && !G.ult.fallo && G.ult.t < 0.16) G.ult.tapon = true; }
 
 // ---------- Barra de fuerza con la zona verde ----------
-const bEl = document.createElement('div'); bEl.style.cssText = 'position:fixed;left:26px;top:50%;transform:translateY(-50%);width:78px;padding:14px 0 10px;border-radius:26px;background:rgba(13,12,11,.88);z-index:5;display:none;flex-direction:column;align-items:center;gap:8px;font:700 14px "DM Sans",sans-serif'; bEl.innerHTML = '<div style="position:relative;width:30px;height:min(290px,46vh);border-radius:15px;background:#3a3f55;overflow:hidden"><i id="bz" style="position:absolute;left:0;right:0;background:#2fd06f"></i><i id="bv" style="position:absolute;left:0;right:0;bottom:0;background:#ff6900"></i><i id="bl" style="position:absolute;left:0;right:0;height:5px;background:#fff"></i></div><span>Fuerza</span>'; document.body.appendChild(bEl);
+const bEl = document.createElement('div'); bEl.className = 'hudmv'; bEl.style.cssText = 'position:fixed;left:26px;top:50%;transform:translateY(-50%);width:78px;padding:14px 0 10px;border-radius:26px;background:rgba(13,12,11,.88);z-index:5;display:none;flex-direction:column;align-items:center;gap:8px;font:700 14px "DM Sans",sans-serif'; bEl.innerHTML = '<div style="position:relative;width:30px;height:min(290px,46vh);border-radius:15px;background:#3a3f55;overflow:hidden"><i id="bz" style="position:absolute;left:0;right:0;background:#2fd06f"></i><i id="bv" style="position:absolute;left:0;right:0;bottom:0;background:#ff6900"></i><i id="bl" style="position:absolute;left:0;right:0;height:5px;background:#fff"></i></div><span>Fuerza</span>'; document.body.appendChild(bEl);
 const bz = document.getElementById('bz'), bv = document.getElementById('bv'), bl = document.getElementById('bl');
 function pintaBarra() {
   const b = G.barra; if (!b || b.cam) { bEl.style.display = 'none'; return; } const id = ideal(dist(ctx.P[G.turn].av.scene.position)), w = ancho(); bEl.style.display = 'flex'; bz.style.bottom = (id - w) * 100 + '%'; bz.style.height = w * 200 + '%'; bv.style.height = Math.max(0, Math.min(b.v, id - w)) * 100 + '%'; bl.style.bottom = 'calc(' + b.v * 100 + '% - 2px)';

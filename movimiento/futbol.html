@@ -61,6 +61,7 @@ import { loadAnims, Animator } from '../anim.js';
 import { build as buildAvatar, decode as decodeAvatar, DEFAULT, PRESETS } from '../avatar.js';
 import { prepara, futbol } from '../mundos.js';
 import { Espejo, celebrate, facesCam, portraitSnap, reachArm, sad, headOf } from '../espejo.js';
+import { Cine } from '../cine.js';
 import { createFX } from '../fx.js';
 import { makeSound } from '../sonido.js';
 import * as E from '../estilo.js';
@@ -188,10 +189,11 @@ function endGame() {
   const title = P[w].cpu ? 'Gana MiVibra' : (G.mode === 'cpu' ? '¡Ganaste la tanda!' : '¡Gana ' + P[w].name + '!');
   G.cpuWon = P[w].cpu && P.some((p) => !p.cpu);
   if (G.cpuWon) { big(title, '¡La próxima es tuya!', 2400); SND.play('abucheo', 0.6); const me = P.find((p) => !p.cpu).av; if (me) { const h = headOf(me); FXC.pop(h.x, h.y + 0.55, h.z, '¡BUAAA!', '#5ec8ff', 0.7); } setTimeout(endMenu, 3800); return; }
-  big(title, '¡Celebra! Tu avatar baila contigo', 2400); SND.play('ovacion'); SND.play('aplausos', 0.7, 1, 1);
+  SND.play('ovacion'); SND.play('aplausos', 0.7, 1, 1);
   { const a = P[w].av ? P[w].av.scene.position : { x: 0, y: 0, z: 0 }; FXC.party([a.x, 0.3, a.z], '¡CAMPEÓN!', '#FFE600'); setTimeout(() => FXC.fireworks([a.x, 0, a.z - 6], 6, 5, 6), 900); }
   const slots = [0, 1].filter((k) => !P[k].cpu && MVLink.players[P[k].slot]).map((k) => P[k].slot);
-  setTimeout(() => MVPhoto.take({ title, sub: 'Fútbol · penales ' + goals(0) + ' – ' + goals(1), slots: !P[w].cpu && MVLink.players[P[w].slot] ? [P[w].slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, P[w].av), done: endMenu }), 1800);
+  const foto = () => MVPhoto.take({ title, sub: 'Fútbol · penales ' + goals(0) + ' – ' + goals(1), slots: !P[w].cpu && MVLink.players[P[w].slot] ? [P[w].slot] : slots.slice(0, 1), snap: () => portraitSnap(R, S, P[w].av), done: endMenu });
+  FXC.slow(0.7, 0.35); setTimeout(() => { if (G.state !== 'end') return; const a = P[w].av.scene.position; CINE.campeon(P[w].av, { otros: P, titulo: title, sub: 'Penales ' + goals(0) + ' – ' + goals(1), kicker: 'Fútbol', al2: () => { FXC.confetti([a.x, 2.6, a.z], true, 2); SND.play('ovacion', 0.8); }, al3: () => FXC.fireworks([a.x, 0, a.z - 6], 7, 5, 6), fin: () => { if (G.state === 'end') foto(); } }); }, 650);
 }
 function endMenu() {
   MVHand.menu({ kicker: 'FIN DE LA TANDA', title: goals(0) + ' – ' + goals(1), sub: P[G.win].name + ' gana', dim: 0.25, items: [{ id: 'again', label: 'Revancha', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'edit', label: 'Cambiar mi avatar', icon: '☺' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'menu', onPick: menuPick });
@@ -242,7 +244,9 @@ function frameScene(dt, now) {
   }
   ballSh.position.set(ball.position.x, 0.02, ball.position.z); ballSh.material.opacity = clamp(0.35 - ball.position.y * 0.1, 0.08, 0.35);
 }
+const CINE = new Cine(cam);
 function camera(dt) {
+  if (CINE.update(dt)) { cam.userData.l = CINE.l.clone(); return; }
   const kp = keeperOf(), keepHuman = !P[kp].cpu && P[G.kicker].cpu;
   let p, l;
   if (G.state === 'menu' || G.state === 'load') { const a = performance.now() / 7000; p = new THREE.Vector3(Math.sin(a) * 9, 3.2, -2 + Math.cos(a) * 9); l = new THREE.Vector3(0, 1, GZ + 2); }
@@ -309,7 +313,8 @@ function menuPick(id) {
   if (id === 'menu') return startMenu();
   if (id === 'cpu' || id === 'two' || id === 'again') {
     sndStart(); $('connect').classList.remove('on'); $('loading').style.display = ''; $('loading').textContent = 'Preparando…';
-    setMode(id === 'again' ? G.mode : id).then(() => { $('loading').style.display = 'none'; BODY.forEach((b) => b.recenter()); G.shots = [[], []]; G.win = -1; SND.play('pito'); big('¡Penales!', '5 cada uno · ' + (G.mode === 'two' ? '2 jugadores' : 'contra MiVibra'), 1600); setTimeout(nextShot, 1500); });
+    setMode(id === 'again' ? G.mode : id).then(() => { $('loading').style.display = 'none'; BODY.forEach((b) => b.recenter()); G.shots = [[], []]; G.win = -1; const ya = () => { SND.play('pito'); big('¡Penales!', '5 cada uno · ' + (G.mode === 'two' ? '2 jugadores' : 'contra MiVibra'), 1600); setTimeout(nextShot, 1500); };
+      if (id === 'again') return ya(); SND.play('aplausos', 0.7); CINE.entrada({ c: [0, 1, GZ + 5], r: 13, y: 5.5, kicker: G.mode === 'two' ? '2 jugadores' : 'Contra MiVibra', titulo: 'Noche de penales', lema: 'Cinco tiros. Un arquero. Todo el estadio mirándote.', todos: P, jugadores: P.map((p, k) => ({ av: p.av, nombre: p.name, color: k ? '#8E5CF7' : '#FF6A3D', sub: p.cpu ? 'Nivel ' + LVL[G.lvl].name.toLowerCase() : 'Listo para ganar' })), sfx: (t) => { if (t === 'retrato') SND.play('ovacion', 0.6); }, fin: ya }); });
     return;
   }
   if (id === 'edit') { location.href = '../editor/' + location.search; return; }

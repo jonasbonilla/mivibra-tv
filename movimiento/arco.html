@@ -27,7 +27,7 @@ function makeArrow(col) { const a = new THREE.Group(); const sh = new THREE.Mesh
 function launch(yaw, pitch, draw) { const v = lerp(28, 62, clamp(draw, 0, 1)); return new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(v); }
 
 const ctx = await startGame({
-  id: 'arco', title: 'Tiro con arco', kicker: 'MIVIBRA MOVIMIENTO · CAMPO', loading: 'Preparando el campo de tiro…',
+  id: 'arco', title: 'Tiro con arco', titulo: 'Ojo de águila', lema: 'Treinta metros, un poco de viento y una sola oportunidad por flecha.', kicker: 'MIVIBRA MOVIMIENTO · CAMPO', loading: 'Preparando el campo de tiro…',
   sub: '6 flechas cada uno a 30 m. Ojo con el viento.', turns: true, startSound: 'disparo', ambient: ['aplausos', 'aves', 'estadio-ambiente'],
   how: 'Estira un brazo hacia la diana, tira la cuerda con la otra mano hasta la cara y suelta.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
@@ -150,7 +150,7 @@ function fly(c, dt) {
     if (pts) { A.m.position.z = TZ + 0.33 + 0.35; G.stuck.push(A.m); } else if (Math.abs(x) < 0.95 * TS && Math.abs(y - TY) < 0.95 * TS) { A.m.position.z = TZ + 0.6; G.stuck.push(A.m); } else { c.S.remove(A.m); }
     G.sc[G.turn].push(pts); G.hitAt = new THREE.Vector3(x, y, TZ); G.phase = 'hit'; score();
     const h = [x, y, TZ + 0.4];
-    if (pts >= 10) { c.FX.pop(x, y + 0.6, TZ + 0.6, r < FACE * 0.05 ? '¡X CENTRO!' : '¡DIEZ!', '#FFE600', 0.9); c.FX.sparks(h, 1, '#FFE9A8'); c.FX.ring(x, y, TZ + 0.4, '#FFE600', 1.2, false); c.FX.confetti([x, y + 2, TZ + 1], false, 1.5); c.FX.shake(0.5); c.crowd('ole'); }
+    if (pts >= 10) { c.FX.pop(x, y + 0.6, TZ + 0.6, r < FACE * 0.05 ? '¡X CENTRO!' : '¡DIEZ!', '#FFE600', 0.9); c.FX.sparks(h, 1, '#FFE9A8'); c.FX.ring(x, y, TZ + 0.4, '#FFE600', 1.2, false); c.FX.confetti([x, y + 2, TZ + 1], false, 1.5); c.FX.shake(0.5); c.crowd('ole'); c.momento(G.turn, { texto: '¡Diez!', paso: 'puno', d: 1.1 }); }
     else if (pts >= 8) { c.FX.pop(x, y + 0.5, TZ + 0.6, '¡' + pts + '!', '#00E5FF', 0.7); c.FX.stars(h, 6); c.crowd('aplausos'); }
     else if (pts) { c.FX.pop(x, y + 0.5, TZ + 0.6, '' + pts, '#ffffff', 0.5); c.FX.dust(h, '#e8c46a', 6, 0.15); }
     else { c.FX.pop(x, Math.max(1, y) + 0.4, TZ + 0.6, '¡FALLÓ!', '#B9B1A8', 0.6); c.FX.dust([x, 0, TZ], '#9bd17a', 8, 0.25); c.sfx.play('abucheo'); }

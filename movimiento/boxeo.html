@@ -22,7 +22,7 @@ const G = { round: 1, t: ROUND_T, phase: 'fight', ko: -1 };
 const gloveCol = ['#ff2e4d', '#3a86ff'];
 
 const ctx = await startGame({
-  id: 'boxeo', title: 'Boxeo', kicker: 'MIVIBRA MOVIMIENTO · RING', loading: 'Armando el ring…', fov: 50,
+  id: 'boxeo', title: 'Boxeo', titulo: 'Último asalto', lema: 'Tres asaltos. Pega, cúbrete y no te vayas a la lona.', kicker: 'MIVIBRA MOVIMIENTO · RING', loading: 'Armando el ring…', fov: 50,
   sub: '3 asaltos. Golpea, cúbrete y esquiva: gana por K.O. o con más energía.', startSound: 'campana',
   how: 'Lanza golpes rectos hacia el celular, sube los guantes a la cara para cubrirte y agáchate o muévete para esquivar.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }],

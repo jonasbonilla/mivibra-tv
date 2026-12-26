@@ -37,7 +37,7 @@ function makeDart(col) {
 }
 
 const ctx = await startGame({
-  id: 'dardos', title: 'Dardos', kicker: 'MIVIBRA MOVIMIENTO · SALÓN', loading: 'Preparando el salón…', fov: 50,
+  id: 'dardos', title: 'Dardos', limitaCamara: (p) => { p.z = Math.max(p.z, BZ + 0.45); p.x = Math.max(-1.6, Math.min(1.6, p.x)); }, titulo: 'Triple veinte', lema: 'Quince dardos por cabeza. Respira y suelta.', kicker: 'MIVIBRA MOVIMIENTO · SALÓN', loading: 'Preparando el salón…', fov: 50,
   sub: '5 rondas de 3 dardos. Gana quien sume más.', turns: true, startSound: 'campana',
   how: 'Levanta la mano para apuntar y lanza el dardo hacia adelante.',
   modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
@@ -141,7 +141,7 @@ function landed() {
   if (r.pts === 0) { F.d.position.y -= 0.02; ctx.sfx.play('golpe'); ctx.FX.dust(F.d.position, '#c4572f', 6, 0.1); ctx.FX.pop(F.b.x, F.b.y + 0.3, BZ + 0.3, '¡UPS!', '#B9B1A8', 0.5); }
   else { ctx.sfx.play('dardo'); ctx.FX.sparks(F.b, r.pts >= 40 ? 0.8 : 0.3, '#FFE9A8'); ctx.FX.ring(F.b.x, F.b.y, BZ + 0.08, r.mult === 3 || r.bull ? '#FFE600' : '#ffffff', 0.35, false); }
   G.sc[k] += r.pts;
-  if (r.bull === 2) { ctx.FX.pop(0, BY + 0.55, BZ + 0.3, '¡DIANA!', '#FF2EA8', 0.9); ctx.FX.confetti([0, BY + 1, BZ + 1], false, 1); ctx.FX.shake(0.4); ctx.crowd('ole'); }
+  if (r.bull === 2) { ctx.FX.pop(0, BY + 0.55, BZ + 0.3, '¡DIANA!', '#FF2EA8', 0.9); ctx.FX.confetti([0, BY + 1, BZ + 1], false, 1); ctx.FX.shake(0.4); ctx.crowd('ole'); ctx.momento(k, { texto: '¡Diana!', paso: 'puno', d: 1.1 }); }
   else if (r.mult === 3 && r.pts >= 45) { ctx.FX.pop(F.b.x, F.b.y + 0.35, BZ + 0.3, r.lbl, '#FFE600', 0.8); ctx.FX.stars(F.b, 6); ctx.crowd('aplausos'); }
   else if (r.pts) ctx.FX.pop(F.b.x, F.b.y + 0.3, BZ + 0.3, '+' + r.pts, '#00E5FF', 0.45);
   score(); G.phase = 'wait';

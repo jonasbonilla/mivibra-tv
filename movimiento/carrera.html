@@ -27,7 +27,7 @@ const G = { phase: 'pre', t: 0, boxes: [], bananas: [], ham: [], order: [] };
 const COLS = ['#ff6900', '#3a86ff', '#06d6a0', '#8338ec'];
 
 const ctx = await startGame({
-  id: 'carrera', title: 'Carrera loca', kicker: 'MIVIBRA MOVIMIENTO · PISTA LOCA', loading: 'Inflando la pista…', fov: 60, players: 4,
+  id: 'carrera', title: 'Carrera loca', titulo: 'Pista loca', lema: 'Trampas, saltos y poderes sobre el mar. Llega de primero como sea.', kicker: 'MIVIBRA MOVIMIENTO · PISTA LOCA', loading: 'Inflando la pista…', fov: 60, players: 4,
   sub: 'Corre en tu sitio, esquiva trampas, salta y usa los poderes. ¡Gana el primero!',
   how: 'Trota en tu sitio para correr, inclínate para cambiar de carril, salta y levanta los brazos para usar el poder.',
   modes: [{ id: 'cpu', label: 'Contra 3 MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores + 2 MiVibra', icon: '⚔', two: true }],

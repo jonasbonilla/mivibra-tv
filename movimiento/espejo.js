@@ -254,17 +254,51 @@ const STEPS = {
   aplauso: (u) => { const o = (Math.sin(u * Math.PI * 8) + 1) * 0.5; return { L: [dv(0.55, 0.8, 0.25), dv(-0.2 - o * 0.4, 0.9, 0.2)], R: [dv(-0.55, 0.8, 0.25), dv(0.2 + o * 0.4, 0.9, 0.2)], bob: o * 0.02, sway: 0, twist: 0, knee: 0.15 }; },
 };
 export const DANCES = Object.keys(STEPS);
+// ---- Celebraciones de campeón y gestos de las cinemáticas. beats: cuánto dura el paso completo.
+// legs: [muslo, rodilla, abrir] por pierna · hy: sube o baja la cadera (en alturas de cadera) · spin/flip: vuelta completa del cuerpo
+const _u = (u, a, b) => { const k = Math.max(0, Math.min(1, (u - a) / (b - a))); return k * k * (3 - 2 * k); };
+const _arc = (u, a, b) => (u <= a || u >= b ? 0 : Math.sin((u - a) / (b - a) * Math.PI));
+const UPS = [dv(0.42, 0.9, 0.12), dv(0.15, 1, 0)], UPD = [dv(-0.42, 0.9, 0.12), dv(-0.15, 1, 0)];
+const mk = (beats, f) => { f.beats = beats; return f; };
+Object.assign(STEPS, {
+  // toma impulso, salta girando y cae flexionado con los brazos arriba
+  saltogiro: mk(4, (u) => { const c = _arc(u, 0, 0.3), j = _arc(u, 0.22, 0.68), l = _arc(u, 0.64, 0.86), up = _u(u, 0.18, 0.34); return { L: up > 0.5 ? UPS : [dv(0.5, -0.8, -0.4), dv(0.2, -0.6, -0.6)], R: up > 0.5 ? UPD : [dv(-0.5, -0.8, -0.4), dv(-0.2, -0.6, -0.6)], bob: 0, sway: 0, twist: 0, knee: 0, hy: j * 0.95 - c * 0.22 - l * 0.24, spin: _u(u, 0.24, 0.66), legs: { L: [-0.15 - c * 0.9 - l * 0.9 - j * 0.7, 0.2 + c * 1.5 + l * 1.5 + j * 1.2, 0.08], R: [-0.15 - c * 0.9 - l * 0.9 - j * 0.35, 0.2 + c * 1.5 + l * 1.5 + j * 0.6, 0.08] } }; }),
+  // voltereta hacia atrás
+  mortal: mk(4, (u) => { const c = _arc(u, 0, 0.3), j = _arc(u, 0.22, 0.7), l = _arc(u, 0.66, 0.88), up = _u(u, 0.1, 0.3); return { L: up > 0.5 && u < 0.4 ? UPS : [dv(0.7, -0.1 + l * 0.5, 0.6), dv(0.2, 0.2, 0.9)], R: up > 0.5 && u < 0.4 ? UPD : [dv(-0.7, -0.1 + l * 0.5, 0.6), dv(-0.2, 0.2, 0.9)], bob: 0, sway: 0, twist: 0, knee: 0, hy: j * 1.35 - c * 0.24 - l * 0.24, flip: _u(u, 0.28, 0.66), legs: { L: [-0.15 - c * 0.9 - l * 0.9 - j * 1.6, 0.2 + c * 1.5 + l * 1.5 + j * 1.9, 0.05], R: [-0.15 - c * 0.9 - l * 0.9 - j * 1.6, 0.2 + c * 1.5 + l * 1.5 + j * 1.9, 0.05] } }; }),
+  // ¡Sí! puño que baja con fuerza, dos veces
+  puno: mk(2, (u) => { const k = u < 0.28 ? 1 - _u(u, 0.0, 0.28) * 0 : 1, d = _u(u, 0.28, 0.42) - _u(u, 0.8, 1); return { L: [dv(0.6, -0.8, 0.1), dv(0.1, 0.3, 0.9)], R: [dv(-0.55, 0.7 - d * 1.35, 0.35 * k), dv(-0.15, 1 - d * 0.55, 0.3 + d * 0.5)], bob: 0, sway: -0.04 - d * 0.05, twist: 0.12 - d * 0.35, knee: 0.15 + d * 0.55, nod: d * 0.22 }; }),
+  // músculos: los dos bíceps y luego uno y otro
+  flex: mk(4, (u) => { const s = u < 0.5 ? 0 : u < 0.75 ? 1 : -1, p = Math.abs(Math.sin(u * Math.PI * 8)) * 0.06; return { L: [dv(0.95, 0.25 + p + (s > 0 ? 0.25 : 0), 0.1), s < 0 ? dv(0.5, -0.8, 0.3) : dv(-0.3, 1, 0.05)], R: [dv(-0.95, 0.25 + p + (s < 0 ? 0.25 : 0), 0.1), s > 0 ? dv(-0.5, -0.8, 0.3) : dv(0.3, 1, 0.05)], bob: 0, sway: s * 0.12, twist: s * 0.3, knee: 0.2 + p * 2 }; }),
+  // avioncito: brazos abiertos, se ladea a un lado y al otro con pasitos
+  avion: mk(4, (u) => { const s = Math.sin(u * Math.PI * 2), st = Math.sin(u * Math.PI * 8); return { L: [dv(1, 0.05 - s * 0.45, 0), dv(1, 0.05 - s * 0.45, 0)], R: [dv(-1, 0.05 + s * 0.45, 0), dv(-1, 0.05 + s * 0.45, 0)], bob: Math.abs(st) * 0.04, sway: s * 0.24, twist: s * 0.3, knee: 0, legs: { L: [-0.2 - Math.max(0, st) * 0.6, 0.3 + Math.max(0, st) * 0.9, 0.06], R: [-0.2 - Math.max(0, -st) * 0.6, 0.3 + Math.max(0, -st) * 0.9, 0.06] } }; }),
+  // de rodillas, brazos abiertos y cabeza al cielo
+  rodillas: mk(6, (u) => { const k = _u(u, 0, 0.12) - _u(u, 0.9, 1), s = Math.sin(u * Math.PI * 12) * 0.05; return { L: [dv(0.9, -0.5 + k * 0.75 + s, 0.25), dv(0.7, k * 0.8 + s, 0.2)], R: [dv(-0.9, -0.5 + k * 0.75 + s, 0.25), dv(-0.7, k * 0.8 + s, 0.2)], bob: 0, sway: 0, twist: 0, knee: 0, hy: -k * 0.44, back: k * 0.3, nod: -k * 0.35, legs: { L: [-0.2 * k, 2.05 * k, 0.2 * k], R: [-0.2 * k, 2.05 * k, 0.2 * k] } }; }),
+  // corazón con los brazos sobre la cabeza
+  corazon: mk(4, (u) => { const s = Math.sin(u * Math.PI * 4); return { L: [dv(0.8, 0.75, 0.1), dv(-0.75, 0.75, 0.1)], R: [dv(-0.8, 0.75, 0.1), dv(0.75, 0.75, 0.1)], bob: 0.02, sway: s * 0.12, twist: 0, knee: 0.2 + Math.abs(s) * 0.2 }; }),
+  // dab a un lado y al otro
+  dab: mk(4, (u) => { const a = u < 0.5, k = a ? 1 : -1, g = _arc((u * 2) % 1, 0, 1) > 0.25 ? 1 : 0.3; const hi = [dv(k * 0.75 * (a ? 1 : 1), 0.65, 0.1), dv(k * 0.75, 0.65, 0.1)], lo = [dv(k * 0.35, 0.35, 0.85), dv(k * 0.9, 0.4, 0.2)]; return { L: a ? hi : lo, R: a ? lo : hi, bob: 0, sway: k * 0.1 * g, twist: k * 0.3 * g, knee: 0.35, nod: 0.35 * g }; }),
+  // manda saludos al público con las dos manos
+  saludo2: mk(4, (u) => { const s = Math.sin(u * Math.PI * 8), y = Math.sin(u * Math.PI * 2); return { L: [dv(0.7, 0.7, 0.1), dv(0.25 + s * 0.35, 1, 0)], R: [dv(-0.7, 0.7, 0.1), dv(-0.25 + s * 0.35, 1, 0)], bob: 0.01, sway: y * 0.06, twist: y * 0.35, knee: 0.12 }; }),
+  // ---- gestos de presentación
+  saluda: mk(2, (u) => { const s = Math.sin(u * Math.PI * 4); return { L: [dv(0.45, -0.85, 0.1), dv(0.15, -0.95, 0.25)], R: [dv(-0.75, 0.55, 0.15), dv(-0.15 + s * 0.4, 1, 0.1)], bob: 0.005, sway: 0.05, twist: 0.08, knee: 0.08 }; }),
+  senala: mk(4, (u) => { const k = _u(u, 0.02, 0.14); return { L: [dv(0.6, -0.75, -0.15), dv(-0.3, -0.35, 0.85)], R: [dv(-0.35, -0.4 + k * 0.4, 0.4 + k * 0.6), dv(-0.15, 0.1, 1)], bob: 0, sway: -0.05, twist: 0.22, knee: 0.15, nod: 0.05 }; }),
+  brazos: mk(4, (u) => { const s = Math.sin(u * Math.PI * 4) * 0.02; return { L: [dv(0.5, -0.7 + s, 0.45), dv(-0.9, 0.05, 0.45)], R: [dv(-0.5, -0.7 + s, 0.45), dv(0.9, 0.18, 0.5)], bob: 0, sway: 0, twist: -0.1, knee: 0.05, nod: -0.08 }; }),
+  listo: mk(1, (u) => { const s = Math.abs(Math.sin(u * Math.PI)); return { L: [dv(0.35, -0.5, 0.7), dv(-0.25, 0.75, 0.6)], R: [dv(-0.35, -0.5, 0.7), dv(0.25, 0.75, 0.6)], bob: s * 0.03, sway: 0.03, twist: 0.15, knee: 0.3 - s * 0.15, nod: 0.08 }; }),
+});
+// Orden: siempre abre con algo fuerte y luego va variando, sin repetir
+const ABRE = ['saltogiro', 'mortal', 'puno', 'saltogiro'], SIGUE = ['rodillas', 'flex', 'avion', 'corazon', 'dab', 'saludo2', 'festejo', 'disco', 'salsa', 'aplauso', 'puno', 'saltogiro', 'robot'];
+export const beatsDe = (s) => (STEPS[s] && STEPS[s].beats) || 2;
 const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
 // Pone el paso de baile en el avatar (después de su animación). t en segundos, bpm del ritmo, k = cuánto se mezcla.
 export function dance(av, t, style = 'festejo', k = 1, bpm = 116) {
   if (!av || k <= 0) return;
-  const N = av.humanoid.getNormalizedBoneNode, beat = t * bpm / 60, step = (STEPS[style] || STEPS.festejo)(beat / 2 % 1);
+  const N = av.humanoid.getNormalizedBoneNode, beat = t * bpm / 60, step = (STEPS[style] || STEPS.festejo)(beat / beatsDe(style) % 1);
   const set = (b, q) => { const n = N(b); if (n) n.quaternion.slerp(q, k); };
   const chest = tmpQ.clone().setFromEuler(tmpE.set(0, step.twist, -step.sway * 0.8));
-  set('spine', new THREE.Quaternion().setFromEuler(new THREE.Euler(0, step.twist * 0.5, -step.sway * 0.5)));
-  set('chest', new THREE.Quaternion().setFromEuler(new THREE.Euler(0, step.twist * 0.5, -step.sway * 0.4)));
+  set('spine', new THREE.Quaternion().setFromEuler(new THREE.Euler(-(step.back || 0) * 0.6, step.twist * 0.5, -step.sway * 0.5)));
+  set('chest', new THREE.Quaternion().setFromEuler(new THREE.Euler(-(step.back || 0) * 0.4, step.twist * 0.5, -step.sway * 0.4)));
   ['upperChest', 'neck', 'leftShoulder', 'rightShoulder'].forEach((b) => set(b, qI));
-  set('head', new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1 + Math.sin(beat * Math.PI) * 0.12, -step.twist * 0.6, step.sway * 0.6)));
+  set('head', new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1 + (step.nod || 0) + Math.sin(beat * Math.PI) * (step.nod !== undefined ? 0.03 : 0.12), -step.twist * 0.6, step.sway * 0.6)));
   [['L', 'left'], ['R', 'right']].forEach(([s, p]) => {
     const [d1, d2] = step[s], up = p + 'UpperArm', low = p + 'LowerArm';
     const q1 = new THREE.Quaternion().setFromUnitVectors(REST[up], d1.clone().applyQuaternion(chest.clone().invert()));
@@ -274,10 +308,13 @@ export function dance(av, t, style = 'festejo', k = 1, bpm = 116) {
   // rodillas un poco dobladas al ritmo
   const kb = step.knee || 0;
   ['left', 'right'].forEach((p, i) => { const ph = i === 0 ? step.sway : -step.sway;
+    if (step.legs) { const g = step.legs[i ? 'R' : 'L']; set(p + 'UpperLeg', new THREE.Quaternion().setFromEuler(new THREE.Euler(g[0], 0, (i ? -1 : 1) * g[2]))); set(p + 'LowerLeg', new THREE.Quaternion().setFromEuler(new THREE.Euler(g[1], 0, 0))); return; }
     set(p + 'UpperLeg', new THREE.Quaternion().setFromEuler(new THREE.Euler(-kb * 0.55, 0, ph * 0.4)));
     set(p + 'LowerLeg', new THREE.Quaternion().setFromEuler(new THREE.Euler(kb * 1.0, 0, 0))); });
   // la cadera sube y baja con el ritmo (relativo a la animación de base, que la pone en su sitio cada cuadro)
   const h = N('hips'); if (h) h.position.y += (-kb * 0.06 + step.bob) * k;
+  if (h && step.hy) h.position.y += step.hy * k * (av._hy || (av._hy = Math.max(0.2, h.position.y)));
+  if (h && (step.spin || step.flip)) { const tv = (step.spin || 0) * Math.PI * 2, fl = -(step.flip || 0) * Math.PI * 2; av._vuelta = [tv, fl]; h.quaternion.setFromEuler(new THREE.Euler(fl, tv, 0)); } else if (h) h.quaternion.slerp(qI, k);
 }
 const lerpN = (a, b, k) => a + (b - a) * k;
 
@@ -285,10 +322,13 @@ const lerpN = (a, b, k) => a + (b - a) * k;
 // state: objeto que guarda el baile elegido y el tiempo. mirror: si el avatar te mira de frente.
 export function celebrate(av, dt, E, state, mirror = true) {
   state.t = (state.t || 0) + dt;
-  if (!state.style || state.t > (state.next || 0)) { state.style = DANCES[(DANCES.indexOf(state.style) + 1 + Math.floor(Math.random() * (DANCES.length - 1))) % DANCES.length]; state.next = state.t + 4.5; }
+  if (av.anim && (av.anim.stopped || !av.anim.cur)) { av.anim.play('Idle', { fade: 0.25 }); av.anim.update(dt); }
+  if (!state.style) { state.style = ABRE[(Math.random() * ABRE.length) | 0]; state.t0 = state.t; }
+  else if (state.t >= (state.next || 0)) { let n; do n = SIGUE[(Math.random() * SIGUE.length) | 0]; while (n === state.style || n === state.prev); state.prev = state.style; state.style = n; state.t0 = state.t; }
+  if (state.t0 === state.t) { const b = beatsDe(state.style), d = b * 60 / 116; state.next = state.t + d * (b >= 4 ? (state.style === 'saltogiro' || state.style === 'mortal' || state.style === 'rodillas' ? 1 : 1.5) : 2); }
   const live = E && E.fresh();
   state.k = (state.k || 0) + ((live ? 1 : 0) - (state.k || 0)) * (1 - Math.exp(-dt * 4));
-  if (state.k < 0.98) dance(av, state.t, state.style, 1);
+  if (state.k < 0.98) dance(av, state.t - state.t0, state.style, 1);
   if (E) E.apply(av, dt, { arms: 1, spine: 1, head: 1, legs: 0.8 }, mirror);
   if (E && live) { const h = av.humanoid.getNormalizedBoneNode('hips'); if (h) h.position.y += Math.max(-0.3, Math.min(0.5, E.lift)) * 0.35 * state.k; }
 }
@@ -313,8 +353,8 @@ export function portraitCam(av, aspect = 0.8, dist = 1.75) {
   const cam = new THREE.PerspectiveCamera(32, aspect, 0.05, 200);
   const head = av.humanoid.getRawBoneNode('head') || av.scene; head.getWorldPosition(_h);
   av.scene.getWorldQuaternion(_q); _fw.set(0, 0, 1).applyQuaternion(_q); _fw.y = 0; _fw.normalize();
-  cam.position.copy(_h).addScaledVector(_fw, dist); cam.position.y += 0.05;
-  const look = _h.clone(); look.y -= 0.32; cam.lookAt(look);   // cara y medio cuerpo (brazos arriba)
+  cam.position.copy(_h).addScaledVector(_fw, dist * 1.35); cam.position.y += 0.2;
+  const look = _h.clone(); look.y += 0.02; cam.lookAt(look);   // cara y medio cuerpo (brazos arriba)
   return cam;
 }
 // Dibuja la escena con esa cámara en un lienzo vertical y la devuelve como imagen

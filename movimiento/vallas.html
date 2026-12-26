@@ -38,13 +38,12 @@ const ctx = await startGame({
   cpuName: (k) => ['', 'Rayito', 'Chispa', 'Turbo'][k],
   modes: MODE === 'salto' ? [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }] : [{ id: 'cpu', label: 'Contra 3 MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores + 2 MiVibra', icon: '⚔', two: true }],
   orbit: { c: [R0 - 6, 1, -24], r: 15, y: 6 }, limitaCamara: (p) => { p.x = Math.min(p.x, R1 + 1); },
-  camMenu: () => { const w = Math.sin(performance.now() / 5200) * 2.4; return MODE === 'salto' ? [new THREE.Vector3(5 + w, 3.4, RUN.startZ + 9), new THREE.Vector3(-1, 0.4, RUN.boardZ), 50] : [new THREE.Vector3(7 + w, 4.6, 9), new THREE.Vector3(18, 0.6, -34), 52]; },
+  camMenu: (c) => { const w = Math.sin(performance.now() / 5200) * 2.4; const v = c.cam.aspect < 1; if (MODE === 'salto') return [new THREE.Vector3(5 + w, 3.4, RUN.startZ + 9), new THREE.Vector3(-1, 0.4, RUN.boardZ), 50]; if (MODE === 'planos') { const z = at(3, 100).z; return [new THREE.Vector3((v ? 20.5 : 16.4) + w * 0.5, v ? 3 : 2.5, z + 9.5), new THREE.Vector3(v ? 20 : 19.2, v ? 1.2 : 2.6, z - 26), v ? 60 : 50]; } const a = v ? 0.15 : 0; const R = (d) => new THREE.Vector3(Math.cos(d) * (R0 + R1) / 2, 0, Math.sin(d) * (R0 + R1) / 2), p = R(0.16), q = R(1.12); return [new THREE.Vector3(p.x - 1.5 + w * 0.4, 3.1, p.z), new THREE.Vector3(q.x, 1.5 - a, q.z), v ? 62 : 54]; },
   onSound(c) { c.amb('estadio-ambiente', 0.25); },
   async scene(c0) {
-    const S = c0.S; prepara(c0); const fans = await atletismo(S, { R0, R1, LW, NL, STR, sponsors: c0.sponsors });
+    const S = c0.S; prepara(c0); const fans = await atletismo(S, { R0, R1, LW, NL, STR, sponsors: c0.sponsors, modo: MODE, meta: at(3, 200).z, salida: MODE === 'planos' ? at(3, 100).z : null });
     const fin = E.canvasTex(256, 32, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 16, j * 16, 16, 16); } });
     const fz = at(3, 200).z; const fm = new THREE.Mesh(new THREE.PlaneGeometry(R1 - R0, 0.6), new THREE.MeshBasicMaterial({ map: fin })); fm.rotation.x = -Math.PI / 2; fm.position.set((R0 + R1) / 2, 0.012, fz); S.add(fm);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry((R1 - R0) / 2 + 0.6, 0.25, 8, 24, Math.PI), E.mat('#FF2EA8')); arch.position.set((R0 + R1) / 2, 0, fz); S.add(arch);
     const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.02, 0.2), E.mat('#ffffff')); board.position.set(RUN.x, 0.01, RUN.boardZ); S.add(board);
     const pit = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 10), E.mat('#efd39c')); pit.position.set(RUN.x, 0.02, RUN.boardZ - 6.2); S.add(pit);
     for (let m = 5; m <= 9; m++) { const t = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.05), new THREE.MeshBasicMaterial({ color: '#ffffff' })); t.rotation.x = -Math.PI / 2; t.position.set(RUN.x, 0.08, RUN.boardZ - m); S.add(t); }
@@ -53,7 +52,7 @@ const ctx = await startGame({
     const hg = []; const top = new THREE.BoxGeometry(1.05, 0.12, 0.05); top.translate(0, 0.76, 0); hg.push(top); [-0.48, 0.48].forEach((x) => { const l = new THREE.BoxGeometry(0.04, 0.76, 0.04); l.translate(x, 0.38, 0); hg.push(l); const f = new THREE.BoxGeometry(0.04, 0.04, 0.5); f.translate(x, 0.02, 0.2); hg.push(f); });
     const hgeo = E.mergeGeometries(hg), hmat = E.mat('#ffffff');
     if (MODE === 'vallas') for (let l = 0; l < NL; l++) HURD.forEach((s) => { const p = at(l, s), m = new THREE.Mesh(hgeo, hmat); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; S.add(m); G.hurdles.push({ m, lane: l, s, down: false }); });
-    const sb = document.createElement('canvas'); sb.width = 512; sb.height = 128; G.sbT = new THREE.CanvasTexture(sb); G.sbC = sb; const sbm = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), new THREE.MeshBasicMaterial({ map: G.sbT })); sbm.position.set(R0 + 4, 8, -STR - 6); S.add(sbm);
+    const sb = document.createElement('canvas'); sb.width = 512; sb.height = 256; G.sbT = new THREE.CanvasTexture(sb); G.sbC = sb; const sbm = new THREE.Mesh(new THREE.PlaneGeometry(16.4, 8.2), new THREE.MeshBasicMaterial({ map: G.sbT })); sbm.position.set(R0 + 4, 13.4, -STR - 22.7); S.add(sbm); G.sbAt = -9; pantalla(null);
     return { tick: (t) => fans.tick(t) };
   },
   start(c) {
@@ -73,7 +72,7 @@ const ctx = await startGame({
       c.clip(k, R.air ? 'Jump' : R.v > 1 ? 'Run' : 'Idle', { speed: clamp(R.v / 8, 0.6, 1.7) }); }); return; }
     c.P.forEach((p, k) => { const R = RN[k]; if (R.s === undefined) return; const q = at(R.lane, R.s), a = p.av.scene; a.position.set(q.x, R.y, q.z); a.rotation.y = q.ry;
       c.clip(k, R.stun > 0 ? 'RecieveHit' : R.air ? 'Jump' : R.v > 0.5 ? 'Run' : 'Idle', { speed: clamp(R.v / 8, 0.6, 1.7), loop: R.stun <= 0 }); });
-    const T = G.t; const g = G.sbC.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 512, 128); g.font = 'bold 72px monospace'; g.fillStyle = '#7cff6b'; g.fillText((T < 10 ? '0' : '') + T.toFixed(2), 120, 92); G.sbT.needsUpdate = true;
+    const T = G.t; if (T < G.sbAt || T - G.sbAt > 0.12) { G.sbAt = T; pantalla(c, T); }
   },
   pose(c, k) { if (c.camOf(k)) c.mirror(k, { arms: 0.6, spine: 0, head: 0.6 }); },
   camera(c) {
@@ -94,6 +93,14 @@ const ctx = await startGame({
 });
 ctx.ui.touch([{ label: '👟 Izq', key: 'ArrowLeft' }, { label: '⤒ Saltar', key: 'ArrowUp', ok: 1 }, { label: 'Der 👟', key: 'ArrowRight' }]);
 
+// Pantalla gigante: tiempo y cómo van (se redibuja unas 8 veces por segundo, no en cada cuadro)
+function pantalla(c, T = 0) {
+  const g = G.sbC.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, '#0f1638'); q.addColorStop(1, '#080b1e'); g.fillStyle = q; g.fillRect(0, 0, 512, 256); g.fillStyle = '#ff6900'; g.fillRect(0, 0, 512, 52); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '900 30px Arial'; g.fillText(TITLE, 18, 28, 300); g.textAlign = 'right'; g.fillText('MiVibra', 494, 28);
+  if (!c || MODE === 'salto') { g.textAlign = 'center'; g.font = '900 76px Arial'; g.fillText(MODE === 'salto' && c ? Math.max(...G.best).toFixed(2) + ' m' : 'MiVibra', 256, 136); g.font = '700 28px Arial'; g.fillStyle = '#ffc14d'; g.fillText(MODE === 'salto' ? 'Mejor salto' : 'La final', 256, 204); G.sbT.needsUpdate = true; return; }
+  g.textAlign = 'left'; g.font = '900 74px Arial'; g.fillStyle = '#ffc14d'; g.fillText(T.toFixed(1), 20, 112); g.font = '700 22px Arial'; g.fillStyle = '#aab4e0'; g.fillText('segundos', 22, 164);
+  [0, 1, 2, 3].filter((k) => c.P[k] && RN[k].s !== undefined).sort((a, b) => (RN[b].done ? 1e6 - RN[b].place : RN[b].s) - (RN[a].done ? 1e6 - RN[a].place : RN[a].s)).forEach((k, i) => { const y = 78 + i * 46; g.fillStyle = i ? 'rgba(255,255,255,.08)' : '#ffffff'; g.fillRect(206, y - 19, 290, 40); g.fillStyle = c.P[k].color || '#ff6900'; g.fillRect(206, y - 19, 8, 40); g.fillStyle = i ? '#fff' : '#14100c'; g.font = '800 25px Arial'; g.textAlign = 'left'; g.fillText((i + 1) + '  ' + c.P[k].name, 226, y + 2, 180); g.textAlign = 'right'; g.fillText(Math.round(clamp(RN[k].s - RACE[0], 0, RACE[1] - RACE[0])) + ' m', 486, y + 2); });
+  G.sbT.needsUpdate = true;
+}
 function countdown(c, go) { let n = 3; c.ui.big('' + n, 'En sus marcas', 800); c.sfx.play('click');
   const cd = setInterval(() => { n--; if (n > 0) { c.ui.big('' + n, n === 2 ? 'Listos' : '', 800); c.sfx.play('click'); } else { clearInterval(cd); c.ui.big('¡YA!', '', 800); c.sfx.play('disparo'); c.crowd('ole'); go(); } }, 900); }
 // cada toque alternado (izquierda/derecha) da un empujón de velocidad

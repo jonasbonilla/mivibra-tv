@@ -114,12 +114,17 @@
   function caption(a, dir) {
     sh.act = a; var b = sh.list[a], pct = pctOf(b), url = cover(b), m = metaOf(b);
     MV.save('bsLast', b.key);
-    swap('bsT', clean(b.name), dir); swap('bsY', [b.author || (m && m.a) || KINDS[b.kind] || 'Libro', pct ? (pct >= 99 ? 'terminado' : pct + ' % leído') : 'sin empezar'].join(', '), dir);
+    swap('bsT', clean(b.name), dir); fitTitle(); swap('bsY', [b.author || (m && m.a) || KINDS[b.kind] || 'Libro', pct ? (pct >= 99 ? 'terminado' : pct + ' % leído') : 'sin empezar'].join(', '), dir);
     var bar = document.getElementById('bsB'); if (bar) bar.style.width = pct + '%';
     var c = MV.book3d.colors(b, url); sh.root.setAttribute('data-b3', b.key); sh.root.style.setProperty('--bl', c.light); sh.root.style.setProperty('--b', c.base);
     // La pared toma la luz de la portada
     sh.gw = !sh.gw; var on = document.getElementById(sh.gw ? 'bsGa' : 'bsGb'), off = document.getElementById(sh.gw ? 'bsGb' : 'bsGa');
     if (on) { on.style.backgroundImage = url ? 'url("' + url + '")' : 'none'; on.style.backgroundColor = c.base; on.classList.add('on'); off.classList.remove('on'); }
+  }
+  // Título largo: se achica un poco para que no se corte el número del tomo
+  function fitTitle() {
+    var e = document.getElementById('bsT'); if (!e) return; e.style.fontSize = '';
+    var k = e.clientWidth / e.scrollWidth; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * Math.max(.66, k * .98)) + 'px';
   }
   function swap(id, text, dir) {
     var el = document.getElementById(id); if (!el) return;

@@ -28,7 +28,7 @@ const ctx = await startGame({
   id: 'esqui', title: 'Esquí', titulo: 'Descenso extremo', lema: 'La montaña no frena. Pasa las banderas y no mires atrás.', kicker: 'MIVIBRA MOVIMIENTO · MONTAÑA', loading: 'Pisando la nieve…', fov: 58,
   sub: 'Slalom: pasa entre las banderas. Cada puerta perdida suma 3 segundos.',
   how: 'Inclínate para girar, agáchate para ir más rápido y salta en las rampas.',
-  modes: [{ id: 'cpu', label: 'Carrera contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }],
+  modes: [{ id: 'cpu', label: 'Carrera contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }, { id: 'trucos', label: 'Salto con trucos', icon: '★', reto: true }, { id: 'avalancha', label: 'Avalancha', icon: '★', reto: true }],
   orbit: { c: [0, 2, -20], r: 18, y: 12 }, floorY: (p) => H(p.x, p.z),
   onSound(c) { c.amb('estadio-ambiente', 0.06); },
   async scene(c0) {

@@ -14,6 +14,7 @@
 // Minijuegos de fútbol, tenis, voleibol, boxeo y tiro con arco (?m=…). Se abren desde el menú de cada deporte y usan su mismo escenario.
 // Una persona juega contra la meta; con 2 celulares conectados (?n=2) juegan por turnos y gana el que haga más puntos.
 import { startGame, THREE, E, clamp, lerp, rnd } from '../juego.js';
+import { masRetos } from '../retos2.js';
 import { prepara, futbol, tenis, playa, ring, valle, M, caja, cil, barra, pon, suelo, lienzo, tex } from '../mundos.js';
 
 const QS = new URLSearchParams(location.search), V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI, FL = 1.01, GR = 9.8;
@@ -24,7 +25,7 @@ const SG = new THREE.SphereGeometry(1, 20, 14), basico = (color, o = {}) => new 
 const malla = (g, m) => sombra(new THREE.Mesh(g, typeof m === 'string' ? E.mat(m) : m)), pone = (o) => { ctx.S.add(o); G.cosas.push(o); return o; }, quita = (o) => { ctx.S.remove(o); G.cosas = G.cosas.filter((x) => x !== o); };
 const luego = (ms, f) => { const id = G.id; setTimeout(function va() { if (id !== G.id || ctx.state !== 'play') return; if (ctx.paused) return setTimeout(va, 200); f(); }, ms); };
 const elige = (a) => a[(Math.random() * a.length) | 0];
-function puntos(n, p, txt, color) { G.sc[G.k] = Math.max(0, G.sc[G.k] + n); if (n > 0) { ctx.FX.pop(p.x, p.y, p.z, txt || '+' + n, color || (n >= 50 ? '#FFE600' : n >= 20 ? '#FF9A3D' : '#ffffff'), n >= 50 ? 1 : 0.65); ctx.sfx.play(n >= 50 ? 'perfecto' : 'ok'); } hud(); }
+function puntos(n, p, txt, color, tam) { G.sc[G.k] = Math.max(0, G.sc[G.k] + n); if (n > 0) { ctx.FX.pop(p.x, p.y, p.z, txt || '+' + n, color || (n >= 50 ? '#FFE600' : n >= 20 ? '#FF9A3D' : '#ffffff'), tam || (n >= 50 ? 1 : 0.65)); ctx.sfx.play(n >= 50 ? 'perfecto' : 'ok'); } hud(); }
 function racha(ok) { if (!ok) { G.combo = 0; return 1; } G.combo++; if (G.combo % 5 === 0) { ctx.ui.cue('¡' + G.combo + ' seguidos!', true, 1300); ctx.crowd(G.combo % 10 ? 'aplausos' : 'ole'); } return G.combo >= 10 ? 3 : G.combo >= 5 ? 2 : 1; }
 
 // ---------- Texturas y piezas ----------
@@ -40,7 +41,7 @@ function tira(m, a, b, T, fin, o = {}) { const g = o.g ?? GR, q = Object.assign(
 function vuela(dt) { G.bolas.slice().forEach((b) => { b.t += dt; b.v.y -= b.g * dt; b.p.addScaledVector(b.v, dt);
     if (!b.ya && b.t >= b.T) { b.ya = true; if (b.fin) b.fin(b); }
     if (b.p.y < b.piso && !b.flecha) { b.p.y = b.piso; if (Math.abs(b.v.y) > 0.6) b.v.y *= -0.5; else b.v.y = 0; b.v.x *= 0.8; b.v.z *= 0.8; }
-    b.m.position.copy(b.p); if (b.flecha) { b.m.lookAt(b.p.clone().add(b.v)); b.m.rotateY(PI); } else { b.m.rotation.x -= dt * 9; b.m.rotation.z -= b.v.x * dt * 2; } if (!b.ya && b.estela) ctx.FX.trail(b.p, b.estela, b.ancho || 0.08);
+    b.m.position.copy(b.p); if (b.quieto) { } else if (b.flecha) { b.m.lookAt(b.p.clone().add(b.v)); b.m.rotateY(PI); } else { b.m.rotation.x -= dt * 9; b.m.rotation.z -= b.v.x * dt * 2; } if (!b.ya && b.estela) ctx.FX.trail(b.p, b.estela, b.ancho || 0.08);
     if (b.fuera || b.t > b.T + (b.dura ?? 1.1)) { quita(b.m); G.bolas = G.bolas.filter((x) => x !== b); } }); }
 const cerca = (L, x, y) => L.filter((o) => !o.roto).map((o) => ({ o, d: Math.hypot(o.x - x, o.y - y) })).sort((a, b) => a.d - b.d)[0];
 
@@ -51,7 +52,7 @@ function apunta(dt, [x0, x1, y0, y1, z], L, gan = 1.6) {
   if (c.camOf(k)) { const B = c.body(k), x = clamp((x0 + x1) / 2 + (B.x + B.lean * 0.5) * gan, x0, x1); A.x = lerp(A.x, x, 1 - Math.exp(-dt * 9)); const q = L && L.filter((o) => !o.roto).sort((a, b) => Math.abs(a.x - A.x) - Math.abs(b.x - A.x))[0]; if (q) { A.y = lerp(A.y, q.y, 1 - Math.exp(-dt * 7)); if (Math.abs(q.x - A.x) < 0.7) A.x = lerp(A.x, q.x, 1 - Math.exp(-dt * 6)); } }
   else { const s = (x1 - x0) * 0.62 * dt, h = c.held, mv = h.has('ArrowLeft') || h.has('ArrowRight') || h.has('ArrowUp') || h.has('ArrowDown'); if (h.has('ArrowLeft')) A.x -= s; if (h.has('ArrowRight')) A.x += s; if (h.has('ArrowUp')) A.y += s * 0.75; if (h.has('ArrowDown')) A.y -= s * 0.75;
     if (!mv && !c.TOUCH && L) { const q = cerca(L, A.x, A.y); if (q && q.d < 0.75) { const f = 1 - Math.exp(-dt * 7); A.x = lerp(A.x, q.o.x, f); A.y = lerp(A.y, q.o.y, f); } } }
-  A.x = clamp(A.x, x0, x1); A.y = clamp(A.y, y0, y1); mira.visible = true; mira.position.copy(A); mira.lookAt(c.cam.position); mira.scale.setScalar(mira.position.distanceTo(c.cam.position) * 0.075 * (1 + Math.sin(c.t * 7) * 0.05));
+  A.x = clamp(A.x, x0, x1); A.y = clamp(A.y, y0, y1); mira.visible = true; mira.position.copy(A); mira.lookAt(c.cam.position); mira.scale.setScalar((MJ.mira || 1) * mira.position.distanceTo(c.cam.position) * 0.075 * (1 + Math.sin(c.t * 7) * 0.05));
 }
 function dedo(t) { if (t.mando) { if (t.s === 'move' && MJ.zona) { const [a, b, y0, y1] = MJ.zona; G.aim.x = lerp(a, b, clamp(t.x, 0, 1)); G.aim.y = lerp(y1, y0, clamp(t.y, 0, 1)); } return; } if (!MJ.zona) return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(t.x * 2 - 1, 1 - t.y * 2), ctx.cam); const d = r.ray.direction, o = r.ray.origin, q = (MJ.zona[4] - o.z) / d.z; if (q > 0) { G.aim.x = clamp(o.x + d.x * q, MJ.zona[0], MJ.zona[1]); G.aim.y = clamp(o.y + d.y * q, MJ.zona[2], MJ.zona[3]); } }
 const golpeCam = (k) => { const B = ctx.body(k); return B.take('swing') || B.take('punchr') || B.take('punchl'); };
@@ -213,47 +214,50 @@ function dispara(J) { if (G.listo > 0) return; G.listo = 0.42; G.draw = 0; const
   tira(m, o, G.aim.clone(), 0.3, (q) => { const h = cerca(G.L, q.p.x, q.p.y); if (h && h.d < h.o.r + [0.42, 0.3, 0.2][ctx.lvl]) { q.fuera = true; J.da(h.o); } else racha(false); }, { flecha: true, g: 3, estela: '#ffffff', ancho: 0.05, dura: 0.6 }); }
 
 // ---------- Partida ----------
-const MJ = MINI[QS.get('m')] || MINI.punteria, MID = QS.get('m') in MINI ? QS.get('m') : 'punteria', DOS = +QS.get('n') === 2, NOMB = { futbol: 'Fútbol', 'tenis-cancha': 'Tenis', voley: 'Voleibol', boxeo: 'Boxeo', arco: 'Tiro con arco' };
-const vuelta = () => { const p = new URLSearchParams(location.search); ['m', 'n', 'lvl'].forEach((x) => p.delete(x)); const s = p.toString(); location.replace('../' + MJ.dep + '/' + (s ? '?' + s : '')); };
+const MAS = masRetos({ G, SG, malla, basico, pone, quita, tira, apunta, puntos, racha, cerca, golpeCam, luego, elige, otro, ancho, diana, hud: () => hud(), acaba: () => acaba(), c2: () => c2() }); Object.assign(MINI, MAS.MINI);
+const MJ = MINI[QS.get('m')] || MINI.punteria, MID = QS.get('m') in MINI ? QS.get('m') : 'punteria', DOS = +QS.get('n') === 2, NOMB = { futbol: 'Fútbol', 'tenis-cancha': 'Tenis', voley: 'Voleibol', boxeo: 'Boxeo', arco: 'Tiro con arco', dardos: 'Dardos', tenis: 'Tenis de mesa', beisbol: 'Béisbol', americano: 'Fútbol americano', vallas: 'Atletismo', esqui: 'Esquí' }, DEP = /^[a-z-]+$/.test(QS.get('de') || '') ? QS.get('de') : MJ.dep;
+const vuelta = () => { const p = new URLSearchParams(location.search); ['m', 'n', 'lvl', 'de'].forEach((x) => p.delete(x)); const s = p.toString(); location.replace('../' + DEP + '/' + (s ? '?' + s : '')); };
 const llave = () => 'mv-reto-' + MID + '-' + ctx.lvl, record = () => { try { return +localStorage.getItem(llave()) || 0; } catch (e) { return 0; } };
 ctx = await startGame({
   id: 'reto-' + MID, title: MJ.t, titulo: MJ.titulo, lema: MJ.lema, kicker: 'MIVIBRA MOVIMIENTO · ' + NOMB[MJ.dep].toUpperCase(), loading: 'Preparando ' + MJ.t.toLowerCase() + '…', fov: 50, turns: true, startSound: 'silbato', orbit: MJ.orbit, how: MJ.cue[0], sub: MJ.lema,
   modes: [{ id: 'solo', label: NOMB[MJ.dep] + ' · ' + MJ.t, solo: !MJ.duelo }, { id: 'dos', label: '2 jugadores · ' + MJ.t, two: true }], directo: DOS ? 'dos' : 'solo', lvlIni: clamp(QS.has('lvl') ? +QS.get('lvl') | 0 : 1, 0, 2), volver: vuelta,
-  ambient: ['ovacion', 'aplausos', 'estadio-ambiente', 'aves'], onSound(c) { if (MJ.dep === 'arco' || MJ.dep === 'voley') c.amb('aves', 0.18); else c.amb('estadio-ambiente', 0.14); }, floorY: MJ.y ? (p) => (Math.abs(p.x) < 3.5 && Math.abs(p.z) < 3.5 ? FL : 0) : undefined,
-  async scene(c) { prepara(c); ctx = c; return MJ.esc(c); },
+  ambient: ['ovacion', 'aplausos', 'estadio-ambiente', 'aves'], onSound(c) { if (MJ.dep === 'arco' || MJ.dep === 'voley') c.amb('aves', 0.18); else c.amb('estadio-ambiente', 0.14); }, players: MJ.np || 2, cpuName: (k) => (MJ.nombres || [])[k] || 'MiVibra', limitaCamara: MJ.limita, floorY: MJ.suelo || (MJ.y ? (p) => (Math.abs(p.x) < 3.5 && Math.abs(p.z) < 3.5 ? FL : 0) : undefined),
+  async scene(c) { prepara(c); ctx = c; MAS.X.ctx(c); return MJ.esc(c); },
   setup(c) { haceMira(); c.P.forEach((p) => { if (c.sombras) p.av.scene.traverse((o) => { if (o.isMesh && o.name !== 'linea' && o.name !== 'cara') { o.castShadow = true; o.receiveShadow = true; } }); if (c.sombras && p.av.blob) p.av.blob.material.opacity *= 0.4; }); if (MJ.prep) MJ.prep(c); G.k = 0; puestos(); coloca(1); },
   start(c) { G.id++; G.sc = [0, 0]; G.k = 0; ronda(); },
   update(c, dt) { G.listo -= dt; [0, 1].forEach((k) => { const a = G.act[k]; if (a) { a.t += dt; if (a.t > (a.q === 'puno' ? 0.24 : 0.42)) G.act[k] = null; } }); vuela(dt); if (!G.corre) { if (mira) mira.visible = false; return; }
-    if (!MJ.duelo) { const s0 = Math.ceil(G.reloj); G.reloj -= dt; const s1 = Math.ceil(G.reloj); if (s1 !== s0) { hud(); if (s1 <= 5 && s1 > 0) c.sfx.play('click', 0.8); } if (G.reloj <= 0) { G.reloj = 0; return acaba(); } } MJ.paso(dt); },
+    if (MJ.T && !MJ.duelo) { const s0 = Math.ceil(G.reloj); G.reloj -= dt; const s1 = Math.ceil(G.reloj); if (s1 !== s0) { hud(); if (s1 <= 5 && s1 > 0) c.sfx.play('click', 0.8); } if (G.reloj <= 0) { G.reloj = 0; return acaba(); } } MJ.paso(dt); },
   frame(c, dt) { if (c.state === 'play') coloca(1 - Math.exp(-dt * 12)); },
   pose, camera: (c) => MJ.cam(c), key(c, key, ok) { if (!G.corre || c.P[G.k].cpu) return; if (MJ.tecla) return MJ.tecla(key, ok); if (ok) MJ.va(MJ.duelo ? 0 : undefined); },
   touch(c, t, k) { if (!G.corre || (!MJ.duelo && c.P[G.k].cpu)) return; if (MJ.toca) return MJ.toca(t, k); if (t.s === 'down' || t.s === 'move') dedo(t); if (t.s === 'tap') { dedo(t); MJ.va(); } if (t.s === 'swipe' && (t.mando || MJ.alto)) MJ.va(); },
-  endTitle: () => (MJ.duelo || c2() ? (ctx.win >= 0 ? ctx.P[ctx.win].name + ' gana · ' : '') + G.sc.join(' – ') : G.sc[0] + ' ' + (MJ.uni || 'puntos')),
+  endTitle: () => (MJ.sinMeta ? (ctx.win === 0 ? '¡Ganaron!' : 'La próxima es suya') : MJ.duelo || c2() ? (ctx.win >= 0 ? ctx.P[ctx.win].name + ' gana · ' : '') + G.sc.join(' – ') : G.sc[0] + ' ' + (MJ.uni || 'puntos')),
   photoSub: () => G.sc[0] + (MJ.duelo || c2() ? ' – ' + G.sc[1] : ' ' + (MJ.uni || 'puntos')),
 });
 window.RET = G; window.RETJ = MJ;
 function c2() { return ctx.modeInfo && ctx.modeInfo.two; }
 function puestos() { const a = MJ.pos; G.pos = G.k === 0 || MJ.duelo ? [a[0].slice(), a[1].slice()] : [a[1].slice(), a[0].slice()]; }
 /** Los avatares van a su puesto; siempre se juega mirando hacia −z */
-function coloca(f) { ctx.P.forEach((p, k) => { const q = G.pos[k]; if (!q || !p.av) return; const s = p.av.scene, act = k === G.k; s.position.x = lerp(s.position.x, q[0], f); s.position.z = lerp(s.position.z, q[1], f); s.position.y = MJ.y || 0; let r = PI; if (MJ.arco) r = act ? PI / 2 : PI * 0.85; else if (!act) { const m = MJ.pos[0]; r = MJ.duelo || MID === 'punteria' ? 0 : Math.atan2(m[0] - q[0], m[1] - q[1]); } if (MID === 'arquero') r = act ? PI : 0; s.rotation.y = r; }); }
+function coloca(f) { ctx.P.forEach((p, k) => { if (p.av && MJ.mueve && MJ.mueve(k, p.av.scene, f)) return; const q = G.pos[k]; if (!q || !p.av) return; const s = p.av.scene, act = k === G.k; s.position.x = lerp(s.position.x, q[0], f); s.position.z = lerp(s.position.z, q[1], f); s.position.y = MJ.y || 0; let r = PI; if (MJ.arco) r = act ? PI / 2 : PI * 0.85; else if (!act) { const m = MJ.pos[0]; r = MJ.duelo || MID === 'punteria' ? 0 : Math.atan2(m[0] - q[0], m[1] - q[1]); } if (MID === 'arquero') r = act ? PI : 0; s.rotation.y = r; }); }
 function limpia() { G.cosas.slice().forEach((o) => ctx.S.remove(o)); G.cosas = []; G.bolas = []; G.L = []; G.act = [null, null]; if (mira) mira.visible = false; }
 function ronda() {
-  limpia(); G.combo = 0; G.listo = 0; G.reloj = MJ.T || 0; G.corre = false; G.ba = {}; G.dedo = undefined; G.um = ''; const k = G.k, c = ctx, z = MJ.zona; if (z) G.aim.set((z[0] + z[1]) / 2, (z[2] + z[3]) / 2, z[4]); puestos(); coloca(1); c.ui.touch(MJ.botones || []); c.BODY.forEach((b) => (b.ev = {})); G.pk = performance.now() + 1500;
-  c.ui.big(c2() && !MJ.duelo ? c.P[k].name : MJ.t, MJ.duelo ? 'A ' + MJ.duelo + ' puntos' : c2() ? 'Haz todos los puntos que puedas' : 'Meta: ' + MJ.meta[c.lvl] + ' ' + (MJ.uni || 'puntos'), 1800); hud();
+  limpia(); G.combo = 0; G.listo = 0; G.reloj = MJ.T || 0; G.corre = false; G.ba = {}; G.res = null; G.gan = 0; G.n = 0; G.E = null; G.sk = null; G.z = undefined; G.cae = []; G.fs = ''; G.caido = 0; G.dedo = undefined; G.um = ''; const k = G.k, c = ctx, z = MJ.zona; if (z) G.aim.set((z[0] + z[1]) / 2, (z[2] + z[3]) / 2, z[4]); puestos(); coloca(1); c.ui.touch(MJ.botones || []); c.BODY.forEach((b) => (b.ev = {})); G.pk = performance.now() + 1500;
+  c.ui.big(c2() && !MJ.duelo ? c.P[k].name : MJ.t, MJ.duelo ? 'A ' + MJ.duelo + ' puntos' : MJ.sinMeta ? '4 tramos de 50 metros' : c2() ? 'Haz todos los puntos que puedas' : 'Meta: ' + MJ.meta[c.lvl] + ' ' + (MJ.uni || 'puntos'), 1800); hud();
   luego(1900, () => { G.reloj = MJ.T || 0; G.corre = true; MJ.ini(); c.sfx.play('silbato'); c.ui.cue(MJ.cue[c.camOf(k) ? 0 : c.TOUCH ? 1 : 2], true, 4200); c.ui.keys(c.camOf(k) ? '' : MJ.cue[2]); c.say(k, '¡Dale!', true); if (MJ.duelo && c2()) c.say(1, '¡Dale!', true); });
 }
-function acaba() { G.corre = false; if (mira) mira.visible = false; ctx.sfx.play('campana'); ctx.ui.keys(''); hud(); if (c2() && G.k === 0) { ctx.ui.big(ctx.P[0].name + ': ' + G.sc[0], 'Ahora ' + ctx.P[1].name, 2200); return luego(2400, () => { G.k = 1; ronda(); }); } ctx.ui.big('¡Tiempo!', '', 1200); luego(1300, fin); }
+function acaba() { G.corre = false; if (mira) mira.visible = false; ctx.sfx.play('campana'); ctx.ui.keys(''); hud(); if (c2() && G.k === 0 && !MJ.parejas) { ctx.ui.big(ctx.P[0].name + ': ' + G.sc[0], 'Ahora ' + ctx.P[1].name, 2200); return luego(2400, () => { G.k = 1; ronda(); }); } if (MJ.T) ctx.ui.big('¡Tiempo!', '', 1200); luego(1300, fin); }
 function fin() {
-  G.corre = false; const [a, b] = G.sc, u = MJ.uni || 'puntos'; limpia(); if (bow) { bow.visible = cuerda.visible = G.nock.visible = false; } let w, t, s;
-  if (MJ.duelo || c2()) { w = a >= b ? 0 : 1; t = a === b ? '¡Empate!' : ctx.P[w].cpu ? 'Gana MiVibra' : ctx.P[w].name === 'Tú' ? '¡Ganaste!' : '¡Gana ' + ctx.P[w].name + '!'; s = a + ' – ' + b; }
+  G.corre = false; const [a, b] = G.sc, u = MJ.uni || 'puntos'; const res = G.res; limpia(); ctx.ui.meter(null); if (bow) { bow.visible = cuerda.visible = G.nock.visible = false; } let w, t, s;
+  if (res) { ({ w, t, s } = res); }
+  else if (MJ.duelo || c2()) { w = a >= b ? 0 : 1; t = a === b ? '¡Empate!' : ctx.P[w].cpu ? 'Gana MiVibra' : ctx.P[w].name === 'Tú' ? '¡Ganaste!' : '¡Gana ' + ctx.P[w].name + '!'; s = a + ' – ' + b; }
   else { const r = record(), m = MJ.meta[ctx.lvl]; if (a > r) try { localStorage.setItem(llave(), a); } catch (e) {} w = a >= m ? 0 : 1; t = a + ' ' + u; s = a > r && r ? '¡Récord nuevo! Antes: ' + r : w ? 'La meta era ' + m + (r > a ? ' · tu récord es ' + r : '') : '¡Lo lograste! La meta era ' + m; }
-  const g = ctx.P[w].av.scene, o = ctx.P[1 - w].av.scene, p = MJ.pos[0]; G.k = w; g.position.set(p[0], MJ.y || 0, MID === 'arquero' ? 7 : p[1]); g.rotation.y = 0; o.position.set(p[0] + 2.7, MJ.y || 0, g.position.z - 2.2); o.rotation.y = -0.2; ctx.end(w, t, s);
+  const g = ctx.P[w].av.scene, o = ctx.P[res ? w + 1 : 1 - w].av.scene, F = MJ.finPos ? MJ.finPos() : null, p = F ? [F[0], F[2]] : MJ.pos[0], fy = F ? F[1] : MJ.y || 0; G.k = w % 2; if (res) ctx.P.forEach((q, i) => { if (i !== w && i !== w + 1) q.av.scene.position.set(p[0] - 4 - i, 0, p[1] - 6); }); g.rotation.set(0, 0, 0); o.rotation.set(0, 0, 0); g.position.set(p[0], fy, MID === 'arquero' ? 7 : p[1]); g.rotation.y = 0; o.position.set(p[0] + (res ? 1.2 : 2.7), fy, g.position.z - (res ? 0.4 : 2.2)); o.rotation.y = -0.2; ctx.end(w, t, s);
 }
-function hud() { const c = ctx, r = MJ.duelo ? 'A ' + MJ.duelo : Math.ceil(G.reloj) + ' s'; let h; if (MJ.duelo || c2()) h = c.ui.pl(0, G.sc[0]) + `<span class="tag">${r}</span>` + c.ui.pl(1, G.sc[1]); else { const x = G.combo >= 10 ? 3 : G.combo >= 5 ? 2 : 1; h = c.ui.pl(0, G.sc[0]) + `<span class="tag">${r} · meta ${MJ.meta[c.lvl]}</span>` + (x > 1 && !MJ.uni && MID !== 'saco' ? `<span class="tag" style="background:#ff6900">x${x}</span>` : ''); } if (h !== hud.h || !document.getElementById('sc0')) { hud.h = h; c.ui.score(h); } }
+function hud() { const c = ctx, r = MJ.duelo ? 'A ' + MJ.duelo : Math.ceil(G.reloj) + ' s'; let h; if (MJ.hud) h = (MJ.parejas ? '' : c.ui.pl(0, G.sc[0])) + MJ.hud() + (c2() && !MJ.parejas ? c.ui.pl(1, G.sc[1]) : ''); else if (MJ.duelo || c2()) h = c.ui.pl(0, G.sc[0]) + `<span class="tag">${r}</span>` + c.ui.pl(1, G.sc[1]); else { const x = G.combo >= 10 ? 3 : G.combo >= 5 ? 2 : 1; h = c.ui.pl(0, G.sc[0]) + `<span class="tag">${r} · meta ${MJ.meta[c.lvl]}</span>` + (x > 1 && !MJ.uni && MID !== 'saco' ? `<span class="tag" style="background:#ff6900">x${x}</span>` : ''); } if (h !== hud.h || (!MJ.parejas && !document.getElementById('sc0'))) { hud.h = h; c.ui.score(h); } }
 
 // ---------- Poses ----------
 function pose(c, k, av, dt) {
   const s = av.scene, act = k === G.k || MJ.duelo, a = G.act[k], at = (x, y, z) => c.at(k, x, y, z), u = a ? clamp(a.t / (a.q === 'puno' ? 0.24 : 0.42), 0, 1) : 0, on = Math.sin(u * PI), cam = c.camOf(k) && (act); if (c.state !== 'play') { c.clip(k, 'Idle'); if (bow) bow.visible = cuerda.visible = G.nock.visible = false; return; }
+  if (MJ.pose && MJ.pose(c, k, av, dt, act, a, u)) return;
   const q = G.pos[k], vx = q ? (q[0] - (av.px ?? q[0])) / Math.max(dt, 0.001) : 0; if (q) { av.vx = lerp(av.vx || 0, vx, 0.3); av.px = q[0]; } const corre = Math.abs(av.vx || 0) > 0.9 && !cam; c.clip(k, corre ? 'Run' : 'Idle', { speed: 1.1 });
   if (MJ.arco && act) { bow.visible = cuerda.visible = true; const d = G.aim.clone().sub(c.sh(k, 'left')).normalize(), sh = c.sh(k, 'left'), bh = sh.addScaledVector(d, 0.5), pull = G.draw || 0, m = bh.clone().addScaledVector(d, -(0.2 + pull * 0.34)); m.y += 0.05; m.x += 0.03; c.reach(k, 'left', bh, 1); c.reach(k, 'right', m, 1); const L = c.hand(k, 'left'), R = c.hand(k, 'right'); bow.position.copy(L); bow.lookAt(L.clone().add(V(d.z, 0, -d.x))); bow.rotateZ(-1.1 + PI / 2 - 0.2); const t1 = L.clone().add(V(0, 0.46, 0)).addScaledVector(d, 0.18), t2 = L.clone().add(V(0, -0.46, 0)).addScaledVector(d, 0.18), mid = pull > 0.05 ? R : t1.clone().lerp(t2, 0.5); cuerda.geometry.setFromPoints([t1, mid, t2]); G.nock.visible = pull > 0.05 && G.corre; G.nock.position.copy(mid).addScaledVector(d, 0.42); G.nock.lookAt(G.nock.position.clone().add(d)); G.nock.rotateY(PI); return; }
   if (cam && !(a && a.q === 'patada')) { c.mirror(k, { arms: a && a.q === 'puno' ? 0.85 : 1, spine: 0.6, head: 0.7, legs: 0.6 }); return; }

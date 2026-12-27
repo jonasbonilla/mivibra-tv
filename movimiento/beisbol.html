@@ -25,7 +25,7 @@ const ctx = await startGame({
   id: 'beisbol', title: 'Béisbol', titulo: 'Fuera del parque', lema: 'Míralo venir, espera… y manda la bola a la tribuna.', kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Marcando el diamante…', fov: 50,
   sub: 'Derby de batazos: 2 entradas de 5 lanzamientos. ¡Busca el jonrón!', turns: true, startSound: 'silbato',
   how: 'Ponte de lado como bateador y haz el swing con las dos manos justo cuando llegue la pelota.',
-  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
+  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }, { id: 'atrapa', label: 'Atrapa la bola', icon: '★', reto: true }, { id: 'lanza', label: 'Lanza al blanco', icon: '★', reto: true }],
   orbit: { c: [0, 2, -6], r: 22, y: 9 },
   onSound(c) { c.amb('estadio-ambiente', 0.2); },
   async scene(c0) {

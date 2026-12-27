@@ -20,7 +20,7 @@ export { THREE, E, reachArm, dance, DANCES, facesCam };
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
 const $ = (id) => document.getElementById(id);
 /** Abre un minijuego (retos.html) con la misma dificultad; con 2 celulares conectados se juega por turnos */
-export function aReto(m, lvl) { const p = new URLSearchParams(location.search); p.set('m', m); p.set('lvl', lvl); if (MVLink.count() >= 2) p.set('n', 2); location.href = '../retos/?' + p; }
+export function aReto(m, lvl, de) { const p = new URLSearchParams(location.search); p.set('m', m); p.set('lvl', lvl); if (de) p.set('de', de); if (MVLink.count() >= 2) p.set('n', 2); location.href = '../retos/?' + p; }
 
 // ---------- Lectura del cuerpo para los gestos de cada deporte ----------
 // l: 21 puntos [x, y, visibilidad] (0 nariz, 1-2 hombros, 3-4 codos, 5-6 muñecas, 7-8 caderas, 9-10 rodillas, 11-12 tobillos)
@@ -283,7 +283,7 @@ export async function startGame(cfg) {
     ctx.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); ui.keys(''); ui.touch([]); ui.meter(null); $('pauseBtn').classList.remove('on');
     if (cfg.pant) return cfg.pant.menu(ctx, menuPick);
     MVHand.menu({ inicio: true, title: cfg.title, sub: cfg.how || cfg.sub || '',
-      items: MODES.filter((m) => !m.reto || !(window.MVNet && window.MVNet.on)).concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
+      items: MODES.filter((m) => !(m.reto || m.auto2 || m.local) || !(window.MVNet && window.MVNet.on)).concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
   }
   function pause() {
     if (ctx.state === 'menu' || ctx.state === 'end' || ctx.state === 'load' || MVHand.open || (cfg.pant && cfg.pant.abierta())) return;
@@ -295,7 +295,7 @@ export async function startGame(cfg) {
     MVHand.menu({ kicker: 'EN PAUSA', title: 'Pausa', items: [{ id: 'resume', label: 'Continuar', icon: '▶' }, { id: 'again', label: 'Reiniciar', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'resume', onPick: menuPick });
   }
   async function setMode(id) {
-    const m = MODES.find((x) => x.id === id) || MODES[0]; ctx.mode = m.id; ctx.modeInfo = m;
+    let m = MODES.find((x) => x.id === id) || MODES[0]; if (m.auto2 && !NET.on && MVLink.count() >= 2) m = Object.assign({}, m, { two: true, solo: false }); ctx.mode = m.id; ctx.modeInfo = m;
     P.forEach((p, k) => { if (k === 0) return; p.cpu = !(m.two && k < (m.n || 2)); p.name = p.cpu ? (cfg.cpuName ? cfg.cpuName(k) : 'MiVibra') : 'Jugador ' + (k + 1); });
     P[0].name = m.two ? 'Jugador 1' : myRec.name || 'Tú';
   }
@@ -327,7 +327,7 @@ export async function startGame(cfg) {
     if (id === 'menu') return startMenu();
     if (id === 'edit') { location.href = '../muneco/' + location.search; return; }
     if (id === 'exit') { if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); return; }
-    const m = MODES.find((x) => x.id === id); if (m && m.reto) return aReto(m.id, ctx.lvl);
+    const m = MODES.find((x) => x.id === id); if (m && m.reto) return aReto(m.id, ctx.lvl, m.de);
     if (m && m.two && !cfg.shareController && MVLink.count() < (m.n || 2) && !TOUCH && !cfg.turns) { ui.cue('Para ' + (m.n || 2) + ' jugadores conecta ' + (m.n || 2) + ' celulares con el mismo código', true); return startMenu(); }
     if (m || id === 'again') { setMode(id === 'again' ? ctx.mode : id); if (id === 'again' || NET.on || cfg.sinEntrada) begin(); else entrada(m); }
   }

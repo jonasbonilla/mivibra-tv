@@ -23,13 +23,16 @@
 #npm .dat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u)*12);width:min(100%,calc(var(--u)*560))}#npm .dat div{background:#26231F;border-radius:calc(var(--u)*22);padding:calc(var(--u)*15) calc(var(--u)*18);font-weight:600;font-size:max(11.5px,calc(var(--u)*15));color:#C9C2BA}#npm .dat b{display:block;font-size:max(20px,calc(var(--u)*32));font-weight:800;letter-spacing:-.03em;color:#F3EFEA}
 body.touch #track{bottom:calc(82px + env(safe-area-inset-bottom))}
 @media (max-aspect-ratio:1/1){#npm .velo{background:linear-gradient(0deg,rgba(13,12,11,.97) 46%,rgba(13,12,11,.3) 74%,rgba(13,12,11,0))}#npm .elige{left:5%;right:5%;width:auto;top:auto;bottom:max(24px,env(safe-area-inset-bottom));transform:none;gap:10px}#npm .elige h1{font-size:44px}#npm .bt{flex:1}#npm .est svg{width:40px}#track{height:96px;--k:1}.card{width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:20px;font-size:10.5px}.card svg{width:48px;height:44px}#track .hit{width:88px;height:88px;margin:-44px 0 0 -44px;border-radius:26px;border-width:4px}#pts .j,#pt2 .j,#racha{font-size:30px}#tema{top:calc(3.8% + 62px);left:2.8%;right:2.8%;width:auto;transform:none}#judge{left:30%;top:26%;font-size:46px;-webkit-text-stroke-width:8px}}
+body.modo2 #track,body.modo2 #tema{display:none!important}
+#seq{position:fixed;z-index:5;left:50%;bottom:7%;transform:translateX(-50%);display:none;gap:calc(var(--u)*10);max-width:94vw;flex-wrap:wrap;justify-content:center}body.juega.duelop #seq{display:flex}#seq b{width:calc(var(--u)*74);height:calc(var(--u)*74);border-radius:calc(var(--u)*22);background:rgba(13,12,11,.84);display:grid;place-items:center}#seq b.ya{opacity:.45}#seq b svg{width:72%;fill:none;stroke:#14100C;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}#vid{position:fixed;z-index:5;left:50%;top:3.8%;transform:translateX(-50%);display:none;border-radius:99px;padding:.55em 1.1em;font-weight:800;font-size:max(13px,calc(var(--u)*21));white-space:nowrap}body.juega.modo2 #vid{display:block}#vid.quieto{background:#FF6900;color:#14100C}
+body.touch #seq{bottom:calc(90px + env(safe-area-inset-bottom))}
 #file{display:none}
 </style>
 </head>
 <body>
 <input type="file" id="file" accept="audio/*">
 <div id="pts" class="jue"></div><div id="tema" class="jue osc"><div><span id="tn"></span><span id="tt"></span></div><u><i id="tb"></i></u></div><div id="racha" class="jue cero"></div><div id="pt2" class="jue"></div>
-<div id="track" class="jue osc"><div class="hit"></div><div id="cards"></div></div><div id="judge"></div>
+<div id="seq"></div><div id="vid" class="osc"></div><div id="track" class="jue osc"><div class="hit"></div><div id="cards"></div></div><div id="judge"></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script src="../mano.js"></script>
@@ -63,7 +66,7 @@ const SONGS = [
 ];
 const G = { song: null, beats: [], moves: [], idx: 0, t0: 0, score: [0, 0], combo: [0, 0], best: [0, 0], perfect: [0, 0], phase: 'idle', energy: 0, mia: null };
 const $ = (id) => document.getElementById(id), num = (n) => Math.round(n).toLocaleString('es-CO');
-const EL = { tema: 0, dos: 0, nivel: 1 }; try { const o = JSON.parse(localStorage.getItem('mv-baile') || '{}'); [['tema', 3], ['dos', 2], ['nivel', 3]].forEach(([k, n]) => { if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < n) EL[k] = o[k]; }); } catch (e) {}
+const MODOB = ['Canción', 'Estatua', 'Duelo de pasos'], EL = { tema: 0, dos: 0, nivel: 1, modo: 0 }; try { const o = JSON.parse(localStorage.getItem('mv-baile') || '{}'); [['tema', 3], ['dos', 2], ['nivel', 3], ['modo', 3]].forEach(([k, n]) => { if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < n) EL[k] = o[k]; }); } catch (e) {}
 let DJ = null, AC = null, master = null, srcNode = null;
 
 // ---------- Música MiVibra (sintetizada en vivo) ----------
@@ -117,7 +120,7 @@ function choreo(song, lvl) {
 
 // segundos que van de la canción
 const va = () => window.__bt !== undefined ? window.__bt : AC ? AC.currentTime - G.t0 : 0;
-const estrellas = (k) => { const max = Math.max(1, G.moves.length * 300); return clamp(Math.ceil(G.score[k] / max * 8), 1, 5); };
+const estrellas = (k) => { if (G.modo) return clamp(Math.ceil(G.score[k] / [0, 2400, 3000][G.modo] * 5), 1, 5); const max = Math.max(1, G.moves.length * 300); return clamp(Math.ceil(G.score[k] / max * 8), 1, 5); };
 
 // ---------- Pantallas: elegir canción, pausa y resultado ----------
 const PT = pantallas(), NOTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z"></path></svg>', MAS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>', NIVEL = ['Fácil', 'Normal', 'Difícil'];
@@ -125,19 +128,20 @@ const PANT = Object.assign(PT, {
   menu(c, pick) {
     c.lvl = EL.nivel; coloca(c, false); $('judge').classList.remove('on');
     const T = SONGS.map((x) => [x.name, x.de, x.bpm + ' BPM', x.col, NOTA]).concat([[G.mia ? G.mia.name : 'Tu canción', G.mia ? 'Tu canción, con su ritmo ya listo' : 'Desde el celular o este equipo', G.mia ? Math.round(G.mia.bpm) + ' BPM' : 'Elegir', '#F3EFEA', MAS]]);
-    PT.abre({ filas: [['atras']].concat(T.map((_, i) => ['t' + i]), [['bailar', 'dos', 'nivel']]), foco: 'bailar', atras: 'exit',
-      dib: (m) => { m.innerHTML = `<div class="velo"></div>${PT.bot('atras', 'redondo', ICO.atras, 'aria-label="Volver a GameStore"')}<section class="elige"><h1>Noche de neón</h1><p>Elige la canción. La pista cambia de color con el ritmo.</p><div class="temas">${T.map((x, i) => PT.bot('t' + i, 'tm' + (i === EL.tema ? ' sel' : ''), `<i style="background:${x[3]}">${x[4]}</i><span>${limpio(x[0])}<small>${x[1]}</small></span><em>${x[2]}</em>`)).join('')}</div><div class="fila">${PT.bot('bailar', 'bt cl', ICO.play + 'Bailar')}${PT.bot('dos', 'bt', EL.dos ? '2 jugadores' : '1 jugador')}${PT.bot('nivel', 'bt', NIVEL[EL.nivel])}</div></section>`; },
+    PT.abre({ filas: [['atras']].concat(T.map((_, i) => ['t' + i]), [['bailar', 'modo', 'dos', 'nivel']]), foco: 'bailar', atras: 'exit',
+      dib: (m) => { m.innerHTML = `<div class="velo"></div>${PT.bot('atras', 'redondo', ICO.atras, 'aria-label="Volver a GameStore"')}<section class="elige"><h1>Noche de neón</h1><p>${['Elige la canción. La pista cambia de color con el ritmo.', 'Baila mientras suena. Cuando se calle la música, quieto como estatua.', 'El guía hace los pasos y tú los repites. Cada ronda suma uno más.'][EL.modo]}</p><div class="temas">${T.map((x, i) => PT.bot('t' + i, 'tm' + (i === EL.tema ? ' sel' : ''), `<i style="background:${x[3]}">${x[4]}</i><span>${limpio(x[0])}<small>${x[1]}</small></span><em>${x[2]}</em>`)).join('')}</div><div class="fila">${PT.bot('bailar', 'bt cl', ICO.play + 'Bailar')}${PT.bot('modo', 'bt', MODOB[EL.modo])}${PT.bot('dos', 'bt', EL.dos ? '2 jugadores' : '1 jugador')}${PT.bot('nivel', 'bt', NIVEL[EL.nivel])}</div></section>`; },
       hace: (id) => {
         if (id === 'atras' || id === 'exit') return pick('exit');
         if (id === 't3' && (!G.mia || EL.tema === 3)) return tuCancion(c);
         if (id[0] === 't') { EL.tema = +id[1]; return PT.dibuja(); }
+        if (id === 'modo') { EL.modo = (EL.modo + 1) % 3; return PT.dibuja(); }
         if (id === 'dos') { EL.dos = 1 - EL.dos; return PT.dibuja(); }
         if (id === 'nivel') { EL.nivel = (EL.nivel + 1) % 3; c.lvl = EL.nivel; return PT.dibuja(); }
         if (EL.tema === 3 && !G.mia) return tuCancion(c);
         ac(); try { localStorage.setItem('mv-baile', JSON.stringify(Object.assign({}, EL, { tema: Math.min(2, EL.tema) }))); } catch (e) {}
         pick((EL.tema === 3 ? 'mia' : 's' + EL.tema) + (EL.dos ? 'd' : '')); } });
   },
-  pausa(c, pick) { PT.panel('Pausa', G.song ? G.song.name : '', [['resume', 'Continuar'], ['again', 'Empezar otra vez'], ['menu', 'Otra canción'], ['exit', 'Salir']], (id) => { if (id === 'again' || id === 'menu') { stopMusic(); G.phase = 'idle'; } if (id === 'resume') document.body.classList.add('juega'); pick(id); }); },
+  pausa(c, pick) { PT.panel('Pausa', G.song ? G.song.name : '', [['resume', 'Continuar'], ['again', 'Empezar otra vez'], ['menu', 'Otra canción'], ['exit', 'Salir']], (id) => { if (id === 'again' || id === 'menu') { stopMusic(); G.phase = 'idle'; document.body.classList.remove('modo2', 'duelop'); } if (id === 'resume') document.body.classList.add('juega'); pick(id); }); },
   fin(c, pick) {
     const w = Math.max(0, c.win), st = estrellas(w), foto = (id) => { if (id !== 'foto') return pick(id); PT.cierra(); c.foto(() => PANT.fin(c, pick)); };
     PT.panel(tituloFin(c), `${G.song.name}, nivel ${NIVEL[EL.nivel].toLowerCase()}`, [['again', 'Otra vez'], ['menu', 'Otra canción'], ['foto', 'Tomar foto'], ['exit', 'Salir']], foto, {
@@ -174,20 +178,22 @@ const ctx = await startGame({
   async start(c, mode) {
     stopMusic(); const dos = c.modeInfo && c.modeInfo.two, id = mode === 'two' ? 's1' : mode.replace(/d$/, ''); coloca(c, dos);
     let song; if (id === 'mia') { song = G.mia; if (!song) return c.menu(); } else { const S = SONGS.find((x) => x.id === id) || SONGS[0]; song = synthSong(S); song.name = S.name; song.style = S.dance; }
-    G.song = song; G.moves = choreo(song, c.lvl); G.idx = 0; G.score = [0, 0]; G.combo = [0, 0]; G.best = [0, 0]; G.perfect = [0, 0]; G.lastKey = []; $('cards').innerHTML = ''; G.dom = new Map();
+    G.modo = c.online || EN_LINEA ? 0 : EL.modo; G.vidas = [3, 3]; document.body.classList.toggle('modo2', !!G.modo); document.body.classList.toggle('duelop', G.modo === 2);
+    G.song = song; G.moves = G.modo ? [] : choreo(song, c.lvl); G.idx = 0; G.score = [0, 0]; G.combo = [0, 0]; G.best = [0, 0]; G.perfect = [0, 0]; G.lastKey = []; $('cards').innerHTML = ''; G.dom = new Map();
     document.body.classList.add('juega'); $('tn').textContent = song.name;
     c.ui.cue(c.camOf(0) ? 'Haz el paso cuando la tarjeta llegue al cuadro' : c.TOUCH ? 'Toca la flecha cuando la tarjeta llegue al cuadro' : 'Pulsa la flecha cuando la tarjeta llegue al cuadro', false, 4500);
     c.ui.touch(c.camOf(0) ? [] : [{ label: '←', key: 'ArrowLeft' }, { label: '↑', key: 'ArrowUp' }, { label: '↓', key: 'ArrowDown' }, { label: '→', key: 'ArrowRight' }]);
-    const a = ac(); G.t0 = a.currentTime + 1.6; song.play(G.t0); G.phase = 'dance'; hud(c);
+    const a = ac(); master.gain.cancelScheduledValues(0); master.gain.value = 0.8; G.t0 = a.currentTime + 1.6; song.play(G.t0); G.phase = 'dance'; if (G.modo) iniModo(c); hud(c);
   },
   update(c, dt) {
     if (G.phase !== 'dance' || !AC || c.paused) return;
-    const t = va(), beat = G.song.beat;
+    const t = va(), beat = G.song.beat; if (G.modo) { if (G.modo === 1) estatua(c, dt); else pasos(c, dt); if (t > G.song.dur - 0.5 && G.phase === 'dance') { G.song.stop(); G.t0 = AC.currentTime + 0.3; G.song.play(G.t0); } }
     G.beat = t / beat; G.bar = Math.floor((t - (G.song.off || 0)) / (beat * 4)); G.energy = lerp(G.energy, G.song.energy(G.bar) / 2, 0.05);
     // calificar con la cámara: el mejor momento de la segunda mitad del paso
     G.moves.forEach((mv) => { if (t < mv.t - beat * 0.3 || t > mv.t + mv.len) return; for (let k = 0; k < 2; k++) { if (c.P[k].cpu || !c.camOf(k) || mv.res[k]) continue; const B = c.body(k); if (!B.ok) continue;
       const d = (a, b) => { let x = Math.abs(a - b) % 360; return x > 180 ? 360 - x : x; }, M = MOVES[mv.m], s = 1 - (d(B.arm('r'), M.R) + d(B.arm('l'), M.L)) / 180; mv.best[k] = Math.max(mv.best[k], s); } });
     G.moves.forEach((mv) => { if (t > mv.t + mv.len * 0.75) for (let k = 0; k < 2; k++) if (!mv.res[k] && !c.P[k].cpu && (c.camOf(k) || t > mv.t + 0.35 * beat * 2)) judge(c, k, mv, c.camOf(k) ? (mv.best[k] > 0.8 ? 2 : mv.best[k] > 0.62 ? 1 : 0) : 0); });
+    if (G.modo) { if (G.phase === 'dance') hud(c); return; }
     // fin de la canción
     if (t > G.song.dur - (G.song.off || 0) + 0.5 || t > (G.moves.length ? G.moves[G.moves.length - 1].t + 4 * beat : 0) && G.idx >= G.moves.length) finish(c);
     else { drawTrack(c, t); hud(c); }
@@ -198,12 +204,12 @@ const ctx = await startGame({
   },
   pose(c, k, av, dt) {
     c.clip(k, 'Idle');
-    const bai = G.phase === 'dance' && c.state === 'play', bpm = bai ? G.song.bpm : 114, t = bai ? Math.max(0, va()) : c.now / 1000, est = (bai && G.song.style) || 'disco';
+    const bai = G.phase === 'dance' && c.state === 'play', bpm = bai ? G.song.bpm : 114, t = bai ? Math.max(0, G.fijo ?? va()) : c.now / 1000, est = (bai && G.song.style) || 'disco';
     const guia = c.P[k].cpu, conCam = !guia && c.camOf(k);
     dance(av, t + (k === 1 ? 0.03 : 0), bai ? est : k ? 'salsa' : 'disco', 0.9, bpm); if (!bai) return;
     if (conCam) { c.mirror(k, { arms: 1, spine: 0.9, head: 1, legs: 1 }); return; }
     // los bailarines muestran el paso de la tarjeta, como en un espejo; tu avatar, sin cámara, hace el que marcaste
-    const M = guia ? (currentMove(t) ? MOVES[currentMove(t).m] : null) : G.lastKey[k] ? MOVES[G.lastKey[k]] : null; if (!M) return;
+    const M = G.modo === 2 ? (guia ? (G.pd.f === 'muestra' && G.pd.on ? MOVES[G.pd.s[G.pd.i]] : null) : G.lastKey[k] ? MOVES[G.lastKey[k]] : null) : guia ? (currentMove(t) ? MOVES[currentMove(t).m] : null) : G.lastKey[k] ? MOVES[G.lastKey[k]] : null; if (!M) return;
     const rad = (a) => a * Math.PI / 180, bob = Math.sin(t * bpm / 60 * Math.PI) * 0.04;
     c.arm(k, 'left', [Math.cos(rad(M.R)), Math.sin(rad(M.R)) + bob, 0.18]); c.arm(k, 'right', [Math.cos(rad(M.L)), Math.sin(rad(M.L)) + bob, 0.18]);
   },
@@ -226,7 +232,7 @@ function tuCancion(c) {
 
 function currentMove(t) { let m = null; for (const mv of G.moves) { if (mv.t - G.song.beat * 0.5 <= t) m = mv; else break; } return m; }
 function pressMove(c, k, key) {
-  if (c.P[k].cpu) return; const t = va(), beat = G.song.beat;
+  if (c.P[k].cpu) return; if (G.modo) return teclaModo(c, k, key); const t = va(), beat = G.song.beat;
   const mv = G.moves.find((m) => !m.res[k] && Math.abs(m.t - t) < beat * 0.6); const hit = Object.keys(MOVES).find((n) => MOVES[n].key === key); if (hit) { G.lastKey[k] = hit; setTimeout(() => { if (G.lastKey[k] === hit) G.lastKey[k] = null; }, 600); }
   if (!mv) return; if (MOVES[mv.m].key !== key) return judge(c, k, mv, 0);
   const e = Math.abs(mv.t - t) / beat; judge(c, k, mv, e < 0.22 ? 2 : e < 0.45 ? 1 : 0);
@@ -256,12 +262,44 @@ function drawTrack(c, t) {
 function hud(c) {
   const dos = !c.P[1].cpu, F = G.fin || (G.fin = {}), pon = (id, h) => { if (F[id] !== h) { F[id] = h; $(id).innerHTML = h; } };
   pon('pts', `<div class="j">${dos ? `<small>${limpio(c.P[0].name)} · x${G.combo[0]}</small>` : ''}${num(G.score[0])}</div>`); if (dos) pon('pt2', `<div class="j"><small>${limpio(c.P[1].name)} · x${G.combo[1]}</small>${num(G.score[1])}</div>`);
-  pon('racha', `x${G.combo[0]}<small>racha</small>`); $('racha').classList.toggle('cero', G.combo[0] < 2);
+  pon('racha', `x${G.combo[0]}<small>racha</small>`); $('racha').classList.toggle('cero', G.combo[0] < 2); if (G.modo) { const co = (n) => '●'.repeat(Math.max(0, n)) + '○'.repeat(3 - Math.max(0, n)); $('vid').textContent = (G.modo === 1 ? (G.es.f === 'baila' ? '¡A bailar!' : '¡Estatua!') + ' · ronda ' + Math.min(8, G.es.r + 1) + ' de 8' : (G.pd.f === 'muestra' ? 'Mira los pasos' : 'Te toca' + (dos ? ', ' + limpio(c.P[G.pd.k].name) : '')) + ' · ' + G.pd.s.length + (G.pd.s.length === 1 ? ' paso' : ' pasos')) + ' · ' + co(G.vidas[0]) + (dos ? '  ' + co(G.vidas[1]) : ''); $('vid').classList.toggle('quieto', G.modo === 1 && G.es.f !== 'baila'); }
   const t = Math.max(0, va()), q = Math.max(0, G.song.dur - t); pon('tt', Math.floor(q / 60) + ':' + String(Math.floor(q % 60)).padStart(2, '0')); $('tb').style.width = clamp(t / G.song.dur * 100, 0, 100).toFixed(1) + '%';
 }
-function stopMusic() { if (G.song) G.song.stop(); }
+// ---------- Estatua: baila mientras suena; en silencio, quieto ----------
+const EN_LINEA = !!(window.MVNet && window.MVNet.on), viva = (c, k) => !c.P[k].cpu && G.vidas[k] > 0;
+function iniModo(c) { G.fijo = undefined; G.es = { f: 'baila', t: -1.6, d: rnd(6, 9), r: 0, en: [0, 0], ok: [1, 1] }; G.pd = { s: [], i: -1, t: -2, f: 'muestra', k: 0, on: false }; $('seq').innerHTML = ''; c.ui.cue(['', c.camOf(0) ? 'Baila con ganas. Cuando se calle, no te muevas' : 'Oprime flechas para bailar. Cuando se calle, suelta todo', c.camOf(0) ? 'Mira los pasos y repítelos con tus brazos' : 'Mira los pasos y repítelos con las flechas'][G.modo], true, 4500); if (G.modo === 2) sigPaso(c); }
+const calla = (v) => { const t = AC.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(v ? 0 : 0.8, t, 0.03); };
+function movio(c, k) { const e = G.es; if (e.ok[k] === 0 || !viva(c, k)) return; e.ok[k] = 0; G.vidas[k]--; G.combo[k] = 0; const a = c.P[k].av.scene.position; c.FX.pop(a.x, 2, a.z, '¡TE MOVISTE!', '#FF2EA8', 0.7); c.sfx.play('error'); c.FX.shake(0.25); c.say(k, '¡Te moviste!', false); }
+function estatua(c, dt) {
+  const e = G.es; e.t += dt; if (e.t < 0) return;
+  for (let k = 0; k < 2; k++) { if (!viva(c, k)) continue; const cam = c.camOf(k), B = cam ? c.body(k) : null, m = cam ? Math.max(B.wr.l.sp, B.wr.r.sp) + B.stepRate * 0.6 : 0;
+    if (e.f === 'baila') { e.en[k] = lerp(e.en[k], cam ? clamp(m / 4, 0, 1) : 0, 1 - Math.exp(-dt * (cam ? 4 : 1.1))); G.score[k] += e.en[k] * dt * 55 * (1 + e.r * 0.08); }
+    else if (e.t > (cam ? 0.75 : 0.45)) { if (m > [2.6, 1.9, 1.35][c.lvl]) { e.mal = e.mal || [0, 0]; e.mal[k] += dt; if (e.mal[k] > 0.12) movio(c, k); } } }
+  if (e.t < e.d) return;
+  if (e.f === 'baila') { e.f = 'quieto'; e.t = 0; e.d = rnd(2.4, 3.6) + c.lvl * 0.4; e.ok = [1, 1]; e.mal = [0, 0]; G.fijo = va(); calla(true); c.ui.big('¡ESTATUA!', '', 1100); c.sfx.play('campana', 0.5); }
+  else { for (let k = 0; k < 2; k++) if (viva(c, k) && e.ok[k]) { G.combo[k]++; G.best[k] = Math.max(G.best[k], G.combo[k]); G.perfect[k]++; const n = 100 + G.combo[k] * 20; G.score[k] += n; const a = c.P[k].av.scene.position; c.FX.pop(a.x, 2.1, a.z, '¡COMO PIEDRA! +' + n, '#7CFF4D', 0.7); c.FX.stars([a.x, 1.5, a.z], 6); } e.r++; e.f = 'baila'; e.t = 0; e.d = rnd(3.5, 7.5) - c.lvl * 0.5; G.fijo = undefined; calla(false); if (e.r >= 8 || ![0, 1].some((k) => viva(c, k))) finish(c); }
+}
+// ---------- Duelo de pasos: el guía muestra una serie que crece y tú la repites ----------
+function sigPaso(c) { const p = G.pd; let m; do m = EASY[(Math.random() * EASY.length) | 0]; while (p.s.length > 1 && m === p.s[p.s.length - 1] && m === p.s[p.s.length - 2]); p.s.push(m); muestra(c); }
+function muestra(c) { const p = G.pd; p.f = 'muestra'; p.i = -1; p.t = -0.9; p.on = false; p.k = c.P[1].cpu ? 0 : [0, 1].filter((k) => viva(c, k))[0] ?? 0; cartas(); }
+function cartas(n = -1) { const p = G.pd; $('seq').innerHTML = p.s.map((m, i) => (p.f === 'muestra' ? i <= p.i : i < n) ? `<b class="${p.f === 'muestra' && i < p.i ? 'ya' : ''}" style="background:${MOVES[m].col}">${figura(MOVES[m])}</b>` : '<b></b>').join(''); }
+function pasos(c, dt) {
+  const p = G.pd, D = [0.95, 0.78, 0.62][c.lvl]; p.t += dt; if (p.f === 'muestra') { if (p.t < 0) return; const i = Math.floor(p.t / D); p.on = p.t % D < D * 0.82; if (i >= p.s.length) { p.f = 'toca'; p.i = 0; p.t = 0; p.on = false; cartas(0); c.ui.big(c.P[1].cpu ? '¡Te toca!' : '¡' + c.P[p.k].name + '!', '', 700); c.BODY.forEach((b) => (b.ev = {})); return; } if (i !== p.i) { p.i = i; cartas(); c.sfx.play('ritmo', 0.6); } return; }
+  if (p.f !== 'toca') return; if (c.camOf(p.k) && p.t > 0.35) { const B = c.body(p.k); if (B.ok) { const d = (a, b) => { const x = Math.abs(a - b) % 360; return x > 180 ? 360 - x : x; }, nota = (m) => 1 - (d(B.arm('r'), MOVES[m].R) + d(B.arm('l'), MOVES[m].L)) / 180, q = nota(p.s[p.i]); p.h = q > 0.72 ? (p.h || 0) + dt : 0; if (p.h > 0.16) { p.h = 0; return bienPaso(c, p.s[p.i]); } } }
+  if (p.t > [4.2, 3.4, 2.7][c.lvl]) malPaso(c, '¡Muy lento!');
+}
+function bienPaso(c, m) { const p = G.pd, k = p.k; G.lastKey[k] = m; setTimeout(() => { if (G.lastKey[k] === m) G.lastKey[k] = null; }, 450); p.i++; p.t = 0; cartas(p.i); c.sfx.play('ok', 0.8); G.score[k] += 20; if (p.i < p.s.length) return;
+  const n = p.s.length * 30, a = c.P[k].av.scene.position; G.score[k] += n; G.combo[k]++; G.best[k] = Math.max(G.best[k], p.s.length); G.perfect[k]++; c.FX.pop(a.x, 2.1, a.z, '¡TODOS! +' + n, '#7CFF4D', 0.75); c.FX.stars([a.x, 1.5, a.z], 7); if (p.s.length % 4 === 0) { c.crowd('aplausos'); c.FX.confetti([0, 4, 0], false, 2); } p.f = 'espera'; turnoPasos(c, true); }
+function malPaso(c, txt) { const p = G.pd, k = p.k, a = c.P[k].av.scene.position; G.vidas[k]--; G.combo[k] = 0; c.FX.pop(a.x, 2, a.z, txt, '#FF2EA8', 0.7); c.sfx.play('error'); p.f = 'espera'; turnoPasos(c, false); }
+/** Con dos jugadores los dos repiten la misma serie; después crece */
+function turnoPasos(c, ok) { const s = G.song; setTimeout(function va2() { if (G.phase !== 'dance' || G.song !== s || G.modo !== 2) return; if (c.paused) return setTimeout(va2, 200); const p = G.pd; if (![0, 1].some((k) => viva(c, k))) return finish(c); if (p.k === 0 && viva(c, 1)) { p.k = 1; p.f = 'toca'; p.i = 0; p.t = 0; cartas(0); c.ui.big('¡' + c.P[1].name + '!', '', 700); return; } if (p.s.length >= 14 && ok) return finish(c); if (ok || !c.P[1].cpu) sigPaso(c); else muestra(c); }, 900); }
+function teclaModo(c, k, key) {
+  if (G.modo === 1) { if (!viva(c, k) || !/^Arrow/.test(key)) return; const e = G.es; if (e.f === 'baila') { const hit = Object.keys(MOVES).find((n) => MOVES[n].key === key); G.lastKey[k] = hit; e.en[k] = Math.min(1, e.en[k] + 0.3); } else if (e.t > 0.45) movio(c, k); return; }
+  const p = G.pd; if (p.f !== 'toca' || (k !== p.k && c.camOf(0))) return; const m = EASY.find((n) => MOVES[n].key === key); if (!m) return; if (m === p.s[p.i]) bienPaso(c, m); else malPaso(c, '¡Ese no era!');
+}
+function stopMusic() { G.fijo = undefined; if (master) { master.gain.cancelScheduledValues(0); master.gain.value = 0.8; } if (G.song) G.song.stop(); }
 function finish(c) {
-  if (G.phase !== 'dance') return; G.phase = 'done'; stopMusic(); document.body.classList.remove('juega');
+  if (G.phase !== 'dance') return; G.phase = 'done'; stopMusic(); document.body.classList.remove('juega', 'modo2', 'duelop');
   const dos = !c.P[1].cpu, w = dos && G.score[1] > G.score[0] ? 1 : 0; c.win = w;
   c.end(w, tituloFin(c), num(G.score[w]) + ' puntos');
 }

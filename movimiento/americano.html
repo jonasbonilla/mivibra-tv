@@ -33,7 +33,7 @@ const ctx = await startGame({
   id: 'americano', title: 'Fútbol americano', alFinal: (c, w) => { const k = Math.max(0, w); c.P.forEach((p, i) => { p.av.scene.position.set(i === k ? 0 : 2.6, 0, QBZ - (i === k ? 0 : 1.2)); p.av.scene.rotation.y = 0; }); }, titulo: 'Mariscal de campo', lema: 'Cinco jugadas para llegar a la zona. Suelta el pase antes de que te tumben.', kicker: 'MIVIBRA MOVIMIENTO · ESTADIO', loading: 'Pintando las yardas…', fov: 52,
   sub: 'Reto del mariscal: 5 jugadas cada uno. Pase 3, pase largo 5, touchdown 7.', turns: true, startSound: 'silbato',
   how: 'Apunta con el brazo hacia un lado y lanza el balón hacia adelante (como un pase).',
-  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
+  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }, { id: 'esquiva', label: 'Esquiva la defensa', icon: '★', reto: true }, { id: 'patada', label: 'Patada larga', icon: '★', reto: true }],
   orbit: { c: [0, 2, 0], r: 30, y: 14 },
   onSound(c) { c.amb('estadio-ambiente', 0.22); },
   async scene(c0) {

@@ -179,17 +179,21 @@ const G = { state: 'load', mode: 'cpu', lvl: 1, sc: [0, 0], server: 0, serveN: 0
 const B = { p: new THREE.Vector3(0, 1.1, 1.3), v: new THREE.Vector3(), live: false, held: true };
 const PADS = [{ x: 0.2, y: 1.0, vx: 0, tx: 0.2, smash: 0, hand: 'right' }, { x: -0.2, y: 1.0, vx: 0, tx: -0.2, hand: 'right' }];
 const LVL = [{ name: 'Fácil', sp: 1.5, err: 0.18, react: 0.32, pace: 0.85 }, { name: 'Normal', sp: 2.3, err: 0.1, react: 0.22, pace: 1 }, { name: 'Difícil', sp: 3.4, err: 0.05, react: 0.14, pace: 1.15 }];
-const GRAV = 7.5;          // un poco menos que la real: deja tiempo de reaccionar con la cámara del celular
+let GRAV = 7.5;          // un poco menos que la real: deja tiempo de reaccionar con la cámara del celular
 const PZ = HALF + 0.32;    // plano donde golpea cada raqueta
 // ¿quién controla cada lado? 'cam' (celular), 'key' (control) o 'cpu'
 function ctl(side) { if (G.auto) return 'cpu'; if (side === 1) return G.mode === 'two' ? 'cam' : 'cpu'; return MVLink.fresh(0) ? 'cam' : 'key'; }
 function slotOf(side) { return side; }
 
 // Golpe: calcula la velocidad para que la bola caiga en (tx, tz) pasando la red
+// Bola loca: cada tres golpes cambia el efecto
+const LOCA = [['¡NORMAL!', {}], ['¡GIGANTE!', { r: 3 }], ['¡RAYO!', { s: 1.28 }], ['¡LUNA!', { g: 4.4 }], ['¡CURVA!', { c: 1 }], ['¡FANTASMA!', { f: 1 }], ['¡CHIQUITICA!', { r: 0.6, s: 0.92 }]];
+function efecto() { if (!G.loca) { G.ef = {}; GRAV = 7.5; B.cx = 0; return; } if (G.rally % 3 === 0 || !G.ef) { let n; do n = 1 + (Math.random() * (LOCA.length - 1)) | 0; while (n === G.en); G.en = n; G.ef = LOCA[n][1]; FXC.pop(0, TH + 0.75, 0, LOCA[n][0], ['', '#FF9A3D', '#FFE600', '#B9A5FF', '#7CFF4D', '#ffffff', '#00E5FF'][n], 0.6); } GRAV = G.ef.g || 7.5; B.cx = G.ef.c ? (Math.random() < 0.5 ? -1 : 1) * rnd(1.4, 2.4) : 0; }
 function shot(fromSide, tx, tz, speed) {
+  efecto(); speed *= G.ef.s || 1;
   const p = B.p, dist = Math.hypot(tx - p.x, tz - p.z); let T = dist / speed;
   for (let k = 0; k < 12; k++) {
-    const vx = (tx - p.x) / T, vz = (tz - p.z) / T, vy = (TH + BR - p.y + 0.5 * GRAV * T * T) / T;
+    const vx = (tx - p.x) / T - 0.5 * (B.cx || 0) * T, vz = (tz - p.z) / T, vy = (TH + BR - p.y + 0.5 * GRAV * T * T) / T;
     const tn = (0 - p.z) / vz, yn = p.y + vy * tn - 0.5 * GRAV * tn * tn;
     if (yn > TH + NH + 0.06 || k === 11) { B.v.set(vx, vy, vz); break; }
     T *= 1.12;
@@ -284,19 +288,19 @@ function stickDraw() {
 function predictX(side) {
   // dónde cruzará la bola el plano de golpe de este lado (aprox., con el rebote en la mesa)
   const p = B.p.clone(), v = B.v.clone(), zt = side === 0 ? PZ : -PZ; let bounced = G.bounces[side] > 0;
-  for (let i = 0; i < 240; i++) { const dt = 1 / 120; v.y -= GRAV * dt; p.addScaledVector(v, dt); if (!bounced && p.y < TH + BR && Math.abs(p.z) < HALF && Math.abs(p.x) < TW / 2 && v.y < 0) { v.y = -v.y * 0.86; bounced = true; } if ((side === 0 && p.z >= zt) || (side === 1 && p.z <= zt)) break; }
+  for (let i = 0; i < 240; i++) { const dt = 1 / 120; v.y -= GRAV * dt; if (!bounced) v.x += (B.cx || 0) * dt; p.addScaledVector(v, dt); if (!bounced && p.y < TH + BR && Math.abs(p.z) < HALF && Math.abs(p.x) < TW / 2 && v.y < 0) { v.y = -v.y * 0.86; bounced = true; } if ((side === 0 && p.z >= zt) || (side === 1 && p.z <= zt)) break; }
   return p.x;
 }
 function physics(dt) {
   if (!B.live) return;
   const p = B.p, v = B.v, oz = p.z;
-  v.y -= GRAV * dt; p.addScaledVector(v, dt);
+  v.y -= GRAV * dt; v.x += (B.cx || 0) * dt; p.addScaledVector(v, dt);
   // red
   if ((oz > 0) !== (p.z > 0) && p.y < TH + NH + BR && Math.abs(p.x) < TW / 2 + 0.15) { p.z = oz > 0 ? 0.03 : -0.03; v.z *= -0.15; v.x *= 0.3; v.y = Math.min(v.y, 0.3); SND.play('net'); }
   // mesa
   if (p.y < TH + BR && v.y < 0 && Math.abs(p.x) < TW / 2 && Math.abs(p.z) < HALF && p.y > TH - 0.05) {
     p.y = TH + BR; v.y = -v.y * 0.86; v.x *= 0.97; v.z *= 0.97; SND.play('tab', 0.9, rnd(0.95, 1.08)); FXC.ring(p.x, TH + 0.005, p.z, '#ffffff', 0.18);
-    const side = p.z > 0 ? 0 : 1; G.bounces[side]++;
+    B.cx = 0; const side = p.z > 0 ? 0 : 1; G.bounces[side]++;
     if (side === G.last) return point(1 - side, 'Rebotó en su propio lado');
     if (G.bounces[side] >= 2) return point(1 - side, 'Dos botes');
   }
@@ -310,7 +314,7 @@ function physics(dt) {
   // golpes: cuando la bola llega al plano de golpe del que la recibe (y ya botó en su lado)
   const recv = 1 - G.last, zt = recv === 0 ? PZ : -PZ;
   if (G.bounces[recv] === 1 && ((recv === 0 && oz < zt && p.z >= zt) || (recv === 1 && oz > zt && p.z <= zt))) {
-    const P = PADS[recv], reach = ctl(recv) === 'cam' ? 0.42 : 0.34;
+    const P = PADS[recv], reach = (ctl(recv) === 'cam' ? 0.42 : 0.34) + (G.ef && G.ef.r > 1 ? 0.1 : 0);
     if (Math.abs(P.x - p.x) < reach) {
       const c = ctl(recv);
       // la dirección sale de dónde golpea la raqueta: con el borde se va cruzada
@@ -375,9 +379,9 @@ function placeScene(dt, now) {
   });
   // la bola en la mano de quien saca
   if (B.held) { const s = G.server, P = PADS[s]; B.p.set(P.x + (s === 0 ? -0.08 : 0.08), TH + 0.25 + Math.abs(Math.sin(now / 300)) * 0.12, (s === 0 ? 1 : -1) * (HALF + 0.1)); }
-  ball.position.copy(B.p); ball.visible = G.state === 'play';
-  ballSh.visible = ball.visible; const onT = Math.abs(B.p.x) < TW / 2 && Math.abs(B.p.z) < HALF; ballSh.position.set(B.p.x, (onT ? TH : 0) + 0.006, B.p.z); ballSh.material.opacity = clamp(0.4 - (B.p.y - (onT ? TH : 0)) * 0.3, 0.08, 0.4);
-  for (let i = TRAIL.length - 1; i > 0; i--) TRAIL[i].position.copy(TRAIL[i - 1].position); TRAIL[0].position.copy(B.p); TRAIL.forEach((m) => (m.visible = B.live));
+  ball.position.copy(B.p); { const e = G.loca && B.live && G.ef ? G.ef : {}; ball.scale.setScalar(lerp(ball.scale.x, e.r || 1, 0.2)); ball.visible = G.state === 'play' && !(e.f && Math.abs(B.p.z) < 0.55); }
+  ballSh.visible = G.state === 'play'; const onT = Math.abs(B.p.x) < TW / 2 && Math.abs(B.p.z) < HALF; ballSh.position.set(B.p.x, (onT ? TH : 0) + 0.006, B.p.z); ballSh.material.opacity = clamp(0.4 - (B.p.y - (onT ? TH : 0)) * 0.3, 0.08, 0.4);
+  for (let i = TRAIL.length - 1; i > 0; i--) TRAIL[i].position.copy(TRAIL[i - 1].position); TRAIL[0].position.copy(B.p); TRAIL.forEach((m) => (m.visible = B.live && ball.visible));
 }
 // cámara: detrás de ti, siguiendo un poco la bola
 const cP = new THREE.Vector3(0, 2.5, 3.9), cL = new THREE.Vector3(0, 0.7, -0.8), tP = new THREE.Vector3(), tL = new THREE.Vector3();
@@ -391,10 +395,12 @@ function camera(dt) {
 }
 
 // ---------- Menús con la mano (como el Kinect) ----------
+// Minijuego aparte (retos.html)
+const EN_LINEA = !!(window.MVNet && window.MVNet.on), aPared = () => { const p = new URLSearchParams(location.search); p.set('m', 'pared'); p.set('lvl', G.lvl); if (MVLink.count() >= 2) p.set('n', 2); location.href = '../retos/?' + p; };
 function startMenu() {
   G.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); $('keys').classList.remove('on'); const n = MVLink.count();
   MVHand.menu({ inicio: true, title: 'Tenis de mesa', sub: 'Pon el celular a 2 o 3 metros y mueve la mano con la que juegas: la raqueta la sigue.',
-    items: [{ id: 'cpu', label: 'Jugar contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔' }, { id: 'lvl', label: LVL[G.lvl].name + ' · a ' + G.winTo + ' puntos', icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
+    items: [{ id: 'cpu', label: 'Jugar contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔' }, ...(EN_LINEA ? [] : [{ id: 'loca', label: 'Bola loca', icon: '★' }, { id: 'pared', label: 'Contra la pared', icon: '★' }]), { id: 'lvl', label: LVL[G.lvl].name + ' · a ' + G.winTo + ' puntos', icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
 }
 function pause() {
   if (G.state === 'menu' || G.state === 'end' || MVHand.open) return; G.paused = true;
@@ -433,6 +439,8 @@ function menuPick(id) {
   if (id === 'resume') return;
   if (id === 'lvl') { const o = [[0, 5], [1, 11], [2, 11], [2, 21]], i = o.findIndex(([l, w]) => l === G.lvl && w === G.winTo); [G.lvl, G.winTo] = o[(i + 1) % o.length]; return startMenu(); }
   if (id === 'pts') { G.winTo = G.winTo === 11 ? 5 : G.winTo === 5 ? 21 : 11; return startMenu(); }
+  if (id === 'pared') return aPared();
+  if (id === 'loca') { G.loca = true; id = MVLink.count() >= 2 ? 'two' : 'cpu'; } else if (id === 'cpu' || id === 'two') G.loca = false;
   if (id === 'two' && MVLink.count() < 2) { cue('Para 2 jugadores conecta 2 celulares con el mismo código', true); return startMenu(); }
   if (id === 'menu') { G.win = -1; return startMenu(); }
   if (id === 'cpu' || id === 'two' || id === 'again') {
@@ -443,7 +451,7 @@ function menuPick(id) {
       MVLink.players.forEach((p, k) => { if (p) MVLink.say(k < 2 ? (G.mode === 'two' ? 'Eres ' + SIDES[k].name + (k === 0 ? ' (cerca)' : ' (al fondo)') : 'Mueve la mano: la raqueta te sigue') : 'Esta partida es de 2', true, k); });
       newPoint(); };
       if (id === 'again') return ya(); SND.play('cheer', 0.6); G.state = 'menu';
-      CINE.entrada({ c: [0, 0.8, 0], r: 4.6, y: 2.4, kicker: G.mode === 'two' ? '2 jugadores' : 'Contra MiVibra', titulo: 'Furia de mesa', lema: 'La bola no espera. Tu muñeca tampoco.', todos: SIDES, jugadores: SIDES.map((p, k) => ({ av: p.av, nombre: p.name, color: k ? '#8E5CF7' : '#FF6A3D', sub: k && G.mode === 'cpu' ? 'Nivel ' + LVL[G.lvl].name.toLowerCase() : 'Listo para ganar' })), limita: (p) => { p.y = Math.max(p.y, 1.4); }, sfx: (t) => { if (t === 'retrato') SND.play('cheer', 0.5); }, fin: ya });
+      CINE.entrada({ c: [0, 0.8, 0], r: 4.6, y: 2.4, kicker: G.loca ? 'Bola loca' : G.mode === 'two' ? '2 jugadores' : 'Contra MiVibra', titulo: G.loca ? 'Efecto sorpresa' : 'Furia de mesa', lema: 'La bola no espera. Tu muñeca tampoco.', todos: SIDES, jugadores: SIDES.map((p, k) => ({ av: p.av, nombre: p.name, color: k ? '#8E5CF7' : '#FF6A3D', sub: k && G.mode === 'cpu' ? 'Nivel ' + LVL[G.lvl].name.toLowerCase() : 'Listo para ganar' })), limita: (p) => { p.y = Math.max(p.y, 1.4); }, sfx: (t) => { if (t === 'retrato') SND.play('cheer', 0.5); }, fin: ya });
     });
     return;
   }

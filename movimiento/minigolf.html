@@ -102,7 +102,7 @@ const ctx = await startGame({
   sub: '20 hoyos con rampas, plataformas que giran y agua. Por turnos: gana quien use menos golpes.', turns: true, startSound: 'aplausos', ambient: ['aplausos', 'aves'],
   how: 'Balancea los brazos juntos como con un putter: más largo y rápido = más fuerza. Inclínate a los lados para apuntar.',
   credit: 'Hoyos y física: Open Golf (MIT) · árboles: Kenney (CC0) · avatares MiVibra',
-  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }, { id: 'three', label: '3 jugadores', icon: '3', two: true, n: 3 }, { id: 'four', label: '4 jugadores', icon: '4', two: true, n: 4 }],
+  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }, { id: 'three', label: '3 jugadores', icon: '3', two: true, n: 3 }, { id: 'four', label: '4 jugadores', icon: '4', two: true, n: 4 }, { id: 'uno', label: 'Hoyo en uno', icon: '★', auto2: true, solo: true }, { id: 'reloj', label: 'Contra el reloj', icon: '★', solo: true, local: true }],
   orbit: { c: [0, 0, -3], r: 9, y: 5 },
   floorY: () => G.footY || 0,
   onSound(c) { c.amb('aves', 0.15); },
@@ -119,7 +119,7 @@ const ctx = await startGame({
   },
   setup(c) { c.P.forEach((p, k) => { const pt = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 5), E.mat('#c9d1dc')); sh.position.y = -0.3; const hd = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.14), E.mat('#2b2b45')); hd.position.y = -0.61; pt.add(sh, hd); c.hold(k, 'left', pt); }); },
   async start(c, mode) {
-    G.np = { cpu: 2, two: 2, three: 3, four: 4 }[mode] || 2;
+    G.np = { cpu: 2, two: 2, three: 3, four: 4 }[mode] || 2; G.m = mode === 'uno' || mode === 'reloj' ? mode : ''; if (G.m) G.np = G.m === 'uno' && c.modeInfo.two ? 2 : 1; G.pts = [0, 0]; G.hechos = 0; G.seg = 75; G.corre = false;
     c.P.forEach((p, k) => { p.av.scene.visible = k < G.np; });
     G.phase = 'menu2'; G.ball = null; G.netShot = G.netRes = null;
     let co;
@@ -128,12 +128,14 @@ const ctx = await startGame({
       if (c.online.seat === 0) { co = await pickCourse(c); if (!co) { c.online.send({ t: 'bye' }); return c.pick('exit'); } c.online.send({ t: 'course', id: co.id }); }
       else { MVHand.menu({ kicker: 'PARTIDA EN LÍNEA', title: c.online.rival + ' está eligiendo el recorrido…', items: [{ id: 'x', label: 'Esperar', icon: '⏳' }], onPick: () => {} });
         co = await new Promise((ok) => { G.wantCourse = (id) => ok(COURSES.find((x) => x.id === id) || COURSES[0]); if (G.gotCourse) G.wantCourse(G.gotCourse); }); G.gotCourse = null; MVHand.close(); }
-    } else co = await pickCourse(c);
+    } else if (G.m) co = { id: G.m, name: '', holes: G.m === 'uno' ? [0, 6, 1, 2, 4] : [0, 6, 1, 2, 17, 4, 7, 11, 0, 6, 1, 2] };
+    else co = await pickCourse(c);
     if (!co) return c.menu();
     G.course = co; G.ci = 0; G.strokes = [[], [], [], []]; startHole(c);
   },
   update(c, dt) {
-    G.t += dt; if (!G.H || G.phase === 'load') return;
+    G.t += dt; if (G.corre && G.phase !== 'load' && G.phase !== 'intro') { const a = Math.ceil(G.seg); G.seg -= dt; if (Math.ceil(G.seg) !== a) { hud(c); if (G.seg < 5 && G.seg > 0) c.sfx.play('click', 0.8); } if (G.seg <= 0) { G.seg = 0; G.corre = false; G.phase = 'fin'; c.sfx.play('campana'); c.ui.big('¡Tiempo!', G.hechos + ' hoyos', 1400); return void setTimeout(() => finModo(c), 1400); } }
+    if (!G.H || G.phase === 'load') return;
     animateMovers(G.H.movers, G.t); G.H.root.updateMatrixWorld(true); G.ph.updateDyn(dt);
     if (!G.ball) return;
     const k = G.turn, p = c.P[k];
@@ -203,16 +205,26 @@ const ctx = await startGame({
     else if (d.t === 'shot') G.netShot = d;
     else if (d.t === 'res') { if (G.ball && d.ci === G.ci && d.turn === G.turn) G.netRes = d; }
   },
-  photoSub: () => G.np ? [...Array(G.np).keys()].map(tot).join(' – ') + ' golpes' : '',
+  endTitle: () => (G.m === 'uno' && G.np < 2 ? G.pts[0] + ' puntos' : G.m === 'reloj' ? G.hechos + ' hoyos' : ctx.win >= 0 ? ctx.P[ctx.win].name + ' gana' : '¡Buen juego!'),
+  photoSub: () => G.m ? (G.m === 'uno' ? G.pts[0] + ' puntos' : G.hechos + ' hoyos') : G.np ? [...Array(G.np).keys()].map(tot).join(' – ') + ' golpes' : '',
 });
-window.MG = { G, shoot: (p) => shoot(ctx, p), go: (ci) => { G.ci = ci; G.ball = null; return startHole(ctx); } };   // para pruebas y videos
+window.MG = { G, sp: speedOf, DT, shoot: (p) => shoot(ctx, p), go: (ci) => { G.ci = ci; G.ball = null; return startHole(ctx); } };   // para pruebas y videos
 ctx.ui.touch([{ label: '◀', key: 'ArrowLeft' }, { label: '▶', key: 'ArrowRight' }]);
 
 // ---------- Turnos ----------
 function tot(k) { return G.strokes[k].reduce((a, b) => a + (b || 0), 0); }
 function hud(c) { const k = G.turn, n = G.strokes[k][G.ci] || 0;
+  if (G.m === 'uno') { let q = ''; for (let j = 0; j < G.np; j++) q += c.ui.pl(j, G.pts[j]); return c.ui.score(q + `<span class="tag">Hoyo ${G.ci + 1}/5 · tiro ${Math.min(3, n + 1)} de 3${G.np > 1 ? ' · ' + c.P[k].name : ' · meta ' + METAS.uno[c.lvl]}</span>`); }
+  if (G.m === 'reloj') return c.ui.score(c.ui.pl(0, G.hechos) + `<span class="tag">hoyos · ${Math.ceil(G.seg)} s · meta ${METAS.reloj[c.lvl]}</span>`);
   let h = ''; for (let j = 0; j < G.np; j++) h += c.ui.pl(j, tot(j));
   c.ui.score(h + `<span class="tag">Hoyo ${G.ci + 1}/${G.course.holes.length} · par ${G.par}</span><span class="tag">Juega ${c.P[k].name} · golpes ${n}</span>`); }
+// Hoyo en uno: 3 tiros desde la salida en cada hoyo (100, 60 y 30 puntos). Contra el reloj: cada hoyo da 20 segundos más
+const METAS = { uno: [150, 250, 350], reloj: [3, 5, 7] }, VALE = [100, 60, 30];
+function finModo(c) {
+  G.ball = null; G.phase = 'fin'; c.ui.meter(null); const q = toW(G.ph.hp), uno = G.m === 'uno', v = uno ? G.pts[0] : G.hechos, m = METAS[G.m][c.lvl], ll = 'mv-minigolf-' + G.m + '-' + c.lvl; let r = 0; try { r = +localStorage.getItem(ll) || 0; if (v > r) localStorage.setItem(ll, v); } catch (e) {}
+  const w = G.np > 1 ? (G.pts[1] > G.pts[0] ? 1 : 0) : v >= m ? 0 : 1; c.P.forEach((p, j) => { p.av.scene.visible = j < 2; p.av.scene.position.set(q.x + (j === (G.np > 1 ? w : 0) ? 0 : -1.7), q.y, q.z + 1.2 - (j === (G.np > 1 ? w : 0) ? 0 : 1.1)); p.av.scene.rotation.y = 0; }); G.footY = q.y;
+  c.end(w, G.np > 1 ? (G.pts[0] === G.pts[1] ? '¡Empate!' : '¡Gana ' + c.P[w].name + '!') : v + (uno ? ' puntos' : ' hoyos'), G.np > 1 ? G.pts.slice(0, 2).join(' – ') + ' puntos' : v > r && r ? '¡Récord nuevo! Antes: ' + r : w ? 'La meta era ' + m : '¡Lo lograste! La meta era ' + m);
+}
 function pickCourse(c) {
   return new Promise((ok) => {
     const items = COURSES.map((co) => ({ id: co.id, label: co.name + (best[co.id] ? ' · récord ' + best[co.id] : ''), icon: co.id === 'all' ? '🏆' : '⛳' }));
@@ -224,14 +236,14 @@ async function startHole(c) {
   G.phase = 'load'; c.ui.meter(null); dots.count = 0; arrow.visible = ring.visible = false;
   c.P.forEach((p) => { p.av.scene.visible = false; });
   await setHole(c, ORDER[holeNo()]); G.turn = 0; G.phase = 'intro'; G.footY = K * (G.H.start.p[1]);
-  c.ui.big('Hoyo ' + (G.ci + 1), 'Par ' + G.par + ' · ' + c.P[0].name + ' empieza', 2200);
-  setTimeout(() => beginTurn(c), 2600);
+  const rap = G.m === 'reloj' && G.ci; c.ui.big('Hoyo ' + (G.ci + 1), G.m === 'uno' ? 'Métela desde aquí. Tienes 3 tiros' : G.m === 'reloj' ? (rap ? '+20 segundos' : 'Mete todos los que puedas') : 'Par ' + G.par + ' · ' + c.P[0].name + ' empieza', rap ? 900 : 2200);
+  setTimeout(() => { if (c.state !== 'play') return; if (G.m === 'reloj') G.corre = true; beginTurn(c); }, rap ? 900 : 2600);
 }
 function beginTurn(c) {
   const k = G.turn, p = c.P[k]; G.strokes[k][G.ci] = 0; G.cpuHist = [];
   const st = new THREE.Vector3().fromArray(G.H.start.p); st.y += BR;
   G.ball = { p: st, v: new THREE.Vector3(), moving: false, last: st.clone() };
-  for (let i = 0; i < 40; i++) G.ph.step(G.ball, DT); G.ball.moving = false; G.ball.v.set(0, 0, 0); G.ball.last = G.ball.p.clone();
+  for (let i = 0; i < 40; i++) G.ph.step(G.ball, DT); G.ball.moving = false; G.ball.v.set(0, 0, 0); G.ball.last = G.ball.p.clone(); G.ball.ini = G.ball.p.clone();
   c.say(k, '¡Tu turno!', true);
   if (G.np > 1) c.ui.big('Turno de ' + p.name, '', 1100); nextShot(c);
   const d = dirOf(G.base), sd = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize();
@@ -306,10 +318,11 @@ function out(c) {
   c.ui.cue('Vuelve a tirar desde donde estabas', false, 2000);
   setTimeout(() => { G.ball.p.copy(G.ball.last); G.ball.v.set(0, 0, 0); G.ball.oob = false; G.ball.gone = false; G.ball.moving = false; afterShot(c); }, 1300);
 }
-function afterShot(c) { const k = G.turn;
+function afterShot(c) { const k = G.turn; if (G.phase === 'fin' || c.state !== 'play') return;
+  if (G.m === 'uno') { if (G.strokes[k][G.ci] >= 3) { c.ui.cue('Se acabaron los tiros de este hoyo'); c.sfx.play('error', 0.6); return setTimeout(() => endTurn(c), 900); } const st = G.ball.ini; G.ball.p.copy(st); G.ball.last = st.clone(); G.ball.v.set(0, 0, 0); G.ball.moving = false; G.phase = 'walk'; return void setTimeout(() => nextShot(c), 500); }
   // si la máquina se queda dando vueltas en el mismo sitio (rizos, saltos con barras), se rinde en ese hoyo
   if (c.P[k].cpu) { const h = (G.cpuHist ||= []); h.push(G.field.at(G.ball.p)); if (h.length >= 3 && Math.max(...h.slice(-3)) - Math.min(...h.slice(-3)) < 1.2) { c.ui.cue('MiVibra no pudo con este hoyo · ' + MAXS + ' golpes'); G.strokes[k][G.ci] = MAXS; hud(c); return setTimeout(() => endTurn(c), 1200); } }
-  if (G.strokes[k][G.ci] >= MAXS) { c.ui.cue('Máximo de ' + MAXS + ' golpes en este hoyo'); G.strokes[k][G.ci] = MAXS + 1; hud(c); return setTimeout(() => endTurn(c), 900); }
+  if (G.strokes[k][G.ci] >= MAXS && G.m !== 'reloj') { c.ui.cue('Máximo de ' + MAXS + ' golpes en este hoyo'); G.strokes[k][G.ci] = MAXS + 1; hud(c); return setTimeout(() => endTurn(c), 900); }
   G.phase = 'walk'; setTimeout(() => nextShot(c), 700); }
 function holed(c) {
   G.phase = 'in'; G.ball.gone = true; const k = G.turn, n = G.strokes[k][G.ci], par = G.par, q = toW(G.ph.hp);
@@ -317,12 +330,15 @@ function holed(c) {
   c.FX.pop(q.x, q.y + 1.2, q.z, word, n <= par ? '#FFE600' : '#00E5FF', n === 1 ? 1.1 : 0.8); c.FX.confetti([q.x, q.y + 2, q.z], n < par, 1.5); c.FX.stars([q.x, q.y + 0.2, q.z], 7);
   if (n === 1) { c.FX.slow(0.8, 0.3); c.FX.fireworks([q.x, q.y, q.z - 4], 5, 4, 5); c.FX.flash('#FFE600', 0.3); } c.crowd(n <= par ? 'ole' : 'aplausos'); if (n < par || n === 1) c.momento(k, { texto: n === 1 ? '¡Hoyo en uno!' : '¡Bajo par!', paso: n === 1 ? 'mortal' : 'puno', d: n === 1 ? 1.9 : 1.2, tras: 800 });
   if (!c.P[k].cpu) c.say(k, word, true);
-  setTimeout(() => endTurn(c), 2000);
+  if (G.m === 'uno') { const v = VALE[n - 1] || 0; G.pts[k] += v; c.FX.pop(q.x, q.y + 1.9, q.z, '+' + v, '#7CFF4D', 0.8); hud(c); }
+  if (G.m === 'reloj') { G.hechos++; G.seg += 20; hud(c); }
+  setTimeout(() => endTurn(c), G.m === 'reloj' ? 1000 : 2000);
 }
 function endTurn(c) {
-  G.ball = null;
+  if (G.phase === 'fin' || c.state !== 'play') return; G.ball = null;
   if (G.turn < G.np - 1) { G.turn++; return beginTurn(c); }
   if (G.ci < G.course.holes.length - 1) { G.ci++; return startHole(c); }
+  if (G.m) { G.corre = false; return finModo(c); }
   // fin del recorrido: todos aparecen junto al hoyo
   const tots = [...Array(G.np).keys()].map(tot), m = Math.min(...tots), w = tots.indexOf(m), q = toW(G.ph.hp);
   c.P.forEach((p, j) => { p.av.scene.visible = j < G.np; p.av.scene.position.set(q.x + (j - (G.np - 1) / 2) * 0.9, q.y, q.z + 1.2); }); G.footY = q.y;

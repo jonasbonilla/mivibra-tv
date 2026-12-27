@@ -24,8 +24,8 @@ function scoreAt(x, y) {
   const dx = x, dy = y - BY, r = Math.hypot(dx, dy); if (r > RAD(200)) return { pts: 0, lbl: 'Afuera' };
   if (r < RAD(10)) return { pts: 50, lbl: '¡DIANA!', bull: 2 }; if (r < RAD(22)) return { pts: 25, lbl: '¡25!', bull: 1 };
   let a = Math.atan2(dx, dy) / (Math.PI * 2); a = (a + 1 + 0.025) % 1; const n = NUMS[Math.floor(a * 20) % 20];
-  if (r > RAD(190)) return { pts: n * 2, lbl: 'DOBLE ' + n, mult: 2 }; if (r > RAD(112) && r < RAD(120)) return { pts: n * 3, lbl: '¡TRIPLE ' + n + '!', mult: 3 };
-  return { pts: n, lbl: '' + n };
+  if (r > RAD(190)) return { n, pts: n * 2, lbl: 'DOBLE ' + n, mult: 2 }; if (r > RAD(112) && r < RAD(120)) return { n, pts: n * 3, lbl: '¡TRIPLE ' + n + '!', mult: 3 };
+  return { n, pts: n, lbl: '' + n };
 }
 const G = { round: 0, ROUNDS: 5, turn: 0, dart: 0, sc: [0, 0], aim: new THREE.Vector2(0, BY), wob: 0, darts: [], fly: null, phase: 'aim', cpuT: 0 };
 let dartProto, aimRing;
@@ -42,22 +42,24 @@ const ctx = await startGame({
   id: 'dardos', title: 'Dardos', limitaCamara: (p) => { p.z = Math.max(p.z, BZ + 0.45); p.x = Math.max(-1.6, Math.min(1.6, p.x)); }, titulo: 'Triple veinte', lema: 'Quince dardos por cabeza. Respira y suelta.', kicker: 'MIVIBRA MOVIMIENTO · SALÓN', loading: 'Preparando el salón…', fov: 50,
   sub: '5 rondas de 3 dardos. Gana quien sume más.', turns: true, startSound: 'campana',
   how: 'Levanta la mano para apuntar y lanza el dardo hacia adelante.',
-  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
+  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }, { id: 'reloj', label: 'Vuelta al reloj', icon: '★', auto2: true }, { id: 'dglobos', label: 'Globos', icon: '★', reto: true }],
   orbit: { c: [0, 1.6, -3], r: 4.5, y: 2.4 },
   async scene(c0) { const S = c0.S; prepara(c0); const fans = await taberna(S);
     const dt = E.canvasTex(512, 512, (c, w) => { const cx = w / 2, R = 250; c.fillStyle = '#1b1b2a'; c.beginPath(); c.arc(cx, cx, R, 0, 7); c.fill();
       for (let s = 0; s < 20; s++) { const a0 = (s - 0.5) / 20 * Math.PI * 2 - Math.PI / 2, a1 = a0 + Math.PI * 2 / 20;
-        [[200, 0], [190, 1], [120, 0], [112, 1]].forEach(([rr, ring]) => { c.fillStyle = ring ? (s % 2 ? '#06d6a0' : '#ff2e4d') : (s % 2 ? '#fff4d6' : '#1b1b2a'); c.beginPath(); c.moveTo(cx, cx); c.arc(cx, cx, rr, a0, a1); c.fill(); }); }
+        [[200, 1], [190, 0], [120, 1], [112, 0]].forEach(([rr, ring]) => { c.fillStyle = ring ? (s % 2 ? '#06d6a0' : '#ff2e4d') : (s % 2 ? '#fff4d6' : '#1b1b2a'); c.beginPath(); c.moveTo(cx, cx); c.arc(cx, cx, rr, a0, a1); c.fill(); }); }
       c.fillStyle = '#06d6a0'; c.beginPath(); c.arc(cx, cx, 22, 0, 7); c.fill(); c.fillStyle = '#ff2e4d'; c.beginPath(); c.arc(cx, cx, 10, 0, 7); c.fill();
       c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; NUMS.forEach((n, s) => { const a = s / 20 * Math.PI * 2 - Math.PI / 2; c.fillText(n, cx + Math.cos(a) * 225, cx + Math.sin(a) * 225 + 9); }); });
     const board = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 48), [E.mat('#1b1b2a'), new THREE.MeshBasicMaterial({ map: dt }), E.mat('#1b1b2a')]);
-    board.rotation.x = Math.PI / 2; board.position.set(0, BY, BZ); board.scale.set(1.35, 1, 1.35); S.add(board);
+    board.rotation.set(Math.PI / 2, Math.PI / 2, 0); board.position.set(0, BY, BZ); board.scale.set(1.35, 1, 1.35); S.add(board);
     const ln = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.01, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff' })); ln.position.set(0, 0.01, LINE + 0.25); S.add(ln);
     // pizarra con el marcador (se redibuja)
     const chalk = document.createElement('canvas'); chalk.width = chalk.height = 256; const chT = new THREE.CanvasTexture(chalk); chT.colorSpace = THREE.SRGBColorSpace;
     const chm = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: chT })); chm.position.set(2.45, 1.95, -4.4); S.add(chm);
     G.chalk = (rows) => { const c = chalk.getContext('2d'); c.fillStyle = '#1e3a2a'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#8a5a33'; c.lineWidth = 14; c.strokeRect(0, 0, 256, 256); c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; rows.forEach((t, i) => { c.fillStyle = i === rows.length - 1 ? '#ffd166' : '#fff'; c.fillText(t, 22, 62 + i * 58); }); chT.needsUpdate = true; };
     G.chalk(['DARDOS', 'MiVibra', 'HOY']); dartProto = makeDart('#06d6a0');
+    // vuelta al reloj: el número que toca se ilumina
+    G.gajo = new THREE.Mesh(new THREE.RingGeometry(RAD(22), RAD(200), 10, 1, Math.PI / 2 - Math.PI / 20, Math.PI / 10), new THREE.MeshBasicMaterial({ color: '#ffb400', transparent: true, opacity: 0.8, depthWrite: false, depthTest: false, toneMapped: false })); G.gajo.renderOrder = 7; G.gajo.position.set(0, BY, BZ + 0.05); G.gajo.visible = false; S.add(G.gajo);
     aimRing = new THREE.Mesh(new THREE.RingGeometry(0.045, 0.065, 28), new THREE.MeshBasicMaterial({ color: '#FFE600', transparent: true, opacity: 0.95, depthTest: false })); aimRing.renderOrder = 8; S.add(aimRing);
     return { tick: (t) => fans.tick(t) };
   },
@@ -68,7 +70,7 @@ const ctx = await startGame({
       s.position.x = lerp(s.position.x, tx, 1 - Math.exp(-dt * 3)); s.position.z = lerp(s.position.z, tz, 1 - Math.exp(-dt * 3));
       s.rotation.y = lerp(s.rotation.y, me || d < 0.2 ? Math.PI : Math.PI * 0.75, 0.1); c.clip(k, d > 0.25 ? 'Walk' : 'Idle'); });
   },
-  start(c) { G.round = 0; G.turn = 0; G.dart = 0; G.sc = [0, 0]; clearDarts(); score(); nextThrow(); },
+  start(c, m) { G.reloj = m === 'reloj'; G.ROUNDS = G.reloj ? 10 : 5; G.obj = [1, 1]; G.round = 0; G.turn = 0; G.dart = 0; G.sc = [0, 0]; clearDarts(); score(); nextThrow(); },
   update(c, dt) {
     const k = G.turn, p = c.P[k];
     if (G.phase === 'aim') {
@@ -80,7 +82,7 @@ const ctx = await startGame({
         const e = !G.lock ? B.take('throw') : null; if (e) { G.lock = true; throwDart(G.aim.x + e.dx * 0.12, G.aim.y - e.dy * 0.1, e.pow); setTimeout(() => (G.lock = false), 800); } }
       else { const sp = 0.8 * dt; if (c.held.has('ArrowLeft')) G.aim.x -= sp; if (c.held.has('ArrowRight')) G.aim.x += sp; if (c.held.has('ArrowUp')) G.aim.y += sp; if (c.held.has('ArrowDown')) G.aim.y -= sp; G.aim.x = clamp(G.aim.x, -0.8, 0.8); G.aim.y = clamp(G.aim.y, BY - 0.8, BY + 0.8); }
       // el pulso tiembla un poco (menos en fácil)
-      aimRing.position.set(G.aim.x + Math.sin(G.wob * 2.1) * w, G.aim.y + Math.sin(G.wob * 2.9 + 1) * w, BZ + 0.05); aimRing.visible = !p.cpu;
+      aimRing.position.set(G.aim.x + Math.sin(G.wob * 2.1) * w, G.aim.y + Math.sin(G.wob * 2.9 + 1) * w, BZ + 0.05); aimRing.visible = !p.cpu; if (G.reloj) G.gajo.material.opacity = 0.72 + Math.sin(c.t * 6) * 0.2;
     } else aimRing.visible = false;
     if (G.fly) { const F = G.fly; F.t += dt; const u = clamp(F.t / F.T, 0, 1);
       F.d.position.lerpVectors(F.a, F.b, u); F.d.position.y += Math.sin(u * Math.PI) * F.arc; F.d.rotation.x = -0.15 + (0.5 - u) * 0.6;
@@ -108,12 +110,14 @@ ctx.ui.touch([]);
 
 function clearDarts() { G.darts.forEach((d) => ctx.S.remove(d)); G.darts = []; }
 function score() {
+  G.gajo.visible = !!G.reloj; if (G.reloj) { const P = ctx.P, q = (k) => Math.min(12, G.obj[k]); G.gajo.rotation.z = -NUMS.indexOf(q(G.turn)) * Math.PI / 10;
+    ctx.ui.score(ctx.ui.pl(0, q(0)) + `<span class="tag">Dale al ${q(G.turn)} · dardo ${G.dart + 1}/3 · hasta el 12</span>` + ctx.ui.pl(1, q(1))); return G.chalk(['AL RELOJ', P[0].name.slice(0, 8).toUpperCase() + '  ' + q(0), P[1].name.slice(0, 8).toUpperCase() + '  ' + q(1)]); }
   const P = ctx.P; ctx.ui.score(ctx.ui.pl(0, G.sc[0]) + `<span class="tag">Ronda ${Math.min(G.round + 1, G.ROUNDS)}/${G.ROUNDS} · dardo ${G.dart + 1}/3</span>` + ctx.ui.pl(1, G.sc[1]));
   G.chalk && G.chalk([P[0].name.slice(0, 8).toUpperCase() + '  ' + G.sc[0], P[1].name.slice(0, 8).toUpperCase() + '  ' + G.sc[1], 'RONDA ' + Math.min(G.round + 1, G.ROUNDS)]);
 }
 function nextThrow() {
   const k = G.turn, p = ctx.P[k]; G.phase = 'aim'; G.wob = rnd(0, 6); G.aim.set(rnd(-0.1, 0.1), BY + rnd(-0.1, 0.1)); score();
-  if (p.cpu) { const lv = ctx.lvlK(); G.cpuT = rnd(1.1, 1.7); G.cpuErr = 0.17 * (1.25 - lv); G.cpuTarget = Math.random() < 0.7 ? new THREE.Vector2(0, BY + RAD(116)) : new THREE.Vector2(0, BY); }
+  if (p.cpu) { const lv = ctx.lvlK(); G.cpuT = rnd(1.1, 1.7); G.cpuErr = 0.17 * (1.25 - lv); if (G.reloj) { const s = NUMS.indexOf(Math.min(12, G.obj[k])) * Math.PI / 10; G.cpuErr = 0.2 * (1.3 - lv); G.cpuTarget = new THREE.Vector2(Math.sin(s) * RAD(150), BY + Math.cos(s) * RAD(150)); } else G.cpuTarget = Math.random() < 0.7 ? new THREE.Vector2(0, BY + RAD(116)) : new THREE.Vector2(0, BY); }
   else if (G.dart === 0) { ctx.ui.cue(p.name + ': ' + (ctx.camOf(k) ? 'levanta la mano, apunta y lanza' : ctx.TOUCH ? 'mueve el dedo para apuntar y desliza hacia arriba' : 'apunta con las flechas y OK para lanzar'), true); ctx.say(k, '¡Tu turno! Lanza', true); }
   ctx.ui.keys(p.cpu ? '' : '← ↑ ↓ → apuntar · OK lanzar · Atrás: pausa');
 }
@@ -129,6 +133,11 @@ function landed() {
   const F = G.fly; G.fly = null; const r = scoreAt(F.b.x, F.b.y), k = G.turn;
   if (r.pts === 0) { F.d.position.y -= 0.02; ctx.sfx.play('golpe'); ctx.FX.dust(F.d.position, '#c4572f', 6, 0.1); ctx.FX.pop(F.b.x, F.b.y + 0.3, BZ + 0.3, '¡UPS!', '#B9B1A8', 0.5); }
   else { ctx.sfx.play('dardo'); ctx.FX.sparks(F.b, r.pts >= 40 ? 0.8 : 0.3, '#FFE9A8'); ctx.FX.ring(F.b.x, F.b.y, BZ + 0.08, r.mult === 3 || r.bull ? '#FFE600' : '#ffffff', 0.35, false); }
+  if (G.reloj) {
+    const va = r.n === G.obj[k], n = r.mult || 1; if (va) { G.obj[k] += n; ctx.FX.pop(F.b.x, F.b.y + 0.32, BZ + 0.3, n > 1 ? '¡' + (n === 3 ? 'TRIPLE' : 'DOBLE') + '! Avanzas ' + n : '¡Ese es!', '#7CFF4D', 0.5); ctx.FX.stars(F.b, 5); ctx.sfx.play('ok'); if (n > 1) ctx.crowd('aplausos'); } else if (r.pts) ctx.FX.pop(F.b.x, F.b.y + 0.3, BZ + 0.3, r.bull ? 'Centro' : 'Era el ' + G.obj[k], '#B9B1A8', 0.4);
+    G.sc[k] = Math.min(12, G.obj[k] - 1); G.phase = 'wait'; score(); const fin = (w) => { G.gajo.visible = false; ctx.end(w, G.obj[0] === G.obj[1] ? '¡Empate!' : ctx.P[w].cpu ? 'Gana MiVibra' : '¡Gana ' + ctx.P[w].name + '!', 'Llegaron al ' + G.sc[0] + ' y al ' + G.sc[1]); };
+    return setTimeout(() => { if (G.obj[k] > 12) return fin(k); G.dart++; if (G.dart < 3) return nextThrow(); G.dart = 0; G.turn = 1 - G.turn; if (G.turn === 0) G.round++; if (G.round >= G.ROUNDS) return fin(G.obj[0] >= G.obj[1] ? 0 : 1); setTimeout(() => { clearDarts(); nextThrow(); }, 700); }, 650);
+  }
   G.sc[k] += r.pts;
   if (r.bull === 2) { ctx.FX.pop(0, BY + 0.55, BZ + 0.3, '¡DIANA!', '#FF2EA8', 0.9); ctx.FX.confetti([0, BY + 1, BZ + 1], false, 1); ctx.FX.shake(0.4); ctx.crowd('ole'); ctx.momento(k, { texto: '¡Diana!', paso: 'puno', d: 1.1 }); }
   else if (r.mult === 3 && r.pts >= 45) { ctx.FX.pop(F.b.x, F.b.y + 0.35, BZ + 0.3, r.lbl, '#FFE600', 0.8); ctx.FX.stars(F.b, 6); ctx.crowd('aplausos'); }

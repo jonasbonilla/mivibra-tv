@@ -505,11 +505,18 @@
     }
     var tv = MV.device && MV.device.tv;
     var cats = Promise.all([safe(xtGet(list, 'get_live_categories')), safe(xtGet(list, 'get_vod_categories')), safe(xtGet(list, 'get_series_categories'))]);
+    // Canales, películas y series se entregan apenas llega cada parte (sin esperar a la más pesada)
+    var sofar = [null, null, null], names = null, sent = 0;
+    function got(i) { return function (j) { sofar[i] = j; tell(); return j; }; }
+    function tell() { var n = sofar.filter(Boolean).length; if (!list._onPart || !names || n === sent || n > 2) return; sent = n; try { list._onPart(make([names[0], sofar[0], names[1], sofar[1], names[2], sofar[2]])); } catch (e) {} }
+    cats.then(function (c) { names = c; tell(); });
     var bigs = tv
       ? big('get_live_streams', 'live').then(function (a) { return big('get_vod_streams', 'movie').then(function (b) { return big('get_series', 'series').then(function (c) { return [a, b, c]; }); }); })
-      : Promise.all([big('get_live_streams', 'live'), big('get_vod_streams', 'movie'), big('get_series', 'series')]);
+      : Promise.all([big('get_live_streams', 'live').then(got(0)), big('get_vod_streams', 'movie').then(got(1)), big('get_series', 'series').then(got(2))]);
     return Promise.all([cats, bigs]).then(function (x) {
-      var r = [x[0][0], x[1][0], x[0][1], x[1][1], x[0][2], x[1][2]];
+      return make([x[0][0], x[1][0], x[0][1], x[1][1], x[0][2], x[1][2]]);
+    });
+    function make(r) {
       var lc = catMap(r[0]), vc = catMap(r[2]), sc = catMap(r[4]), out = [];
       out._failed = failed;
       (asList(r[1])).forEach(function (c) {
@@ -522,7 +529,7 @@
         out.push(tags({ key: 'series:' + MV.norm(s.name), type: 'series', name: s.name, poster: s.cover, group: sc[s.category_id] || 'Series', plot: s.plot, genre: s.genre || '', rating: s.rating, year: (s.releaseDate || s.release_date || '').slice(0, 4), xt: { list: list.id, id: s.series_id }, list: list.id, ltid: /^\d+$/.test(String(s.tmdb || s.tmdb_id || '')) ? +(s.tmdb || s.tmdb_id) : undefined }));
       });
       return out;
-    });
+    }
   }
 
 
@@ -1730,14 +1737,18 @@
         else if (ok !== false) MV.emit('catalog');
       }, function () { showing = false; });
     }
+    // Un addon entrega sus portadas apenas tiene la primera página de cada catálogo
+    function onPart(l, i) { onPartOf(l, had ? null : function (items) { part[i] = items; lastShow = Math.min(lastShow, Date.now() - (TV ? 17000 : 7500)); showPartial(); }); }
     var LIMIT = TV ? 150000 : 120000;
     return pool(order, TV ? 1 : 3, function (i) {
       var l = lists[i], f = typeof force === 'function' ? force(l) : force;
+      onPart(l, i);
       var p = loadList(l, f, false, !f);
+      p.then(function () { onPartOf(l, null); }, function () { onPartOf(l, null); });
       // Si una lista tarda demasiado la primera vez, se sigue con las demás (queda para actualizarse en segundo plano)
       var slow = had ? p : Promise.race([p, new Promise(function (r) { setTimeout(function () { r('__slow'); }, LIMIT); })]);
       return slow.then(function (items) {
-        if (items === '__slow') { l._stale = true; return []; }
+        if (items === '__slow') { l._stale = true; return part[i] || []; }
         return items;
       }).catch(function (e) { failed.push(l.name + ': ' + e.message); if (!l.count) l.zeroLoads = (l.zeroLoads || 0) + 1; return []; }).then(function (items) {
         part[i] = items; doneN++;
@@ -1786,6 +1797,7 @@
   // Lo último cargado de cada lista (por id): al activar, agregar o quitar una lista solo se carga ESA y se vuelve a combinar.
   var ALLBY = {}, ALLSIG = {};
   function lsig(l) { return [l.url || '', l.host || '', l.user || '', l.pass || '', l.mac || '', l.xtFormat || ''].join('|'); }
+  function onPartOf(l, fn) { Object.defineProperty(l, '_onPart', { value: fn ? function (its) { fn(its.map(function (o) { return retag(o); })); } : null, writable: true, configurable: true, enumerable: false }); }
   function setAll(lists, all) { lists.forEach(function (l, i) { if (all[i]) { ALLBY[l.id] = all[i]; ALLSIG[l.id] = lsig(l); } }); curSig = activeSig(); }
   // Qué listas (y con qué dirección) forman lo que está en pantalla
   var curSig = '';
@@ -1819,7 +1831,9 @@
     if (need.length === 1) MV.toast('Agregando “' + need[0].name + '”…', 2500);
     syncing = pool(need, (MV.lowMem || (MV.device && MV.device.tv)) ? 1 : 2, function (l) {
       var changed = ALLBY[l.id] && ALLSIG[l.id] !== lsig(l);
-      return loadList(l, changed, false, !changed).then(function (items) { ALLBY[l.id] = items; ALLSIG[l.id] = lsig(l); }, function (e) { l.error = e.message || 'Error'; ALLBY[l.id] = []; ALLSIG[l.id] = lsig(l); });
+      // Addon recién agregado: sus portadas se ven en segundos, mientras se lee el resto
+      onPartOf(l, function (items) { ALLBY[l.id] = items; combine(lists.map(function (x) { return ALLBY[x.id] || []; }), true).then(function (ok) { if (ok !== false) MV.emit('catalog'); }); });
+      return loadList(l, changed, false, !changed).then(function (items) { onPartOf(l, null); return items; }, function (e) { onPartOf(l, null); throw e; }).then(function (items) { ALLBY[l.id] = items; ALLSIG[l.id] = lsig(l); }, function (e) { l.error = e.message || 'Error'; ALLBY[l.id] = []; ALLSIG[l.id] = lsig(l); });
     }).then(function () {
       // Lo de listas apagadas o borradas se suelta de la memoria
       var on = {}; lists.forEach(function (l) { on[l.id] = 1; }); Object.keys(ALLBY).forEach(function (id) { if (!on[id]) delete ALLBY[id]; });

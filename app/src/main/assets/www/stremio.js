@@ -18,6 +18,7 @@
   function res(man, name) {
     return (man.resources || []).some(function (r) { return r === name || (r && r.name === name); });
   }
+  MV.stHasSearch = function () { return lists().length > 0; };
   function resTypes(man, name) {
     var r = (man.resources || []).filter(function (x) { return x && x.name === name; })[0];
     return r && r.types ? r.types : (man.types || []);
@@ -172,7 +173,7 @@
       });
       // Primero todos los catálogos normales (Netflix, Apple TV+, populares…) y después los que se piden por género
       cats = cats.concat(byGenre).slice(0, LIM.cats);
-      var out = [], seen = {}, perCat = [], failedCats = [], PGK = [];
+      var out = [], seen = {}, perCat = [], failedCats = [], PGK = [], rest = [];
       Object.defineProperty(list, '_pgKeys', { value: PGK, writable: true, configurable: true, enumerable: false });
       // De a 6 catálogos a la vez (con muchos a la vez algunos servidores cortan)
       var queue = cats.map(function (c, i) { return Object.assign({ _i: i }, c); }), workers = [];
@@ -190,7 +191,7 @@
         });
       }
       function runOne(c) {
-        var bad = false;
+        var bad = false, first = true;
         // Páginas seguidas según lo que trae cada una (Kitsu da 20 por página, Cinemeta 100); solo si el catálogo acepta "skip"
         var canSkip = (c.extra || []).some(function (e) { return e && e.name === 'skip'; }) || (c.extraSupported || []).indexOf('skip') >= 0;
         var pp = [];
@@ -205,13 +206,20 @@
             // Muchos addons (como TMDB) aceptan "skip" aunque no lo declaren: se intenta igual mientras sigan llegando títulos nuevos
             total += metas.length;
             // Tope por catálogo (~500); el mismo en todos los equipos para que se vea igual en el celular y en la TV
-            if (metas.length >= (canSkip ? 1 : 10) && n < LIM.pages && skip + metas.length < LIM.cat) return page(skip + metas.length, n + 1);
+            if (metas.length >= (canSkip ? 1 : 10) && n < LIM.pages && skip + metas.length < LIM.cat) { var go = function () { return page(skip + metas.length, n + 1); }; if (first) { more = go; return; } return go(); }
           });
         }
-        return page(0, 1).then(function () {
+        // Primera vuelta: solo la primera página (así todos los catálogos tienen portadas en segundos); luego se sigue donde iba
+        var more = null;
+        return page(0, 1).then(function () { return more ? { more: more } : null; }).then(function (r) {
+          perCat[c._i] = pp;
+          if (r) { c._go = function () { more = null; first = false; return r.more().then(end); }; rest.push(c); return; }
+          return end();
+        });
+        function end() {
           if (bad && !pp.some(function (x) { return x.length; })) failedCats.push((list.name || man.name) + ' · ' + (c.name || ''));
           perCat[c._i] = pp;
-        });
+        }
       }
       // Se arman en el orden del addon (no en el que llegaron): así sale siempre lo mismo y en el mismo orden
       function assemble() {
@@ -225,9 +233,13 @@
           });
         });
       }
-      function worker() { var c = queue.shift(); return c ? runOne(c).catch(function () {}).then(worker) : Promise.resolve(); }
-      for (var w = 0; w < 6; w++) workers.push(worker());
-      return Promise.all(workers).then(function () { assemble(); list._stFailed = failedCats; return out; });
+      function worker() { var c = queue.shift(); return c ? (c._go ? c._go() : runOne(c)).catch(function () {}).then(worker) : Promise.resolve(); }
+      // Lo que va llegando se entrega de una vez: las portadas se ven sin esperar a leer el addon completo
+      var shown = 0;
+      function part() { if (!list._onPart || !perCat.some(function (p) { return p && p.length && p[0].length; })) return; assemble(); var o = out; out = []; seen = {}; try { list._onPart(o); } catch (e) {} }
+      var tick = list._onPart ? setInterval(function () { if (shown++ < 2) part(); }, 2500) : 0;
+      function round() { workers = []; for (var w = 0; w < 6; w++) workers.push(worker()); return Promise.all(workers); }
+      return round().then(function () { clearInterval(tick); if (!rest.length) return; part(); queue = rest; rest = []; return round(); }).then(function () { assemble(); list._stFailed = failedCats; return out; });
     });
   };
   /** Buscar en vivo en tus addons (los que tienen búsqueda): trae títulos que no están en los catálogos que ya se leyeron.
@@ -241,7 +253,31 @@
     return MV.idbGet('stman:' + b).then(function (c) { if (!c || !c.m) return ask(); MANC[b] = c.m; if (Date.now() - c.t > 864e5) ask().catch(function () {}); return c.m; });
   }
   /** onPart (opcional): lo encontrado hasta el momento, cada vez que un addon responde */
+  // Todo lo que tus addons han encontrado queda en el equipo: la próxima vez sale mientras escribes
+  var FP = null, FPQ = {}, FPT = 0;
+  MV.idbGet('stFound').then(function (d) { FP = (d && d.it) || {}; FPQ = (d && d.q) || {}; }, function () { FP = {}; });
+  function remember(q, its) {
+    if (!FP) return;
+    its.forEach(function (it) { FP[it.key] = it; }); FPQ[MV.norm(q)] = { t: Date.now(), k: its.slice(0, 80).map(function (i) { return i.key; }) };
+    clearTimeout(FPT); FPT = setTimeout(function () {
+      var ks = Object.keys(FP); if (ks.length > 4000) ks.slice(0, ks.length - 4000).forEach(function (k) { delete FP[k]; });
+      var qs = Object.keys(FPQ); if (qs.length > 200) qs.slice(0, qs.length - 200).forEach(function (k) { delete FPQ[k]; });
+      MV.idbSet('stFound', { it: FP, q: FPQ }).catch(function () {});
+    }, 5000);
+  }
+  /** Lo ya encontrado antes que calza con lo escrito (al instante, sin internet) */
+  MV.stFound = function (q) {
+    if (!FP) return []; var n = MV.norm(q), on = {}, seen = {}, out = [], w = n.split(' ').filter(Boolean); if (n.length < 2) return [];
+    lists().forEach(function (l) { on[l.id] = 1; });
+    var put = function (it) { if (it && on[it.list] && !seen[it.key]) { seen[it.key] = 1; out.push(it); } };
+    ((FPQ[n] || {}).k || []).forEach(function (k) { put(FP[k]); });
+    var ks = Object.keys(FP); for (var i = ks.length - 1; i >= 0 && out.length < 60; i--) { var it = FP[ks[i]], t = MV.norm((it.name || '') + ' ' + (it.orig || '')); if (w.every(function (x) { return t.indexOf(x) >= 0; })) put(it); }
+    return out;
+  };
   MV.stSearchAll = function (q, onPart) {
+    return searchAll(q, onPart).then(function (its) { if (its.length) remember(q, its); return its; });
+  };
+  function searchAll(q, onPart) {
     q = String(q || '').trim(); if (q.length < 2) return Promise.resolve([]);
     var ls = (S.lists || []).filter(function (l) { return l && l.type === 'stremio' && l.url && (!MV.listOn || MV.listOn(l)); });
     var seenB = {}, seen = {}, out = [];
@@ -264,7 +300,7 @@
       }).catch(function () { return []; });
     });
     return Promise.all(jobs).then(function () { return out; });
-  };
+  }
   /** Un título del addon → película o serie de MiVibra */
   function metaItem(m, c, list, man) {
               var year = String(m.releaseInfo || m.year || '').slice(0, 4);
@@ -306,6 +342,18 @@
   }
   // Enlaces ya pedidos: se guardan 15 min (así Reproducir es instantáneo si se pidieron al abrir la ficha)
   var ST_MEM = {};
+  // …y también quedan en el equipo: al volver a abrir un título salen al instante mientras se piden los nuevos por detrás
+  var DK = null, DKT = 0, DKP = MV.idbGet('stLinksMem').then(function (d) { DK = d || {}; }, function () { DK = {}; }), KEEP = 12 * 3600e3, GOOD = 40 * 60e3;
+  function dkPut(k, st) {
+    if (!DK || !st.length) return;
+    DK[k] = { t: Date.now(), v: st.slice(0, 40).map(function (x) { return { url: x.url, title: String(x.title || '').slice(0, 160), src: x.src, lid: x.lid, ua: x.ua, ref: x.ref }; }) };
+    clearTimeout(DKT); DKT = setTimeout(function () {
+      var now = Date.now(), ks = Object.keys(DK).filter(function (q) { if (now - DK[q].t < KEEP) return true; delete DK[q]; return false; }).sort(function (a, b) { return DK[a].t - DK[b].t; });
+      while (ks.length > 250) delete DK[ks.shift()];
+      MV.idbSet('stLinksMem', DK).catch(function () {});
+    }, 4000);
+  }
+  function dkGet(k) { var c = DK && DK[k]; if (!c || Date.now() - c.t > KEEP) return null; var on = {}; lists().forEach(function (l) { on[l.id] = 1; }); var v = c.v.filter(function (x) { return on[x.lid]; }); return v.length ? { t: c.t, v: v } : null; }
   /** onPart (opcional): recibe los enlaces de cada addon apenas responde, para mostrarlos y probarlos sin esperar a los demás. */
   MV.stremioStreams = function (type, id, only, onPart) {
     var k = type + '|' + id + '|' + (only || ''), c = ST_MEM[k];
@@ -316,23 +364,50 @@
     var ent = { t: Date.now(), parts: [], subs: onPart ? [onPart] : [] };
     var emit = function (part) { ent.parts.push(part); ent.subs.forEach(function (f) { try { f(part); } catch (e) {} }); };
     altId(type, id);   // el código de IMDb se va buscando de una vez
+    var keep = !TYH[id] && !TYH[String(id).split(':')[0]], old = keep ? dkGet(k) : null;
+    if (old) emit(old.v);
     var p = rawStreams(type, id, only, emit).then(function (st) {
       if (st.length) { (ST_MEM[k] || {}).v = st; return st; }
       return altId(type, id).then(function (a) { return a && a !== id ? rawStreams(type, a, only, emit).then(function (r) { if (!r.length) r.failed = (r.failed || 0) + (st.failed || 0); return r; }) : st; });
     });
-    ent.p = p; ST_MEM[k] = ent;
+    var net = p;
+    net.then(function (st) { if (keep) dkPut(k, st); }, function () {});
+    // Recién guardados: se usan ya, sin esperar a nadie. Más viejos: se espera a los nuevos y, si ningún addon responde, quedan esos
+    if (old) p = Date.now() - old.t < GOOD ? Promise.resolve(old.v.slice()) : net.then(function (st) { return st.length || !st.failed ? st : old.v.slice(); }, function () { return old.v.slice(); });
+    ent.p = p; ST_MEM[k] = ent; if (old && Date.now() - old.t < GOOD) ent.v = old.v;
     // Los addons lentos siguen sumando sus enlaces después de los primeros (hasta 20 s)
-    var fin = function () { setTimeout(function () { ent.subs = []; }, 20000); }; p.then(fin, fin);
+    var fin = function () { setTimeout(function () { ent.subs = []; }, 20000); }; net.then(fin, fin);
     // Solo se guarda si respondieron todos (si alguno falló, la próxima vez se vuelve a preguntar)
-    p.then(function (st) { if (!st.length || st.failed) delete ST_MEM[k]; }, function () { delete ST_MEM[k]; });
+    net.then(function (st) { if (!st.length || st.failed) { if (ST_MEM[k] === ent) delete ST_MEM[k]; } else if (ST_MEM[k] === ent) { ent.v = st; ent.p = net; } }, function () { if (ST_MEM[k] === ent) delete ST_MEM[k]; });
     var ks = Object.keys(ST_MEM); if (ks.length > 60) delete ST_MEM[ks[0]];
     return p;
   };
   /** Enlaces de los addons ya listos en memoria (sin esperar): para sumarlos como respaldo a una película de tus listas. */
   MV.stCached = function (type, id) { var c = ST_MEM[type + '|' + id + '|']; return c && c.v && Date.now() - c.t < 15 * 60e3 ? c.v : null; };
   /** Pide los enlaces en segundo plano (al abrir la ficha), para que al darle Reproducir ya estén. */
-  var PF = 0;
-  MV.stremioPrefetch = function (type, id) { if (!id || !lists().length || PF >= 2) return; PF++; MV.stremioStreams(type, id).catch(function () {}).then(function () { PF--; }); };
+  // low = solo por si acaso (pasaste por la carátula): no le quita el turno a lo que ya abriste
+  var PF = 0, PFQ = [];
+  MV.stremioPrefetch = function (type, id, low) {
+    if (!id || !lists().length) return;
+    if (low) { if (PF >= 2 || PFQ.length) return; } else PFQ = PFQ.filter(function (x) { return !x.low; });
+    PFQ.push({ t: type, id: id, low: low }); if (PFQ.length > 4) PFQ.shift(); pfGo();
+  };
+  function pfGo() { while (PF < 3 && PFQ.length) { PF++; var x = PFQ.shift(); MV.stremioStreams(x.t, x.id).catch(function () {}).then(function () { PF--; pfGo(); }); } }
+  // Al quedarte medio segundo sobre una carátula (o al tocarla) se adelantan su ficha y sus enlaces
+  var WT = 0, WK = '';
+  function warm(e, ms) {
+    var c = e.target && e.target.closest && e.target.closest('.card[data-key]'); clearTimeout(WT); if (!c) return;
+    var key = c.getAttribute('data-key'); if (key === WK) return;
+    WT = setTimeout(function () {
+      if (MV.playing || document.hidden) return; var it = S.byKey[key] || (MV.reg && MV.reg[key]); if (!it || (it.type !== 'movie' && it.type !== 'series')) return;
+      WK = key;
+      if (it.type === 'movie' && it.st && it.st.id && !it.adult) MV.stremioPrefetch(it.st.type, it.st.id, true);
+      if (MV.meta && !it.adult && !MV.lite) MV.meta(it).catch(function () {});
+    }, ms);
+  }
+  document.addEventListener('focusin', function (e) { warm(e, 500); });
+  document.addEventListener('mouseover', function (e) { warm(e, 350); });
+  document.addEventListener('click', function (e) { warm(e, 0); }, true);
   /** Un addon que tarda demasiado no frena a los demás: a los 16 s se sigue sin él. */
   function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('tardó demasiado')); }, ms); })]); }
   function rawStreams(type, id, only, emit) {

@@ -18,62 +18,103 @@ object NatStremio {
     }
     fun manifest(url: String) = json(base(url) + "/manifest.json")
 
-    /** Catálogos → filas (hasta ~500 títulos por catálogo, 8000 en total) */
-    fun load(db: NatDb, list: String, url: String, progress: (String) -> Unit, lname: String) {
-        val b = base(url); val man = manifest(url)
+    /** Un título listo para guardar */
+    private class Row(val id: String, val kind: Int, val title: String, val grp: String, val poster: String, val url: String, val extra: String)
+    /** Una fila del addon: un catálogo, o un género de un catálogo que lo exige */
+    private class Cat(val type: String, val id: String, val kind: Int, val genre: String?, val grp: String)
+
+    private fun catsOf(man: JSONObject, lname: String): List<Cat> {
         // Addon +18: lo dice el addon, su nombre, o la mayoría de sus catálogos son +18
         val catNames = man.optJSONArray("catalogs")?.let { a -> (0 until a.length()).map { a.optJSONObject(it)?.let { c -> c.optString("name") + " " + c.optString("id") }.orEmpty() } }.orEmpty()
         val adultAddon = isAdult(man, lname) || (catNames.isNotEmpty() && catNames.count { Rules.adult(it) } * 2 >= catNames.size)
-        val cats = man.optJSONArray("catalogs") ?: JSONArray()
+        val cats = man.optJSONArray("catalogs") ?: JSONArray(); val out = ArrayList<Cat>()
+        for (ci in 0 until cats.length()) {
+            val c = cats.optJSONObject(ci) ?: continue
+            val type = c.optString("type"); if (Regex("(?i)^(tv|channel|channels|events?|radio)$").matches(type)) continue
+            // Requisitos del catálogo: búsqueda (no se puede listar) o género (se piden sus primeros géneros por separado)
+            val ex = c.optJSONArray("extra"); val req = HashSet<String>(); var genres: List<String> = emptyList()
+            if (ex != null) for (i in 0 until ex.length()) { val e = ex.optJSONObject(i) ?: continue
+                if (e.optBoolean("isRequired")) req.add(e.optString("name"))
+                if (e.optString("name") == "genre") genres = strs(e.optJSONArray("options")) }
+            c.optJSONArray("extraRequired")?.let { r -> for (i in 0 until r.length()) req.add(r.optString(i)) }
+            if (genres.isEmpty()) genres = strs(c.optJSONArray("genres"))
+            req.remove("skip")
+            if (req.any { it != "genre" }) continue
+            val kind = if (type == "series" || type == "anime") NatDb.SERIES else NatDb.MOVIE
+            val cname = c.optString("name").ifBlank { c.optString("id") }
+            val passes: List<String?> = if ("genre" in req) genres.take(12) else listOf(null)
+            for (g in passes) out.add(Cat(type, c.optString("id"), kind, g, (if (adultAddon && !Rules.adult(cname)) "+18 · " else "") + (if (g != null) "$cname · $g" else cname)))
+        }
+        return out
+    }
+    /** Lee un catálogo, página por página, hasta [max] títulos */
+    private fun read(list: String, b: String, c: Cat, max: Int, pages: Int = 99): List<Row> {
+        val out = ArrayList<Row>(); var skip = 0; var lastFirst = ""; var n = 0
+        while (out.size < max && n++ < pages && !Thread.currentThread().isInterrupted) {
+            val extras = listOfNotNull(c.genre?.let { "genre=" + Uri.encode(it) }, if (skip > 0) "skip=$skip" else null).joinToString("&")
+            val u = b + "/catalog/" + Uri.encode(c.type) + "/" + Uri.encode(c.id) + (if (extras.isNotEmpty()) "/$extras" else "") + ".json"
+            val metas = try { json(u).optJSONArray("metas") } catch (_: Exception) { null } ?: break
+            if (metas.length() == 0) break
+            val first = metas.optJSONObject(0)?.optString("id").orEmpty(); if (first == lastFirst) break; lastFirst = first
+            for (i in 0 until metas.length()) {
+                val m = metas.optJSONObject(i) ?: continue
+                val id = m.optString("id"); val name = m.optString("name"); if (id.isBlank() || name.isBlank()) continue
+                val year = Regex("(19|20)\\d{2}").find(m.optString("releaseInfo").ifBlank { m.optString("year") })?.value.orEmpty()
+                val title = if (year.isNotBlank() && !name.contains(year)) "$name ($year)" else name
+                val mt = m.optString("type").ifBlank { c.type }
+                // Título o géneros +18 dentro de un catálogo normal: va a la sección +18, no a las filas de todos
+                val adultMeta = !Rules.adult(c.grp) && (Rules.adultName(name) || Rules.adult(strs(m.optJSONArray("genres")).joinToString(" ")))
+                out.add(Row("$list:st:$mt:$id", c.kind, title, if (adultMeta) "+18 · ${c.grp}" else c.grp, m.optString("poster").ifBlank { m.optString("background") }, "stremio:$mt:$id", JSONObject().put("st", "$mt:$id").put("b", b).toString()))
+            }
+            skip += metas.length()
+            if (metas.length() < 20) break
+        }
+        return out
+    }
+
+    /** Primera vez: la primera página de los catálogos de todos los addons a la vez, para que las portadas salgan en segundos.
+     *  Queda como lectura a medias («~st»); load() la completa después. */
+    fun quick(db: NatDb, adds: List<Triple<String, String, String>>, shown: () -> Unit) {
+        val pool = Executors.newFixedThreadPool(8)
+        try {
+            val end = System.currentTimeMillis() + 20000
+            fun left() = maxOf(1L, end - System.currentTimeMillis())
+            val mans = adds.map { a -> a to pool.submit(java.util.concurrent.Callable { try { json(base(a.second) + "/manifest.json", 8000) } catch (_: Exception) { null } }) }
+            val jobs = mans.flatMap { (a, f) -> val man = try { f.get(left(), TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+                if (man == null) emptyList() else catsOf(man, a.third).take(40).map { c -> a.first to pool.submit(java.util.concurrent.Callable { try { read(a.first, base(a.second), c, 100, 1) } catch (_: Exception) { emptyList() } }) } }
+            var ord = 0; var last = 0L; var n = 0
+            jobs.chunked(8).forEach { ch ->
+                val got = ch.map { (k, f) -> k to (try { f.get(left(), TimeUnit.MILLISECONDS) } catch (_: Exception) { emptyList<Row>() }) }.filter { it.second.isNotEmpty() }
+                if (got.isEmpty()) return@forEach
+                val w = db.writer()
+                try { got.forEach { (k, rows) -> rows.forEach { r -> w.item(r.id, r.kind, r.title, r.grp, r.poster, r.url, "$k~st", ord++, r.extra) } }; w.done() } catch (e: Exception) { w.fail(); throw e }
+                n++; if (System.currentTimeMillis() - last > 3000) { last = System.currentTimeMillis(); shown() }
+            }
+            if (n > 1) shown()
+        } finally { pool.shutdownNow() }
+    }
+
+    /** Catálogos → filas (hasta ~500 títulos por catálogo, 8000 en total). De a 4 a la vez, guardados en el orden del addon. */
+    fun load(db: NatDb, list: String, url: String, progress: (String) -> Unit, lname: String) {
+        val b = base(url); val cats = catsOf(manifest(url), lname)
         val tmp = "$list~st"; db.keepTmp(list, tmp); val mark = db.epMark()
         val w = db.writer(); var ord = 0; var total = 0
+        val pool = Executors.newFixedThreadPool(4)
         try {
-            for (ci in 0 until cats.length()) {
-                val c = cats.optJSONObject(ci) ?: continue
-                val type = c.optString("type"); if (Regex("(?i)^(tv|channel|channels|events?|radio)$").matches(type)) continue
-                // Requisitos del catálogo: búsqueda (no se puede listar) o género (se piden sus primeros géneros por separado)
-                val ex = c.optJSONArray("extra"); val req = HashSet<String>(); var genres: List<String> = emptyList()
-                if (ex != null) for (i in 0 until ex.length()) { val e = ex.optJSONObject(i) ?: continue
-                    if (e.optBoolean("isRequired")) req.add(e.optString("name"))
-                    if (e.optString("name") == "genre") genres = e.optJSONArray("options")?.let { o -> (0 until o.length()).map { o.optString(it) } }.orEmpty() }
-                c.optJSONArray("extraRequired")?.let { r -> for (i in 0 until r.length()) req.add(r.optString(i)) }
-                if (c.optJSONArray("genres") != null && genres.isEmpty()) genres = c.optJSONArray("genres")!!.let { o -> (0 until o.length()).map { o.optString(it) } }
-                req.remove("skip")
-                if (req.any { it != "genre" }) continue
-                val kind = if (type == "series" || type == "anime" || type == "tv") NatDb.SERIES else NatDb.MOVIE
-                val cname = c.optString("name").ifBlank { c.optString("id") }
-                val passes: List<String?> = if ("genre" in req) genres.take(12) else listOf(null)
-                for (g in passes) {
-                val grp = (if (adultAddon && !Rules.adult(cname)) "+18 · " else "") + (if (g != null) "$cname · $g" else cname)
-                progress("$lname: leyendo $grp…")
-                var skip = 0; var got = 0; var lastFirst = ""
-                while (got < (if (g != null) 200 else 500) && total < 8000) {
-                    val extras = listOfNotNull(g?.let { "genre=" + Uri.encode(it) }, if (skip > 0) "skip=$skip" else null).joinToString("&")
-                    val u = b + "/catalog/" + Uri.encode(type) + "/" + Uri.encode(c.optString("id")) + (if (extras.isNotEmpty()) "/$extras" else "") + ".json"
-                    val metas = try { json(u).optJSONArray("metas") } catch (_: Exception) { null } ?: break
-                    if (metas.length() == 0) break
-                    val first = metas.optJSONObject(0)?.optString("id").orEmpty(); if (first == lastFirst) break; lastFirst = first
-                    for (i in 0 until metas.length()) {
-                        val m = metas.optJSONObject(i) ?: continue
-                        val id = m.optString("id"); val name = m.optString("name"); if (id.isBlank() || name.isBlank()) continue
-                        val year = Regex("(19|20)\\d{2}").find(m.optString("releaseInfo").ifBlank { m.optString("year") })?.value.orEmpty()
-                        val title = if (year.isNotBlank() && !name.contains(year)) "$name ($year)" else name
-                        val mt = m.optString("type").ifBlank { type }
-                        val extra = JSONObject().put("st", "$mt:$id").put("b", b).toString()
-                        // Título o géneros +18 dentro de un catálogo normal: va a la sección +18, no a las filas de todos
-                        val adultMeta = !Rules.adult(grp) && (Rules.adultName(name) || Rules.adult(strs(m.optJSONArray("genres")).joinToString(" ")))
-                        w.item("$list:st:$mt:$id", kind, title, if (adultMeta) "+18 · $grp" else grp, m.optString("poster").ifBlank { m.optString("background") }, "stremio:$mt:$id", tmp, ord++, extra)
-                        got++; total++
-                    }
-                    skip += metas.length()
-                    if (metas.length() < 20) break
-                }
-                }
+            // Solo 8 pedidos por delante: así no se juntan miles de títulos en la memoria del TV
+            val q = java.util.ArrayDeque<Pair<Cat, java.util.concurrent.Future<List<Row>>>>(); var next = 0
+            while (total < 8000) {
+                while (q.size < 8 && next < cats.size) { val c = cats[next++]; q.add(c to pool.submit(java.util.concurrent.Callable { read(list, b, c, if (c.genre != null) 200 else 500) })) }
+                val (c, f) = q.poll() ?: break
+                progress("$lname: leyendo ${c.grp}…")
+                val rows = try { f.get() } catch (_: java.util.concurrent.ExecutionException) { emptyList() }
+                for (r in rows) { w.item(r.id, r.kind, r.title, r.grp, r.poster, r.url, tmp, ord++, r.extra); total++ }
             }
             if (total == 0) throw Exception("el addon no trae catálogos para listar (solo da enlaces al reproducir)")
             w.done()
             db.replaceList(list, tmp, mark)
-        } catch (e: Exception) { w.fail(); db.keepTmp(list, tmp); throw e }
+            NatLoader.onPart?.invoke()
+        } catch (e: Exception) { w.fail(); db.keepTmp(list, tmp); throw e } finally { pool.shutdownNow() }
     }
 
     /** Addon para adultos: lo marca el propio addon (behaviorHints.adult) o su nombre/descripción */
@@ -81,6 +122,33 @@ object NatStremio {
         if (man?.optJSONObject("behaviorHints")?.optBoolean("adult") == true || man?.optBoolean("adult") == true) return true
         return Rules.adult(listOf(lname, man?.optString("name").orEmpty(), man?.optString("id").orEmpty(), man?.optString("description").orEmpty().take(200)).joinToString(" "))
     }
+    // ---- Lo ya encontrado en tus addons queda en el equipo: la próxima vez sale mientras escribes ----
+    private var known: LinkedHashMap<String, NatDb.Item>? = null
+    private fun knownFile(ctx: Context) = java.io.File(ctx.filesDir, "stfound.json")
+    private fun knownMap(ctx: Context): LinkedHashMap<String, NatDb.Item> = synchronized(this) {
+        known ?: LinkedHashMap<String, NatDb.Item>().also { m ->
+            try { val a = JSONArray(knownFile(ctx).readText()); for (i in 0 until a.length()) { val x = a.getJSONArray(i)
+                m[x.getString(0)] = NatDb.Item(x.getString(0), x.getInt(1), x.getString(2), x.getString(3), x.getString(4), x.getString(5), x.getString(6), x.getString(7)) } } catch (_: Exception) {}
+            known = m }
+    }
+    private fun remember(ctx: Context, l: List<NatDb.Item>) {
+        if (l.isEmpty()) return
+        val txt = synchronized(this) { val m = knownMap(ctx); l.forEach { m.remove(it.id); m[it.id] = it }
+            while (m.size > 1500) m.remove(m.keys.first())
+            JSONArray().also { a -> m.values.forEach { i -> a.put(JSONArray(listOf(i.id, i.kind, i.name, i.grp, i.logo, i.url, i.list, i.extra))) } }.toString() }
+        try { val f = knownFile(ctx); val t = java.io.File(f.path + "." + Thread.currentThread().id); t.writeText(txt); t.renameTo(f) } catch (_: Exception) {}
+    }
+    /** Al instante, sin internet: títulos de tus addons que ya se habían encontrado y calzan con lo escrito */
+    fun found(ctx: Context, q: String, kindOnly: Int = -1): List<NatDb.Item> {
+        val ws = norm(q).split(' ').filter { it.isNotBlank() }; if (ws.isEmpty()) return emptyList()
+        val ls = try { JSONArray(ctx.getSharedPreferences("nat", 0).getString("lists", "[]")) } catch (_: Exception) { JSONArray() }
+        val on = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }.filter { it.optString("type") == "stremio" }.map { it.optString("id").ifBlank { base(it.optString("url")) } }.toSet()
+        val all = synchronized(this) { knownMap(ctx).values.toList() }
+        return all.asReversed().asSequence().filter { (kindOnly < 0 || it.kind == kindOnly) && it.list in on }.filter { val n = norm(it.name); ws.all { w -> n.contains(w) } }.take(40).toList()
+    }
+    /** Lo de antes conserva su lugar; lo nuevo entra al final */
+    fun join(a: List<NatDb.Item>, b: List<NatDb.Item>): List<NatDb.Item> { val h = a.map { NatTmdb.clean(it.name).first.lowercase() + it.kind }.toHashSet(); return a + b.filter { h.add(NatTmdb.clean(it.name).first.lowercase() + it.kind) } }
+
     /** Buscar en todos tus addons (sus catálogos con búsqueda): encuentra lo que no está en las primeras páginas */
     private val manCache = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
     /** Manifiesto del addon: de la memoria, del disco (se renueva por detrás si tiene más de un día) o del servidor */
@@ -151,6 +219,7 @@ object NatStremio {
                 out = out + l.filter { seen.add(NatTmdb.clean(it.name).first.lowercase() + it.kind) }
                 if (alive()) onPart?.invoke(out)
             }
+            remember(ctx, out)
             if (left.get() == 0 && bad.get() == 0) SQ[ck] = System.currentTimeMillis() to out
             return out
         } finally { pool.shutdownNow() }
@@ -235,6 +304,25 @@ object NatStremio {
             try { while (!done) { val t = System.currentTimeMillis() - t0; if (t >= max || (t >= soft && all().any { it.srcs.isNotEmpty() })) break; cond.await(200, TimeUnit.MILLISECONDS) } } finally { lock.unlock() } }
     }
     private val asks = LinkedHashMap<String, Ask>()
+    // Los enlaces pedidos hace poco también quedan en el equipo (40 minutos): al reabrir la app el título sigue listo
+    private fun askFile(ctx: Context, key: String) = java.io.File(java.io.File(ctx.cacheDir, "stask").also { it.mkdirs() }, Integer.toHexString(key.hashCode()) + "_" + key.length + ".json")
+    private fun saveAsk(ctx: Context, key: String, a: Ask) {
+        val ps = a.all(); if (ps.none { it.srcs.isNotEmpty() } || ps.any { it.why.contains("No respondió") }) return
+        try {
+            val o = JSONObject().put("k", key).put("names", JSONArray(a.names)).put("p", JSONArray().also { j -> ps.forEach { p -> j.put(JSONObject().put("a", p.addon).put("w", p.why)
+                .put("s", JSONArray().also { q -> p.srcs.take(40).forEach { x -> q.put(JSONArray(listOf(x.url, x.title, x.addon))) } })) } })
+            val f = askFile(ctx, key); val t = java.io.File(f.path + "." + Thread.currentThread().id); t.writeText(o.toString()); t.renameTo(f)
+            f.parentFile?.listFiles()?.takeIf { it.size > 150 }?.sortedBy { it.lastModified() }?.take(60)?.forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
+    private fun readAsk(ctx: Context, key: String): Ask? = try {
+        val f = askFile(ctx, key)
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 40 * 60_000L) null else { val o = JSONObject(f.readText())
+            if (o.optString("k") != key) null else { val p = o.getJSONArray("p"); val a = Ask(p.length(), strs(o.optJSONArray("names")))
+                for (i in 0 until p.length()) { val x = p.getJSONObject(i); val q = x.getJSONArray("s")
+                    a.add(Part(x.optString("a"), (0 until q.length()).map { k -> q.getJSONArray(k).let { Src(it.getString(0), it.getString(1), it.getString(2)) } }, x.optString("w"))) }
+                a } }
+    } catch (_: Exception) { null }
     /** Pide los enlaces a todos los addons a la vez. Lo ya pedido sirve 15 minutos (si trajo algo). */
     fun ask(ctx: Context, ref: String): Ask {
         val (type, id) = ref.removePrefix("stremio:").split(":", limit = 2).let { it[0] to (it.getOrNull(1) ?: "") }
@@ -246,6 +334,7 @@ object NatStremio {
             asks[key]?.let { o -> val age = System.currentTimeMillis() - o.at
                 if (if (o.done) o.all().any { it.srcs.isNotEmpty() } && age < (if (o.all().any { it.why.contains("No respondió") }) 180000L else 900000L) else age < 25000L) return o }
             asks.remove(key); if (asks.size > 40) asks.remove(asks.keys.first())
+            readAsk(ctx, key)?.let { asks[key] = it; return it }
             Ask(adds.size, adds.map { it.optString("name").ifBlank { Uri.parse(base(it.optString("url"))).host ?: "Addon" } }).also { asks[key] = it }
         }
         // Otro id del mismo título: tmdb → IMDb (muchos addons solo entienden IMDb)
@@ -254,10 +343,12 @@ object NatStremio {
             if (m == null) "" else NatTmdb.imdbOf(ctx, type != "movie", m.groupValues[1]).let { tt -> if (tt.isBlank()) "" else tt + (if (m.groupValues[2].isNotBlank()) ":" + m.groupValues[2] + ":" + m.groupValues[3] else "") }
         }
         val anime = Regex("(?i)^(kitsu|mal|anilist|anidb)[:_]").containsMatchIn(id)
-        adds.forEachIndexed { i, l -> work.execute { a.add(try { askOne(ctx, l, type, id, anime) { alt } } catch (_: Exception) { Part(a.names[i], emptyList(), "✕ No respondió (caído o lento)") }) } }
+        adds.forEachIndexed { i, l -> work.execute { a.add(try { askOne(ctx, l, type, id, anime) { alt } } catch (_: Exception) { Part(a.names[i], emptyList(), "✕ No respondió (caído o lento)") }); if (a.done) saveAsk(ctx, key, a) } }
         return a
     }
     /** Al abrir la ficha: así al darle Reproducir los enlaces ya están (o vienen en camino) */
+    /** Al detenerte sobre una carátula: de a uno, para no saturar a los addons */
+    fun warm(ctx: Context, ref: String) { if (!ref.startsWith("stremio:")) return; if (synchronized(asks) { asks.values.any { !it.done && System.currentTimeMillis() - it.at < 12000 } }) return; prefetch(ctx, ref) }
     fun prefetch(ctx: Context, ref: String) { if (ref.startsWith("stremio:")) try { ask(ctx, ref) } catch (_: Exception) {} }
     fun find(ctx: Context, ref: String, soft: Long = 18000): Found {
         val a = ask(ctx, ref); if (a.total == 0) return Found(emptyList(), listOf("Addons" to "No tienes addons agregados"))

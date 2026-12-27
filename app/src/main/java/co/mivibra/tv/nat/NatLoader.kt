@@ -44,12 +44,12 @@ object NatLoader {
         if (busy) return false
         val db = NatDb.get(ctx); val ls = lists(ctx); if (ls.length() == 0) return false
         val on = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }.map { key(it) }.toSet(); var ch = false
-        for (k in db.countByList().keys.map { it.replace(Regex("~(?:m3u|imp|\\d)$"), "") }.toSet()) {
+        for (k in db.countByList().keys.map { it.replace(Regex("~(?:m3u|imp|st|\\d)$"), "") }.toSet()) {
             val g = db.meta("gone:$k")?.toLongOrNull() ?: 0L
             if (k in on) { if (g > 0) db.setMeta("gone:$k", "0"); continue }
             if (g == 0L) { db.setMeta("gone:$k", System.currentTimeMillis().toString()); continue }
             if (System.currentTimeMillis() - g < 3 * 60_000L) continue
-            listOf("", "~m3u", "~imp", "~0", "~1", "~2").forEach { db.clearList(k + it) }
+            listOf("", "~m3u", "~imp", "~st", "~0", "~1", "~2").forEach { db.clearList(k + it) }
             db.setMeta("ts:$k", "0"); db.setMeta("gone:$k", "0"); ch = true
         }
         if (ch) { try { db.rebuildFts() } catch (_: Exception) {}; gen++; changed(ctx) }
@@ -130,6 +130,12 @@ object NatLoader {
         val db = NatDb.get(ctx); val ls = lists(ctx); val errs = ArrayList<String>()
         @Suppress("NAME_SHADOWING") val force = force || db.meta("fmt") != FMT
         Rules.kidsGroups = try { val a = JSONArray(ctx.getSharedPreferences("nat", 0).getString("kidsGroups", "[]")); (0 until a.length()).map { a.optString(it) }.toSet() } catch (_: Exception) { emptySet() }
+        // Addons nuevos: la primera página de todos sus catálogos se ve en segundos, antes de leer las listas pesadas
+        try {
+            val cnt = db.countByList()
+            val fresh = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }.filter { it.optString("type") == "stremio" && native(it) && (cnt[key(it)] ?: 0) == 0 && (cnt[key(it) + "~st"] ?: 0) == 0 }
+            if (fresh.isNotEmpty()) { NatStremio.quick(db, fresh.map { Triple(key(it), it.optString("url"), it.optString("name")) }) { onPart?.invoke() } }
+        } catch (_: Exception) {}
         for (i in 0 until ls.length()) {
             val l = ls.optJSONObject(i) ?: continue
             if (!native(l)) continue

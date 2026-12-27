@@ -733,7 +733,7 @@
   SCREENS.search.after = function (a) {
     var i = $('#sq'); if (i) i.addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); e.stopPropagation(); doSearch(); } }, true);
     if ((a.q || '').length >= 3 && S.lists.some(function (l) { return l.type === 'stremio'; })) {
-      var box = $('#sadd'); box.innerHTML = '<p class="mut" style="margin-top:16px">Buscando en tus addons…</p>';
+      var box = $('#sadd'); box.innerHTML = '';
       stSearch(a.q).then(function (l) { if (view.n !== 'search' || view.a.q !== a.q) return; l = l.filter(function (it) { return okFor(it) && (!a.kind || it.k === a.kind); }); box.innerHTML = l.length ? '<h2>En tus addons</h2><div class="grid">' + l.map(function (it) { return card(it, 'ad'); }).join('') + '</div>' : ''; });
     }
   };

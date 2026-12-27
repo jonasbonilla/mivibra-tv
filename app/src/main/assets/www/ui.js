@@ -1754,6 +1754,8 @@
     }, 280);
   });
   document.addEventListener('keydown', function (e) { var el = e.target; if (el && el.id === 'secQ' && e.key === 'Enter') { MV._typedAt = Date.now(); el.blur(); } });
+  /** Lo ya mostrado conserva su lugar; lo nuevo entra al final */
+  function joinItems(a, b) { var h = {}; a.forEach(function (i) { h[i.key] = 1; }); return a.concat(b.filter(function (i) { return !h[i.key]; })); }
   // Lo que tus addons tienen y no está en esta pestaña (solo películas y series)
   var SECADD = {};
   function secAddons(vkey, q, have) {
@@ -1761,12 +1763,12 @@
     var k = vkey + '|' + MV.norm(q); if (MV.norm(q).length < 3) return;
     var fill = function () {
       var r = SECADD[k], el2 = document.getElementById('secAdd'); if (!el2 || MV.norm(SECQ[vkey] || '') !== MV.norm(q)) return;
-      if (!r || r.loading) { el2.innerHTML = '<p class="muted" style="margin:10px 2px">Buscando también en tus addons…</p>'; return; }
+      if (!r) r = { items: [], more: true };
       var it = r.items.filter(function (i) { if (have[i.key]) return false; if (vkey === 'movies') return i.type === 'movie'; if (vkey === 'series' || vkey === 'kdrama' || vkey === 'novelas') return i.type === 'series'; return true; }).slice(0, 40)
         .map(function (i) { var b = S.byKey[i.key]; if (!b) reg(i); return b || i; });
       addFill(el2, it, it.length, r.more);
     };
-    if (!SECADD[k]) { SECADD[k] = { loading: true }; MV.stSearchAll(q, function (p) { SECADD[k] = { items: p, more: true }; fill(); }).then(function (items) { SECADD[k] = { items: items }; }, function () { SECADD[k] = { items: [] }; }).then(fill); }
+    if (!SECADD[k]) { SECADD[k] = { items: MV.stFound(q), more: true }; var old0 = SECADD[k].items; MV.stSearchAll(q, function (p) { SECADD[k] = { items: joinItems(old0, p), more: true }; fill(); }).then(function (items) { SECADD[k] = { items: joinItems(old0, items) }; }, function () { SECADD[k] = { items: old0 }; }).then(fill); }
     fill();
   }
   function catalogView(vkey, title, items, kind) {
@@ -2205,7 +2207,7 @@
         ta('langMenu', R, IC.settings, 'Audio') + (it.adult ? ta('adultCover', R, IC.search, 'Carátula') : '') + '</div>' +
       '<p id="plot" class="clamp">' + esc(it.plot || '') + '</p><button class="more f" id="plotMore" data-act="plotMore" hidden>Leer más</button>' +
       (it.type === 'series' ? '<div id="eps" class="eps"><div class="spinner"></div></div>' : '') +
-      rateHtml(it) + '<div id="where"></div><div id="cast"></div><span class="badge" id="metaSrc">' + (it.ia ? 'DOMINIO PÚBLICO · INTERNET ARCHIVE' : 'BUSCANDO FICHA…') + '</span></div></div>' +
+      rateHtml(it) + '<div id="where"></div><div id="cast"></div><span class="badge" id="metaSrc">' + (it.ia ? 'DOMINIO PÚBLICO · INTERNET ARCHIVE' : '') + '</span></div></div>' +
       '<div id="related">' + relatedHtml(it) + '</div>';
   }
   var BACK = MV.BACKI = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -2219,7 +2221,7 @@
     if (MV.tel()) return telDetail(it, prog, fav, img, facts);
     return '<div class="detail"><div class="bd" id="bd"></div>' +
       '<div class="ps" style="--h:' + MV.hue(it.name) + '" id="ps">' + posterImg([img], it.name) + '</div>' +
-      '<div class="info"><span class="badge" id="metaSrc">' + (it.ia ? 'DOMINIO PÚBLICO · INTERNET ARCHIVE' : 'BUSCANDO FICHA…') + '</span>' +
+      '<div class="info"><span class="badge" id="metaSrc">' + (it.ia ? 'DOMINIO PÚBLICO · INTERNET ARCHIVE' : '') + '</span>' +
       '<h1 id="mtitle">' + esc(MV.cleanTitle(it.name) || it.name) + '</h1>' +
       '<div class="facts" id="facts">' + facts.map(function (f) { return '<span class="pill">' + esc(f) + '</span>'; }).join('') + '</div>' +
       '<p id="plot" class="clamp">' + esc(it.plot || '') + '</p><button class="more f" id="plotMore" data-act="plotMore" hidden>Leer más</button>' + rateHtml(it) + '<div id="where"></div><div id="cast"></div>' +
@@ -2291,7 +2293,7 @@
         var e = it.episodes[Math.min(nx, it.episodes.length - 1)];
         if (e && !e.url && e.stId) MV.stremioPrefetch('series', e.stId);
       }
-    }, 400);
+    }, 30);
     setPlot(it.plot || '');
     // Si la ficha tarda mucho, no se queda en "Buscando ficha…" para siempre
     Promise.race([MV.meta(it), new Promise(function (r) { setTimeout(function () { r(null); }, 15000); })]).catch(function () { return null; }).then(function (m) {
@@ -2739,7 +2741,7 @@
     var counts = {}; STYPES.forEach(function (t) { counts[t[0]] = t[0] === 'games' ? roms.length : t[0] === 'all' ? scored.length + roms.length : scored.filter(function (x) { return typeOk(x.it, t[0]); }).length; });
     if (searchType !== 'all' && !counts[searchType]) searchType = 'all';
     tbox.innerHTML = STYPES.filter(function (t) { return t[0] === 'all' || counts[t[0]]; }).map(function (t) { return '<button class="chip f' + (searchType === t[0] ? ' on' : '') + '" data-act="stype" data-arg="' + t[0] + '">' + t[1] + ' <small>' + counts[t[0]] + '</small></button>'; }).join('');
-    if (!scored.length && !roms.length) { setTimeout(function () { addonFind(query); }, 0); box.innerHTML = '<div id="actorRes"></div><div id="addonRes"></div><div class="empty glass"><h2>Sin resultados para “' + esc(query) + '”</h2><p class="muted">Revisa la escritura o prueba con menos palabras.' + (P.tmdbKey ? ' También puedes buscarlo en Descubrir.' : '') + '</p></div>'; return; }
+    if (!scored.length && !roms.length) { setTimeout(function () { addonFind(query); }, 0); box.innerHTML = '<div id="actorRes"></div><div id="addonRes"></div><div class="empty glass" id="noRes"' + (q.length >= 3 && !MV.isKids() && MV.stHasSearch && MV.stHasSearch() ? ' hidden' : '') + '><h2>Sin resultados para “' + esc(query) + '”</h2><p class="muted">Revisa la escritura o prueba con menos palabras.' + (P.tmdbKey ? ' También puedes buscarlo en Descubrir.' : '') + '</p></div>'; return; }
     var html = '';
     if (searchType === 'all') {
       var best = scored.filter(function (x) { return x.sc >= 700; }).slice(0, 12).map(function (x) { return x.it; });
@@ -2764,29 +2766,37 @@
   function addonFind(q0) {
     if (MV.isKids() || !MV.stSearchAll || !(S.lists || []).some(function (l) { return l.type === 'stremio'; })) return;
     var k = MV.norm(q0); if (k.length < 3) return;
-    addonQ = k; fillAddon();
+    addonQ = k;
+    // Al instante: lo que tus addons ya habían encontrado para estas palabras (de esta búsqueda o de otras)
+    if (!ADDQ[k]) ADDQ[k] = { items: MV.stFound(q0), more: true, tmp: true };
+    fillAddon();
     clearTimeout(addonTimer);
     addonTimer = setTimeout(function () {
-      if (ADDQ[k]) return fillAddon();
-      ADDQ[k] = { loading: true }; fillAddon();
-      MV.stSearchAll(q0, function (p) { ADDQ[k] = { items: p, more: true }; fillAddon(); }).then(function (items) {
-        ADDQ[k] = { items: items };
-      }, function () { ADDQ[k] = { items: [] }; }).then(fillAddon);
-    }, 500);
+      if (ADDQ[k] && !ADDQ[k].tmp) return fillAddon();
+      var old = (ADDQ[k] || {}).items || []; ADDQ[k] = { items: old, more: true };
+      MV.stSearchAll(q0, function (p) { ADDQ[k] = { items: joinItems(old, p), more: true }; fillAddon(); }).then(function (items) {
+        ADDQ[k] = { items: joinItems(old, items) };
+      }, function () { ADDQ[k] = { items: old }; }).then(fillAddon);
+    }, 160);
   }
   function fillAddon() {
     var el = document.getElementById('addonRes'), r = ADDQ[addonQ];
     if (!el || MV.norm(query) !== addonQ) return;
-    if (!r || r.loading) { el.innerHTML = '<p class="muted" style="margin:6px 2px">Buscando también en tus addons…</p>'; return; }
+    if (!r) return;
     // Solo lo que no salió ya arriba (aunque esté en tus listas escondido como repetido)
     var all = (r.items || []).filter(function (it) { return !SHOWN[it.key]; });
     var items = all.slice(0, 40).map(function (it) { var b = S.byKey[it.key]; if (!b) reg(it); return b || it; });
     addFill(el, items, all.length, r.more);
   }
+  /** Siluetas de portadas mientras llega lo primero (sin letreros de espera) */
+  function ghosts() { var h = ''; for (var i = 0; i < 8; i++) h += '<span class="card poster ghost"><span class="th"></span></span>'; return '<section class="row" aria-hidden="true"><div class="strip">' + h + '</div></section>'; }
+  function SHOWN_N() { return document.querySelector('#results .card:not(.ghost), #secBody .grid .card'); }
   // Cada addon suma sus títulos apenas responde; si el control está sobre una carátula, no lo pierde
   function addFill(el, items, n, more) {
     var a = document.activeElement, key = a && el.contains(a) ? a.getAttribute('data-act') + '|' + a.getAttribute('data-arg') : '', sc = el.querySelector('.strip'), x = sc ? sc.scrollLeft : 0;
-    el.innerHTML = (items.length ? row('En tus addons', items, 'poster', n + '') : '') + (more ? '<p class="muted" style="margin:6px 2px">Buscando en los demás addons…</p>' : '');
+    el.innerHTML = (items.length ? row('En tus addons', items, 'poster', n + '') : '') + (!items.length && more && !SHOWN_N() ? ghosts() : '');
+    // «Sin resultados» solo cuando ya respondieron todos
+    var no = document.getElementById('noRes'); if (no) no.hidden = !!(items.length || more);
     if (key) { [].some.call(el.querySelectorAll('[data-act]'), function (b) { if (b.getAttribute('data-act') + '|' + b.getAttribute('data-arg') === key) { b.focus({ preventScroll: true }); return true; } }); sc = el.querySelector('.strip'); if (sc) sc.scrollLeft = x; }
   }
   // ---------- Búsqueda inteligente: actores y directores (TMDB) y cartelera ----------
@@ -4121,7 +4131,7 @@
       var el = document.getElementById('spS' + i); if (el) { el.innerHTML = html; el.style.color = color; }
       var r = document.getElementById('spR' + i); if (r && dim) r.style.opacity = '.55';
     }
-    var adMsg = o.addon ? 'Buscando en tus addons…' : '';
+    var adMsg = '';
     function banner() {
       var b = document.getElementById('spBest'); if (!b) return;
       var ad = adMsg ? '<p class="muted" style="margin:2px 0 8px;font-size:.88em">' + esc(adMsg) + '</p>' : '';
@@ -4136,7 +4146,8 @@
       } else if (addonsDone && SRC.every(function (y) { return y.qd; }) && !probing && canProbe) {
         b.innerHTML = '<p class="muted" style="margin:4px 0">' + (SRC.length ? 'Ninguna fuente respondió a la prueba. Puedes intentar igual con cualquiera.' : 'No encontré fuentes para este título.') + '</p>' + ad;
       } else {
-        b.innerHTML = '<p class="muted" style="margin:4px 0">Buscando la que funciona…</p>' + ad;
+        // Sin letreros de espera: siluetas hasta que llega la primera fuente
+        b.innerHTML = (SRC.length ? '' : '<div class="stopt ghost"></div><div class="stopt ghost"></div><div class="stopt ghost"></div>') + ad;
       }
     }
     // Se prueban de a 6 a la vez (nunca dos de la misma cuenta); cada resultado se muestra apenas llega
@@ -4206,7 +4217,7 @@
             var D = MV._stDiag || {}, names = Object.keys(D);
             var withL = names.filter(function (n) { return typeof D[n] === 'number' && D[n] > 0; });
             if (!names.length) st.forEach(function (x) { var n = listName(x.lid); if (n && withL.indexOf(n) < 0) withL.push(n); });   // (ya estaban pedidos)
-            var without = names.filter(function (n) { return withL.indexOf(n) < 0; }).map(function (n) { return n + (typeof D[n] === 'string' && D[n] ? ' (' + D[n] + ')' : D[n] === undefined ? ' (todavía buscando: sus enlaces aparecen aquí apenas responda)' : ' (sin enlaces)'); });
+            var without = names.filter(function (n) { return withL.indexOf(n) < 0; }).map(function (n) { return n + (typeof D[n] === 'string' && D[n] ? ' (' + D[n] + ')' : D[n] === undefined ? ' (aún no responde: sus enlaces aparecen aquí apenas llegue)' : ' (sin enlaces)'); });
             adMsg = (withL.length ? 'Addons con enlaces: ' + withL.join(', ') + '. ' : 'Tus addons no tienen enlaces directos para este título. ') + (without.length ? 'Sin enlaces: ' + without.join(', ') + '.' : '');
             return st.slice(0, 14).map(toRow);
           });

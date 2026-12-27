@@ -1837,3 +1837,11 @@ html.movil .card .th { border-radius: 18px; }
 .mas-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
 .mas-l button { height: 54px; border: 0; border-radius: 18px; background: #1C1916; color: #F3EFEA; padding: 0 14px; display: flex; align-items: center; gap: 11px; font: 600 14.5px var(--ui); min-width: 0; }
 .mas-l svg, .mas-l img { width: 20px; height: 20px; flex: none; color: #C9C2BA; } .mas-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Siluetas mientras llega lo primero (en vez de letreros de «buscando») */
+.badge:empty { display: none; }
+.card.ghost { pointer-events: none; } .card.ghost .th, .stopt.ghost { background: linear-gradient(100deg, rgba(255,255,255,.05) 35%, rgba(255,255,255,.11) 50%, rgba(255,255,255,.05) 65%) 0 0 / 220% 100%; animation: mvGhost 1.3s linear infinite; }
+.stopt.ghost { height: 58px; margin-bottom: 8px; border-color: transparent; }
+@keyframes mvGhost { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+html.lite .card.ghost .th, html.lite .stopt.ghost { animation: none; }
+#noRes[hidden] { display: none; }

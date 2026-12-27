@@ -1183,7 +1183,7 @@ function bookIntro(b) {
     ${Array.from({ length: N }, (_, j) => leafHTML(N - 1 - j)).join('')}
     <div class="bi-cv" style="left:0;top:0;width:${pw}px;height:${ph}px;transform:translateZ(${Tc}px)"><div class="bi-face bi-cov"><div class="ct">${title}${author ? `<small>${author}</small>` : ''}</div></div><div class="bi-face b bi-endp"></div></div>
     <div class="bi-spn" style="left:0;top:0;width:${Tc}px;height:${ph}px;transform-origin:0 50%;transform:rotateY(-90deg)"><span>${title}</span></div>
-  </div></div><div class="skip">Toca para saltar</div>`;
+  </div></div><div class="skip">${window.MV_TV ? 'OK para saltar' : 'Toca para saltar'}</div>`;
   document.body.appendChild(ov);
   getCover(b.id).then(c => { const url = c || v.cover || v.coverUrl; if (!url || !ov.isConnected) return;
     const cv = ov.querySelector('.bi-cov'); cv.style.backgroundImage = `url("${url}")`; cv.querySelector('.ct').style.display = 'none';
@@ -1198,7 +1198,7 @@ function bookIntro(b) {
   watch.observe($('readerLoading'), { attributes: true, childList: true, characterData: true, subtree: true });
   if ($('readerLoading').classList.contains('hidden')) ready = true;
   ov.onclick = () => { if (ready) done(300); else ov.querySelector('.skip').textContent = 'Abriendo el libro…'; };
-  introBusy = { stop: () => done(200) };
+  introBusy = { stop: () => done(200), skip: () => ov.onclick() };
 
   // Cámara: escala s y el punto (lx,ly) del libro queda en (sx,sy) de la pantalla; tilt = inclinación como sobre una mesa
   const place = (s, lx, ly, sx, sy, tilt) => `translate3d(${(sx - pw / 2 - s * (lx - pw / 2)).toFixed(1)}px,${(sy - ph / 2 - s * (ly - ph / 2)).toFixed(1)}px,0) scale(${s.toFixed(4)}) rotateX(${tilt}deg)`;
@@ -1767,6 +1767,8 @@ function chromeShown() { return !$('reader').classList.contains('chrome-off'); }
 function showBar() { toggleChrome(false); const b = $('rToc') || $('rBack'); b?.focus(); }
 function mvKey(e) {
   if ($('reader').classList.contains('hidden')) return false;
+  // Mientras el libro se abre, cualquier tecla (menos Atrás) salta la animación: antes solo se podía tocando la pantalla
+  if (introBusy) { if (e.key === 'Escape') return false; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); introBusy.skip(); return true; }
   const k = e.key, a = document.activeElement, sh = openSheet();
   const ok = () => { e.preventDefault(); e.stopPropagation(); return true; };
   if (sh) {

@@ -161,8 +161,6 @@
       if (e.button) return;
       moved = false; sh.drag = { x: e.clientX, T0: sh.T, id: e.pointerId };
     });
-    window.addEventListener('pointermove', pm, { passive: true });
-    window.addEventListener('pointerup', pu);
     st.addEventListener('wheel', function (e) {
       var dlt = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (!dlt) return; e.preventDefault();
@@ -170,14 +168,19 @@
       clearTimeout(sh.wheelT); sh.wheelT = setTimeout(function () { if (sh) { sh.T = Math.round(sh.T); kick(); } }, 160);
     }, { passive: false });
   }
+  // Una sola vez (antes se sumaba uno más cada vez que entrabas a Lectura). El celular corta el toque al bajar la página:
+  // sin «pointercancel» el estante quedaba agarrado y se movía solo
+  window.addEventListener('pointermove', pm, { passive: true });
+  window.addEventListener('pointerup', pu);
+  window.addEventListener('pointercancel', pu);
   function pm(e) {
-    if (!sh || !sh.drag) return;
+    if (!sh || !sh.drag || e.pointerId !== sh.drag.id) return;
     var dx = e.clientX - sh.drag.x;
     if (Math.abs(dx) > 5) moved = true;
     if (moved) { sh.T = sh.drag.T0 - dx / (sh.ws + sh.gap); kick(); }
   }
-  function pu() {
-    if (!sh || !sh.drag) return;
+  function pu(e) {
+    if (!sh || !sh.drag || (e && e.pointerId !== sh.drag.id)) return;
     sh.drag = null; if (moved) { sh.T = Math.round(sh.T); kick(); setTimeout(function () { moved = false; }, 50); }
   }
   // ◀ ▶ con el estante enfocado (antes que la navegación general de la app)
@@ -324,9 +327,12 @@
 
   // ---------- Ficha: crece desde la portada ----------
   // Sin libro: el del centro del estante. Con libro (desde la cuadrícula o una recomendación): crece desde su tarjeta.
-  function openDetail(bArg, fromEl) {
+  var shown = null;
+  function openDetail(bArg, fromEl, still) {
     var b = bArg || current(), rect = null; if (!b) return;
-    if (!bArg && sh) {
+    shown = b;
+    if (still) rect = null;
+    else if (!bArg && sh) {
       sh.T = Math.round(sh.T); kick();
       var slot = sh.slots.filter(function (x) { return x.idx === mod(Math.round(sh.T), sh.n) && Math.abs(x.r) < .5; })[0];
       rect = slot ? slot.cv.getBoundingClientRect() : null;
@@ -372,14 +378,25 @@
           var pp = m.firstChild; if (pp.animate) pp.animate([{ transform: 'translateY(40%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
         });
       },
-      onClose: function () { document.getElementById('modal').classList.remove('bsm'); var st = document.getElementById('bsStage'); if (st) setTimeout(function () { st.focus({ preventScroll: true }); }, 0); }
+      onClose: function () { document.getElementById('modal').classList.remove('bsm'); 
+        // El foco vuelve al libro: al estante o a su tarjeta de la cuadrícula
+        setTimeout(function () {
+          if (MV.modalOpen()) return;
+          var st = document.getElementById('bsStage') || [].filter.call(document.querySelectorAll('.bcard'), function (x) { return x.dataset.arg === b.key; })[0];
+          if (st) st.focus({ preventScroll: true });
+        }, 0); }
     });
   }
+  /** Al cerrar el lector con la ficha abierta: se vuelve a dibujar con el avance de ahora. */
+  api.refreshDetail = function () {
+    if (!shown || !document.querySelector('#modal .bsdlg')) return false;
+    var b = shown; MV.closeModal(true); document.getElementById('modal').classList.remove('bsm'); openDetail(b, null, true); return true;
+  };
   MV.ACT.bsOpen = function () { if (!moved) openDetail(); };
   api.detail = function (b, el) { openDetail(b, el); };
   MV.ACT.bsStep = function (d) { step(+d); };
   MV.ACT.bookStart = function (key) {
-    var all = MV.load('readPos', {}) || {}; delete all[key]; MV.save('readPos', all);
+    MV.readReset(key);
     MV.closeModal(true); MV.ACT.openBook(key);
   };
 })();

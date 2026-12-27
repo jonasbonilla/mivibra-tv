@@ -788,10 +788,10 @@
     html += row('Documentales', docs.slice(0, 30), 'poster', '', 'docs');
     var bks = visibleBooks();
     if (bks.length) {
-      var rr = MV.readRecent ? MV.readRecent() : [];
-      var firstB = rr.map(function (r) { return S.bookByKey && S.bookByKey[r.key]; }).filter(Boolean);
+      var firstB = recentBooks().filter(function (b) { return bks.some(function (x) { return x.key === b.key; }); }), inB = {};
+      firstB.forEach(function (b) { inB[b.key] = 1; });
       html += '<section class="row"><h3>Mangas y libros <small>' + bks.length + ' para leer</small></h3><div class="strip">' +
-        firstB.concat(bks.filter(function (b) { return firstB.indexOf(b) < 0; })).slice(0, 24).map(bookCard).join('') +
+        firstB.concat(bks.filter(function (b) { return !inB[b.key]; })).slice(0, 24).map(bookCard).join('') +
         '<button class="btn ghost sm f" style="align-self:center;flex:0 0 auto" data-act="nav" data-arg="books">Ver todo</button></div></section>';
     }
     return html;
@@ -1087,8 +1087,8 @@
       live: function () { return row('En vivo', coFirst(live).slice(0, 30), 'ch', live.length + ' canales', 'live'); },
       cont: function () { return tel ? '' : row('Continuar viendo', cont.map(function (c) { return MV.resolve(c); }), 'wide'); },
       reading: function () {
-        var rd = (MV.readRecent ? MV.readRecent() : []).map(function (r) { return (S.bookByKey && S.bookByKey[r.key]) || (r.path ? { key: r.key, name: r.name, path: r.path, kind: r.kind, type: 'book', group: 'De tu equipo' } : null); })
-          .filter(function (b) { return b && bookPctOf(b) < 99 && !isRead(b); }).slice(0, 20);
+        var rd = recentBooks()
+          .filter(function (b) { return bookPctOf(b) < 99 && !isRead(b); }).slice(0, 20);
         return rd.length && !MV.isKids() ? '<section class="row"><h3>Seguir leyendo <small>' + rd.length + '</small></h3><div class="strip">' + rd.map(function (b) { return bookCard(b).replace('data-act="bookInfo"', 'data-act="openBook"'); }).join('') +
           '<button class="btn ghost sm f" style="align-self:center;flex:0 0 auto" data-act="nav" data-arg="books">Toda la biblioteca</button></div></section>' : '';
       },
@@ -6783,6 +6783,20 @@
     }).catch(function (e) { MV.closeModal(true); MV.toast(e.message || 'No se pudo abrir la colección', 5000); });
   };
   /** Saca un libro de su colección y devuelve la ruta en el equipo. */
+  /** Lo último que abriste, venga de donde venga: listas, tu equipo, enlaces, la eBook Store o una colección.
+      (Antes solo salían los de tus listas y los de tu equipo, y sin su portada.) Respeta borrados, +18 y perfil infantil. */
+  function recentBooks() {
+    var hid = bookHidden(), kids = MV.isKids && MV.isKids(), mine = {};
+    myBooks().concat(MV.libreriaSaved ? MV.libreriaSaved() : []).forEach(function (b) { mine[b.key] = b; });
+    return (MV.readRecent ? MV.readRecent() : []).map(function (r) {
+      var b = (S.bookByKey && S.bookByKey[r.key]) || mine[r.key];
+      if (!b && (r.path || r.url || r.entry)) b = { key: r.key, name: r.name, path: r.entry ? '' : r.path, url: r.entry ? '' : r.url, entry: r.entry || undefined, packUrl: r.packUrl || undefined, ua: r.ua, ref: r.ref, kind: r.kind, fmt: r.fmt || '', author: r.author || '', type: 'book', group: r.group || (r.path ? 'De tu equipo' : '') };
+      if (!b || hid[b.key] || b.kind === 'pack' || BOOK_ADULT.test((b.group || '') + ' ' + b.name) || (kids && b.kind !== 'comic' && b.kind !== 'manga')) return null;
+      if (!b.poster && r.poster) b.poster = r.poster;
+      MV.reg[b.key] = b;
+      return b;
+    }).filter(Boolean);
+  }
   MV.packPath = function (b) {
     var src = MV.bookSrc ? MV.bookSrc({ url: b.packUrl }) : Promise.resolve(b.packUrl);
     return src.then(function (u) { return MV.call('bookPack', [JSON.stringify({ url: u, auth: b.auth || '', entry: b.entry })]); }).then(function (d) { return d.path; });
@@ -6831,7 +6845,7 @@
     all.forEach(function (b) { if (favs[b.key]) vcount.fav++; if (b.kind !== 'pack') { if (isRead(b)) vcount.read++; else if (bookPctOf(b) > 0) vcount.reading++; } });
     var viewOk = function (b) { return BOOKV === 'all' || (BOOKV === 'fav' ? !!favs[b.key] : BOOKV === 'read' ? b.kind !== 'pack' && isRead(b) : b.kind !== 'pack' && !isRead(b) && bookPctOf(b) > 0); };
     var list = all.filter(function (b) { return viewOk(b) && (!BOOKA || bookAuthor(b) === BOOKA) && (!BOOKGEN || bookGenres(b).indexOf(BOOKGEN) >= 0) && (!BOOKG || (b.group || '') === BOOKG) && (BOOKF === 'all' || b.kind === BOOKF) && (!q || (MV.norm ? MV.norm(b.name + ' ' + (b.group || '')) : (b.name + ' ' + b.group).toLowerCase()).indexOf(q) >= 0); });
-    var rr = (MV.readRecent ? MV.readRecent() : []).map(function (r) { return (S.bookByKey && S.bookByKey[r.key]) || (r.path ? { key: r.key, name: r.name, path: r.path, kind: r.kind, type: 'book', group: 'De tu equipo' } : null); }).filter(Boolean);
+    var rr = recentBooks();
     var tabs = [['all', 'Todo', all.length], ['manga', 'Mangas', counts.manga], ['manhwa', 'Manhwas', counts.manhwa], ['comic', 'Cómics', counts.comic], ['libro', 'Libros', counts.libro], ['revista', 'Revistas', counts.revista], ['pack', 'Colecciones', counts.pack]].filter(function (t) { return t[0] === 'all' || t[2]; });
     var webs = webBookLists(), canWeb = MV.acct.canAdd ? MV.acct.canAdd() : MV.acct.canEdit();
     // Categorías: las de tus listas/páginas; si todo viene de una sola, los géneros de los libros

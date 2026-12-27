@@ -1,0 +1,95 @@
+/* Libros con cuerpo (estante, ficha y apertura) */
+.b3, .b3bd, .b3h, .b3lf, .b3sg, .b3lv, .b3mv { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
+.b3 { --b: #3a4a55; --bd: #1c252b; --bl: #cfe0ea; }
+.b3f { position: absolute; overflow: hidden; -webkit-backface-visibility: hidden; backface-visibility: hidden; box-sizing: border-box; }
+.b3f u, .b3f i { text-decoration: none; }
+.b3cb, .b3bo { background: var(--bd); }
+.b3bo { background: linear-gradient(var(--b), var(--bd)); }
+/* cantos: las hojas nunca quedan parejas */
+.b3ed { background: repeating-linear-gradient(90deg, #efe5cd 0 1px, #cdbd99 1px 1.6px, #f5ecd8 1.6px 2.7px, #bfae88 2.7px 3.1px); box-shadow: inset 0 14px 14px -10px rgba(50,30,5,.5), inset 0 -14px 14px -10px rgba(50,30,5,.5); }
+.b3et { background: repeating-linear-gradient(0deg, #f3ead4 0 1px, #cdbd99 1px 1.6px, #f7efdd 1.6px 2.8px, #c4b38d 2.8px 3.2px); box-shadow: inset 10px 0 14px -4px rgba(40,24,4,.55); }
+/* tapa */
+.b3cv { background: var(--b); border-radius: 1px 3px 3px 1px; }
+.b3cv img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.b3cloth { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: url(libros/tela.png) 0 0 / 48px, linear-gradient(150deg, var(--b), var(--bd)); color: #ecd9a4; text-align: center; font-family: Georgia, 'Noto Serif', serif; }
+.b3cloth span { position: absolute; left: 11%; right: 8%; top: 7%; bottom: 7%; border: .07em solid rgba(236,217,164,.75); box-shadow: 0 0 0 .22em var(--b), 0 0 0 .26em rgba(236,217,164,.45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; padding: 8%; }
+.b3cloth b { font-weight: 600; line-height: 1.12; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; text-shadow: 0 1px 0 rgba(0,0,0,.45); }
+.b3cloth i { font-size: .62em; opacity: .9; }
+/* canal de la bisagra, borde gastado y brillo que se corre al girar */
+.b3gr { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(0,0,0,.42), rgba(255,255,255,.2) 1.8%, rgba(255,255,255,.05) 3.4%, rgba(0,0,0,.36) 5%, rgba(255,255,255,.14) 6.4%, transparent 9%), url(libros/tela.png) 0 0 / 42px; box-shadow: inset -1px 0 0 rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 3px rgba(0,0,0,.35); }
+.b3gl { position: absolute; top: -20%; bottom: -20%; left: -70%; width: 240%; background: linear-gradient(104deg, transparent 38%, rgba(255,250,235,.05) 43%, rgba(255,250,235,.27) 49%, rgba(255,250,235,.08) 54%, transparent 62%); transform: translateX(var(--g, 0%)); }
+.b3en { background: var(--b); } .b3en u { position: absolute; left: 0; right: 4px; top: 4px; bottom: 4px; background: url(libros/papel.png), linear-gradient(90deg, rgba(0,0,0,.1), rgba(0,0,0,.02) 80%, rgba(0,0,0,.42)), linear-gradient(rgba(255,244,222,.34), rgba(255,244,222,.34)), var(--b); }
+/* lomo redondeado */
+.b3sp { background: url(libros/tela.png) 0 0 / 42px, var(--b); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 7% 0; border-radius: 2px; }
+.b3sl { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-position: 0 0; background-repeat: no-repeat; } .b3sl::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.34); }
+.b3sp b { position: relative; writing-mode: vertical-rl; font-family: var(--brand, inherit); font-weight: 700; max-height: 78%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.b3sp > i { position: relative; width: 100%; height: 5px; border: solid rgba(255,238,196,.62); border-width: 1.5px 0 1px; flex: none; }
+.b3sp::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(0,0,0,.6), rgba(0,0,0,.1) 20%, rgba(255,255,255,.24) 38%, rgba(255,255,255,.04) 56%, rgba(0,0,0,.24) 80%, rgba(0,0,0,.62)), linear-gradient(rgba(255,255,255,.25), transparent 1.2%, transparent 98.6%, rgba(0,0,0,.5)); }
+.b3sh { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #0b0703; opacity: 0; z-index: 2; }
+.b3rb { position: absolute; background: linear-gradient(90deg, rgba(0,0,0,.25), transparent 30%, rgba(255,255,255,.2) 60%, rgba(0,0,0,.2)), #b3261e; -webkit-clip-path: polygon(0 0, 50% 20%, 100% 0, 100% 100%, 0 100%); clip-path: polygon(0 0, 50% 20%, 100% 0, 100% 100%, 0 100%); }
+/* hojas */
+.b3pg { background-color: var(--pg, #f3ead6); color: var(--ik, #2b241b); }
+.b3lf { opacity: 0; }
+.b3in { position: absolute; top: 0; bottom: 0; }
+.b3pg.R .b3in { background: url(libros/papel.png), linear-gradient(90deg, rgba(50,32,8,.46), rgba(60,40,10,.12) 7%, rgba(60,40,10,.02) 20%, transparent 60%, rgba(60,40,10,.07)); }
+.b3pg.L .b3in { background: url(libros/papel.png), linear-gradient(270deg, rgba(50,32,8,.46), rgba(60,40,10,.12) 7%, rgba(60,40,10,.02) 20%, transparent 60%, rgba(60,40,10,.07)); }
+.b3tx { position: absolute; left: 11%; right: 10%; top: 9%; bottom: 8%; overflow: hidden; font-family: 'EB Garamond', Georgia, 'Noto Serif', serif; line-height: 1.45; text-align: justify; } .b3tx p { margin: 0; text-indent: 1.3em; }
+.b3ln { position: absolute; left: 12%; right: 11%; top: 10%; bottom: 10%; opacity: .34; background: repeating-linear-gradient(var(--ik, #2b241b) 0 1.4px, transparent 1.4px 8px); }
+.b3ti { position: absolute; left: 12%; right: 12%; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: .9em; text-align: center; font-family: 'EB Garamond', Georgia, serif; line-height: 1.12; } .b3ti b { font-weight: 600; } .b3ti i { font-size: .62em; }
+.b3cm { position: absolute; left: 7%; right: 7%; top: 5%; bottom: 5%; display: grid; gap: 3.5%; grid-template: 1.2fr 1fr 1fr / 1fr 1fr; } .b3cm i { border: 1.5px solid rgba(20,18,16,.75); background: linear-gradient(135deg, rgba(20,18,16,.05), rgba(20,18,16,.2)); } .b3cm i:first-child { grid-column: 1 / 3; } .b3cm.c1 { grid-template: 1fr 1.4fr 1fr / 1.3fr 1fr; } .b3cm.c1 i:first-child { grid-column: 1; grid-row: 1 / 3; } .b3cm i:last-child { grid-column: 1 / 3; }
+/* apertura */
+.b3ov { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 64; overflow: hidden; cursor: pointer; }
+.b3bg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #0b0908; }
+.b3gw { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px; background-size: cover; background-color: var(--b); filter: blur(16px); transform: scale(9); opacity: 0; }
+.b3bg::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.b3st { position: absolute; left: 0; top: 0; right: 0; bottom: 0; perspective: 1500px; perspective-origin: 50% 50%; background: radial-gradient(ellipse at 50% 46%, transparent 26%, rgba(8,6,5,.8) 86%); }
+.b3mv { left: 50%; top: 50%; will-change: transform; }
+.b3ms { position: absolute; left: 20px; right: 20px; bottom: 12%; text-align: center; color: #e9e3db; font: 600 15px var(--ui, sans-serif); opacity: 0; transition: opacity .3s; } .b3ms.on { opacity: 1; }
+.b3tn { position: fixed; z-index: 2; pointer-events: none; perspective: 2200px; perspective-origin: 50% 50%; }
+.b3ca { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: linear-gradient(90deg, transparent 70%, rgba(20,12,4,.55)); opacity: 0; }
+
+/* ---------- Estante ---------- */
+.bshelf { position: relative; height: var(--SH, 560px); margin: 6px -8px 18px; overflow: hidden; border-radius: 26px; user-select: none; -webkit-user-select: none; background: #0d0b0a; }
+.bswall { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: url(libros/papel.png), radial-gradient(ellipse 70% 62% at 50% 30%, #3a322b, #1b1613 55%, #0d0b0a 88%); }
+.bsgw { position: absolute; left: 50%; top: 40%; width: 100px; height: 100px; margin: -50px; background-size: cover; background-color: var(--b, #333); filter: blur(18px); transform: scale(9, 7); opacity: 0; transition: opacity .7s; mix-blend-mode: screen; }
+.bsgw.on { opacity: .55; }
+.bshelf > h3 { position: absolute; left: 24px; top: 18px; margin: 0; z-index: 3; font-family: var(--brand, inherit); font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -.02em; }
+.bsplk { position: absolute; left: 0; right: 0; top: 0; bottom: 0; perspective: 1500px; perspective-origin: 50% 42%; pointer-events: none; }
+.bsplk .tp { position: absolute; left: -30%; right: -30%; top: var(--CY); height: 430px; transform-origin: 50% 0; transform: translateZ(-190px) rotateX(90deg); transform-origin: 50% 0; background: linear-gradient(rgba(0,0,0,.72), rgba(0,0,0,.2) 40%, rgba(255,226,180,.12)), url(libros/madera.jpg) 0 0 / 760px 215px; }
+.bsplk .fr { position: absolute; left: -30%; right: -30%; top: var(--CY); height: 24px; transform: translateZ(238px); background: linear-gradient(rgba(255,226,180,.5), rgba(255,226,180,.06) 9%, transparent 40%, rgba(0,0,0,.6)), url(libros/madera.jpg) 0 -40px / 900px 128px; box-shadow: 0 26px 34px rgba(0,0,0,.75); }
+.bsstage { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--CY) + 26px); perspective: 1500px; perspective-origin: 50% calc(var(--SH) * .42); background: none !important; border: 0; padding: 0; border-radius: 0; touch-action: pan-y; cursor: grab; box-shadow: none !important; outline: none; transform: none !important; }
+.bscenter { position: absolute; left: 50%; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
+.bst { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; will-change: transform; cursor: pointer; }
+.bssd { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; } .bssd i { position: absolute; background: radial-gradient(closest-side, rgba(0,0,0,.82), rgba(0,0,0,.4) 55%, transparent); transform: rotateX(90deg); }
+.bsstage:focus-visible .bst.mid .b3cv::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; box-shadow: inset 0 0 0 3px rgba(255,255,255,.9); border-radius: 3px; }
+.bscap { position: absolute; left: 70px; right: 70px; bottom: 20px; text-align: center; pointer-events: none; }
+.bscap .m { position: relative; overflow: hidden; display: grid; } .bscap .m > div { grid-area: 1 / 1; }
+.bscap .t { font-family: var(--brand, inherit); font-size: clamp(22px, 2.7vw, 34px); font-weight: 800; letter-spacing: -.02em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bscap .y { font-size: 15px; font-weight: 500; color: #d8cfc4; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bscap .bsbar { margin: 11px auto 0; width: 220px; max-width: 70%; height: 5px; }
+.bsbar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.18); overflow: hidden; } .bsbar i { display: block; height: 100%; background: var(--bl, #fff); border-radius: 99px; transition: width .5s; }
+.bsarrow { position: absolute; bottom: 34px; width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.22); background: rgba(20,16,13,.6); color: #fff; display: grid; place-items: center; padding: 0; z-index: 2; } .bsarrow.l { left: 16px; } .bsarrow.r { right: 16px; }
+html .bshelf .bsstage.f:focus, html .bshelf .bsstage.f:focus-visible, html .bshelf .bsstage.f.kf { box-shadow: none !important; outline: none !important; transform: none !important; }
+/* ---------- Ficha ---------- */
+#modal.bsm { background: rgba(0,0,0,.35); padding: 0; }
+#modal.bsm .dialog.bsdlg { width: 100vw; max-width: none; height: 100vh; max-height: none; border-radius: 0; border: 0; box-sizing: border-box; padding: 84px 7vw 48px 8vw; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6vw; align-items: center; background: #0d0b0a !important; overflow-x: hidden; overflow-y: auto; animation: none; }
+.bsdlg > .bsgw { position: fixed; left: 74%; top: 46%; transform: scale(10); } .bsdlg > *:not(.bsgw) { position: relative; }
+.bsdlg > .bsclose { position: absolute; left: 34px; top: 26px; height: 40px; padding: 0 18px; border-radius: 99px; border: 1px solid rgba(255,255,255,.24); background: rgba(20,16,13,.6); color: #fff; font: 700 14px var(--ui); z-index: 3; }
+.bsdl { display: flex; flex-direction: column; gap: 15px; max-width: 600px; }
+.bsdl .m { overflow: hidden; flex: none; }
+.bsdl .s { font-size: 16px; font-weight: 600; color: #d8cfc4; }
+.bsdl h2 { margin: 0; font-family: var(--brand, inherit); font-size: clamp(32px, 4.6vw, 64px); font-weight: 800; letter-spacing: -.025em; line-height: 1.06; padding-bottom: .08em; }
+.bsdl .y { font-size: 15px; font-weight: 500; color: #b9b1a8; }
+.bsdl p { margin: 0; font-size: 17px; line-height: 1.5; max-width: 52ch; color: #e9e3db; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.bsdl p.bswait { opacity: .6; font-size: 15px; } .bsdl .bsbar { max-width: 420px; } .bsdl .m.pad { padding: 8px; margin: 0 -8px; }
+.bsdp { perspective: 1500px; perspective-origin: 50% 40%; } .bsdp .b3w { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; } .bsdp .b3sw { position: absolute; width: 0; height: 0; transform-style: preserve-3d; animation: b3sway 7s ease-in-out infinite alternate; }
+.bsdp .sd { position: absolute; left: -12%; right: -12%; bottom: -13%; height: 16%; background: radial-gradient(closest-side, rgba(0,0,0,.75), transparent); }
+@keyframes b3sway { from { transform: rotateY(-4deg) rotateX(1deg); } to { transform: rotateY(5deg) rotateX(-1deg); } }
+html.lite .bsdp .b3sw { animation: none; }
+.b3gh { position: fixed; z-index: 70; pointer-events: none; perspective: 1500px; } .b3gh .b3w { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+@media (max-width: 760px) {
+  .bshelf { margin: 4px -12px 16px; border-radius: 22px; } .bscap .y { font-size: 14px; }
+  #modal.bsm .dialog.bsdlg { display: flex; flex-direction: column; align-items: stretch; gap: 30px; padding: 74px 20px 30px; }
+  .bsdlg > .bsgw { left: 50%; top: 26%; } .bsdlg > .bsclose { left: 20px; top: 20px; } .bsdp { order: -1; align-self: center; flex: none; }
+  .bsdl h2 { font-size: 33px; } .bsdl p { font-size: 15.5px; } .bsdl .y, .bsdl .s { font-size: 14.5px; }
+}

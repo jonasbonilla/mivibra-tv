@@ -6851,8 +6851,8 @@
     // Categorías: las de tus listas/páginas; si todo viene de una sola, los géneros de los libros
     var gens = {}; if (gnames.length <= 1) all.forEach(function (b) { if (BOOKF === 'all' || b.kind === BOOKF) bookGenres(b).forEach(function (g) { gens[g] = (gens[g] || 0) + 1; }); });
     var gennames = Object.keys(gens).filter(function (g) { return gens[g] >= 2; }).sort(function (a, b) { return gens[b] - gens[a]; }).slice(0, 30);
-    var html = top(BOOKMODE === 'manga' ? 'Mangas' : 'Lectura', BOOKMODE === 'manga' ? ((MV.acct.isAdmin && MV.acct.isAdmin()) ? '<button class="pill f" data-act="lbTg">' + IC.send + 'Desde Telegram</button><button class="pill f" data-act="lbFolderManga">' + IC.plus + 'Publicar carpeta</button>' : '') : '<button class="pill f" data-act="lbGo">' + IC.book + 'MiVibra eBook Store</button><button class="pill f" data-act="bookAdd">' + IC.plus + 'Agregar libros</button>') +
-      (all.length ? '<div class="booksearch"><input class="in f" id="bookQ" placeholder="' + (webs.length ? 'Buscar libro (también en tus páginas)…' : 'Buscar título o autor…') + '" value="' + esc(BOOKQ) + '" autocomplete="off" enterkeyhint="search"></div>' +
+    var html = top(BOOKMODE === 'manga' ? 'Mangas' : 'Lectura', BOOKMODE === 'manga' ? ((MV.acct.isAdmin && MV.acct.isAdmin()) ? '<button class="pill f" data-act="lbTg">' + IC.send + 'Desde Telegram</button><button class="pill f" data-act="lbFolderManga">' + IC.plus + 'Publicar carpeta</button>' : '') : '<button class="pill f" data-act="lbGo">' + IC.book + 'MiVibra eBook Store</button><button class="pill f" data-act="bookAdd">' + IC.plus + 'Agregar libros</button>'), headHtml = html;
+    html += (all.length ? '<div class="booksearch"><input class="in f" id="bookQ" placeholder="' + (webs.length ? 'Buscar libro (también en tus páginas)…' : 'Buscar título o autor…') + '" value="' + esc(BOOKQ) + '" autocomplete="off" enterkeyhint="search"></div>' +
         '<div class="chips scrollx">' + tabs.map(function (t) { return '<button class="chip f' + (BOOKF === t[0] ? ' on' : '') + '" data-act="bookTab" data-arg="' + t[0] + '">' + t[1] + ' <small>' + (t[2] || 0) + '</small></button>'; }).join('') + '</div>' +
         (gnames.length > 1 ? '<div class="chips scrollx"><button class="chip f' + (!BOOKG ? ' on' : '') + '" data-act="bookGroup" data-arg="">Todas las categorías</button>' + gnames.slice(0, 80).map(function (g) { return '<button class="chip f' + (BOOKG === g ? ' on' : '') + '" data-act="bookGroup" data-arg="' + esc(g) + '">' + esc(g.replace(/^[^·]+·\s*/, '') || g) + ' <small>' + groups[g] + '</small></button>'; }).join('') + '</div>'
           : gennames.length > 1 ? '<div class="chips scrollx"><button class="chip f' + (!BOOKGEN ? ' on' : '') + '" data-act="bookFltGen" data-arg="">Todas las categorías</button>' + gennames.map(function (g) { return '<button class="chip f' + (BOOKGEN === g ? ' on' : '') + '" data-act="bookFltGen" data-arg="' + esc(g) + '">' + esc(g) + ' <small>' + gens[g] + '</small></button>'; }).join('') + '</div>' : '') +
@@ -6876,7 +6876,8 @@
     var shelfList = reading;
     var shelf = !BSEL && !P.bookGrid && !filtering && MV.bookShelf && shelfList.length;
     BOOKSHELF = shelf ? shelfList : null;
-    if (shelf) html += '<h3 style="margin:6px 0 0">Leyendo ahora <small class="muted">' + reading.length + '</small></h3>' + MV.bookShelf.html(shelfList);
+    // El estante va primero, justo bajo el título; el buscador y los filtros quedan debajo
+    if (shelf) html = headHtml + MV.bookShelf.html(shelfList) + html.slice(headHtml.length);
     if (!all.length && BOOKMODE === 'manga') {
       var adm = MV.acct.isAdmin && MV.acct.isAdmin();
       html += '<div class="panel glass" style="text-align:center;padding:40px 24px"><h2>Mangas y manhwas</h2><p class="muted">Aquí solo aparecen mangas, manhwas y cómics (los libros quedan en Lectura). ' + (adm ? 'Publica capítulos desde tu canal de Telegram o una carpeta de Drive, MEGA o MediaFire.' : 'Todavía no hay obras publicadas.') + '</p>' +

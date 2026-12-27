@@ -569,8 +569,9 @@ document.addEventListener('pointerdown', e => {
   if (!el) return; const c = el.matches('.card') ? el.querySelector('.cover') || el : el;
   const r = c.getBoundingClientRect(); if (r.width > 20) { lastCoverRect = r; lastCoverAt = Date.now(); }
 }, true);
+let fxBusy = false;   // MiVibra está abriendo el libro en 3D por encima
 async function openReader(b) {
-  bookIntro(b);
+  fxBusy = !!b.fx; if (!b.fx) bookIntro(b);
   rItem = b; lastLoc = null; $('bmRibbon').classList.remove('on', 'out'); $('rMark').classList.remove('on');
   { const pp = progMap.get(b.id); Object.assign(resume, { active: !!(pp?.cfi && !/^pdf:1$/.test(pp.cfi)), first: null, page: /^pdf:(\d+)/.test(pp?.cfi || '') ? +pp.cfi.slice(4) : 0 }); }
   const libs = loadReaderLibs();
@@ -578,7 +579,7 @@ async function openReader(b) {
   $('rTitle').textContent = v.t; $('rChap').textContent = ''; $('rPct').textContent = '';
   $('rSlider').disabled = true; $('rSlider').value = 0;
   $('readerLoading').classList.remove('hidden'); $('readerLoading').textContent = 'Abriendo libro…';
-  $('reader').classList.remove('hidden'); toggleChrome(false); applyRTheme();
+  $('reader').classList.remove('hidden'); toggleChrome(!!b.fx); applyRTheme();
   
   try {
     const data = await getBookBytes(b);
@@ -624,6 +625,7 @@ async function openReader(b) {
     await rendition.display(p?.cfi || undefined);
     hlApplyAll();
     $('readerLoading').classList.add('hidden');
+    if (b.fx) { let tx = ''; try { tx = rendition.getContents()[0].document.body.innerText.replace(/[ \t]+/g, ' ').replace(/\n+/g, '\n').trim().slice(0, 9000); } catch {} mvPost({ type: 'shown', text: tx }); }
     rendition.on('relocated', loc => {
       lastLoc = loc; trackResume(loc); if (Date.now() - hlShownAt > 600) hlHide(); if (!turning) snapSoon(); updateBmUI();
       const href = loc.start.href;
@@ -647,7 +649,7 @@ async function openReader(b) {
       if (loc?.start) { const pc = rBook.locations.percentageFromCfi(loc.start.cfi); $('rPct').textContent = Math.round(pc * 100) + '%'; $('rSlider').value = Math.round(pc * 1000); }
     }).catch(() => {});
   } catch (e) {
-    $('readerLoading').textContent = 'No se pudo abrir: ' + e.message;
+    $('readerLoading').textContent = 'No se pudo abrir: ' + e.message; fxBusy = false; toggleChrome(false); mvPost({ type: 'nofx' });
   }
 }
 let progDirty = false;
@@ -1042,17 +1044,18 @@ function pdfClose() {
 let closingReader = false;
 async function closeReader(fromPop) {
   if ($('reader').classList.contains('hidden') || closingReader) return;
-  const rb = $('bmRibbon'), canMark = !introBusy && (pdfR.doc || lastLoc?.start) && !rb.classList.contains('on');
+  const rb = $('bmRibbon'), canMark = !introBusy && !fxBusy && (pdfR.doc || lastLoc?.start) && !rb.classList.contains('on');
   if (canMark) { // pone el separador en tu página antes de cerrar
     closingReader = true; ttsStop(true);
     try {
       const B = viewerBox(), rw = $('reader').getBoundingClientRect().width; rb.style.top = (B.y + 2) + 'px'; rb.style.right = Math.max(2, rw - (B.x + B.w) + 2) + 'px'; paintBookmark();
       rb.classList.remove('out'); void rb.offsetWidth; rb.classList.add('on'); flipSound(false, 260);
-      await sleep(700);
+      await sleep(rItem?.fx ? 420 : 700);
     } catch {}
     closingReader = false; if ($('reader').classList.contains('hidden')) return;
   }
-  ttsStop(true); $('bmRibbon').classList.remove('on', 'out'); hlHide();
+  if (rItem?.fx && !fxBusy) { closingReader = true; toggleChrome(true); mvPost({ type: 'closing' }); await sleep(430); closingReader = false; }
+  fxBusy = false; ttsStop(true); $('bmRibbon').classList.remove('on', 'out'); hlHide();
   $('reader').classList.add('hidden');
   try { rBook?.destroy(); } catch {}
   pdfClose();
@@ -1768,6 +1771,7 @@ function showBar() { toggleChrome(false); const b = $('rToc') || $('rBack'); b?.
 function mvKey(e) {
   if ($('reader').classList.contains('hidden')) return false;
   // Mientras el libro se abre, cualquier tecla (menos Atrás) salta la animación: antes solo se podía tocando la pantalla
+  if (fxBusy) { if (e.key === 'Escape') return false; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); mvPost({ type: 'skip' }); return true; }
   if (introBusy) { if (e.key === 'Escape') return false; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); introBusy.skip(); return true; }
   const k = e.key, a = document.activeElement, sh = openSheet();
   const ok = () => { e.preventDefault(); e.stopPropagation(); return true; };
@@ -1803,6 +1807,7 @@ function mvBack() {
 window.addEventListener('message', e => {
   const m = e.data || {}; if (!m.mbr) return;
   if (m.type === 'back') mvBack();
+  if (m.type === 'fxdone') { fxBusy = false; toggleChrome(false); updateBmUI(); }
   if (m.type === 'open') { if (window.MV_TV) { if (!localStorage.getItem('bp_reader')) { rPrefs.flip = window.MV_LITE ? 'slide' : 'book'; } } openReader(m.book); setTimeout(() => window.focus(), 50); }
 });
 loadBookmarks().catch(() => {}); loadHighlights().catch(() => {});

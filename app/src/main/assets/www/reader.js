@@ -38,14 +38,15 @@
     try { var p = JSON.parse(localStorage.getItem('mbr_prog') || '{}'); if (p[key]) { delete p[key]; localStorage.setItem('mbr_prog', JSON.stringify(p)); } } catch (e) {}
   };
   // Al cerrar se vuelve al libro desde el que entraste (antes el foco saltaba arriba)
-  var backTo = null;
-  function rememberFocus(key) { var f = document.activeElement, d = f && f.dataset; backTo = f && f.id === 'bsStage' ? { id: 'bsStage' } : d && d.act && /^(bookInfo|openBook|lbOpen)$/.test(d.act) ? { act: d.act, arg: d.arg || '' } : { key: key }; }
+  var backTo = null, backKey = '';
+  function rememberFocus(key) { backKey = key; var f = document.activeElement, d = f && f.dataset; backTo = f && f.id === 'bsStage' ? { id: 'bsStage' } : d && d.act && /^(bookInfo|openBook|lbOpen)$/.test(d.act) ? { act: d.act, arg: d.arg || '' } : null; }
   function afterClose() {
     if (MV.rerender) MV.rerender();
     if (MV.bookShelf && MV.bookShelf.refreshDetail && MV.bookShelf.refreshDetail()) return;
-    if (MV.modalOpen() || !backTo) return;
-    var el = backTo.key ? document.getElementById('bsStage') || [].filter.call(document.querySelectorAll('.bcard, .lb-card'), function (x) { return x.dataset.arg === backTo.key || 'lib:' + x.dataset.arg === backTo.key; })[0] : backTo.id ? document.getElementById(backTo.id) : [].filter.call(document.querySelectorAll('[data-act="' + backTo.act + '"]'), function (x) { return (x.dataset.arg || '') === backTo.arg; })[0];
-    if (el) el.focus();
+    if (MV.modalOpen()) return;
+    var el = !backTo ? null : backTo.id ? document.getElementById(backTo.id) : [].filter.call(document.querySelectorAll('[data-act="' + backTo.act + '"]'), function (x) { return (x.dataset.arg || '') === backTo.arg; })[0];
+    if (!el) el = document.getElementById('bsStage') || [].filter.call(document.querySelectorAll('.bcard, .lb-card'), function (x) { return x.dataset.arg === backKey || 'lib:' + x.dataset.arg === backKey; })[0];
+    if (el) el.focus({ preventScroll: true });
   }
 
   // ---------- Abrir ----------
@@ -93,6 +94,7 @@
     st = { item: item, fmt: '', page: saved.page || 0, chap: saved.chap || 0, yRatio: saved.y || 0, total: 0,
       mode: saved.mode || (MV.device.tv || MV.device.desktop ? 'page' : (manga ? 'scroll' : 'page')),
       rtl: MV.load('readRtl:' + item.key, manga), fit: MV.load('readFit', 'height'), font: MV.load('readFont', 20), theme: MV.load('readTheme', 'dark') };
+    var fx = MV.book3d && MV.book3d.open(item);   // el libro sale de donde lo tocaste y se abre
     var me = st;   // si cierras o abres otro libro mientras este baja, su respuesta ya no se dibuja encima
     box = document.createElement('div'); box.id = 'reader'; box.className = 'rd-' + st.theme;
     box.innerHTML =
@@ -101,14 +103,17 @@
       '<div class="rdbody"><div class="rdload"><div class="spinner"></div><p id="rdMsg">Abriendo…</p></div></div>' +
       '<div class="rdhint"></div>';
     document.body.appendChild(box);
-    document.documentElement.classList.add('reader-open');
-    showBar();
+    if (fx) {
+      // La pantalla de atrás se tapa cuando el libro ya va en camino
+      var bx = box; bx.style.visibility = 'hidden';
+      setTimeout(function () { if (MV.modalOpen() && document.querySelector('#modal .bsdlg')) { MV.closeModal(true); document.getElementById('modal').classList.remove('bsm'); } if (box === bx) bx.style.visibility = ''; if (box || mb) document.documentElement.classList.add('reader-open'); if (mb) try { mb.focus(); mb.contentWindow.focus(); } catch (e) {} }, 430);
+    } else { if (document.querySelector('#modal .bsdlg')) { MV.closeModal(true); document.getElementById('modal').classList.remove('bsm'); } document.documentElement.classList.add('reader-open'); showBar(); }
     bookSrc(item).then(function (src) { return MV.call('openBook', [JSON.stringify({ url: src, path: item.path || '', ua: item.ua || '', ref: item.ref || '', auth: item.auth || '' })], function (p) {
-      var m = st === me && $('#rdMsg'); if (m) m.textContent = p >= 0 ? 'Descargando… ' + p + '%' : 'Descargando…';
+      var m = st === me && $('#rdMsg'); if (m) m.textContent = p >= 0 ? 'Descargando… ' + p + '%' : 'Descargando…'; if (st === me && MV.book3d) MV.book3d.msg(p >= 0 ? 'Descargando… ' + p + ' %' : 'Descargando…');
     }); }).then(function (d) {
       if (!box || st !== me) return;
       st.fmt = d.fmt;
-      if (d.fmt === 'comic') { st.pages = d.pages; st.total = d.pages.length; renderComic(); if (d.pages[0]) saveCover(d.pages[0]); }
+      if (d.fmt === 'comic') { st.pages = d.pages; st.total = d.pages.length; renderComic(); fxReady(); if (d.pages[0]) saveCover(d.pages[0]); }
       else if (d.fmt === 'pdf') loadPdf(d.url);
       else if (d.fmt === 'epub') { if (d.file) openMb(item, d.file); else loadEpub(d.base); }
     }).catch(function (e) {
@@ -119,7 +124,7 @@
     });
   };
 
-  function focusFail() { var b = $('.rdload .btn'); if (b) b.focus(); }
+  function focusFail() { if (MV.book3d) MV.book3d.abort(); if (box) box.style.visibility = ''; var b = $('.rdload .btn'); if (b) b.focus(); }
 
   // ---------- EPUB con el lector de MiBiblioteca (hoja que se dobla, papel, separadores, notas y voz) ----------
   var mb = null, mbItem = null;
@@ -129,7 +134,8 @@
     fr.id = 'mbr'; fr.src = 'mbreader/index.html'; fr.setAttribute('allow', 'autoplay; fullscreen');
     fr.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;border:0;z-index:61;background:#0A0908';
     document.body.appendChild(fr); mb = fr;
-    var book = { id: item.key, t: item.name, a: item.author || '', cover: item.poster || (MV.bookCover ? MV.bookCover(item.key) : '') || '', file: file, src: 'r' };
+    var book = { id: item.key, t: item.name, a: item.author || '', cover: item.poster || (MV.bookCover ? MV.bookCover(item.key) : '') || '', file: file, src: 'r', fx: !!(MV.book3d && MV.book3d.active()) };
+    if (book.fx) { fr.style.opacity = '0'; MV.book3d.msg('Abriendo el libro…'); }
     MV._mbOpen = function () { try { fr.contentWindow.postMessage({ mbr: 1, type: 'open', book: book }, '*'); fr.focus(); fr.contentWindow.focus(); } catch (e) {} };
     rememberRecent(item, null);
   }
@@ -153,13 +159,18 @@
   }
   function closeMb() {
     if (!mb) return;
+    if (MV.book3d && MV.book3d.active() && !MV.book3d.closing()) MV.book3d.abort();
     mb.remove(); mb = null; mbItem = null;
     document.documentElement.classList.remove('reader-open');
     afterClose();
   }
   window.addEventListener('message', function (e) {
     var m = e.data || {}; if (!m.mbr || !mb || e.source !== mb.contentWindow) return;
-    if (m.type === 'ready') { if (st) st.item = null; close(true); document.documentElement.classList.add('reader-open'); MV._mbOpen && MV._mbOpen(); }
+    if (m.type === 'shown') { if (MV.book3d) { MV.book3d.text(m.text); MV.book3d.ready({ el: mb }); } mb.style.opacity = MV.book3d && MV.book3d.active() ? '0' : ''; }
+    else if (m.type === 'nofx') { if (MV.book3d) MV.book3d.abort(); mb.style.opacity = ''; }
+    else if (m.type === 'skip') { if (MV.book3d) MV.book3d.skip(); }
+    else if (m.type === 'closing') { if (MV.book3d && mbItem) MV.book3d.close({ el: mb }); }
+    else if (m.type === 'ready') { if (st) st.item = null; close(true); document.documentElement.classList.add('reader-open'); MV._mbOpen && MV._mbOpen(); }
     else if (m.type === 'closed') closeMb();
     else if (m.type === 'progress' && mbItem && m.id === mbItem.key) rememberRecent(mbItem, m.pct);
     else if (m.type === 'cover' && m.id && /^data:image\//.test(m.data || '')) { covers()[m.id] = m.data; coverSave(); }
@@ -169,13 +180,29 @@
   function close(silent) {
     if (!box) return;
     savePos();
+    var b3 = MV.book3d, ghost = box, key = st && st.item && st.item.key, node = !silent && b3 && b3.canClose(key) && pageNode();
     if (st && st.pdf) { try { st.pdf.destroy(); } catch (e) {} }
-    box.remove(); box = null; st = null;
+    if (node && b3.close({ node: node, box: ghost })) ghost.style.pointerEvents = 'none'; else { ghost.remove(); if (!silent && b3) b3.abort(); }
+    box = null; st = null;
     document.documentElement.classList.remove('reader-open');
     if (!silent) afterClose();
   }
   MV.closeBook = function () { close(); };
   MV.readerOpen = function () { return !!box || !!mb; };
+
+  /** La página que se ve ahora (imagen del cómic u hoja del PDF). */
+  function pageNode() {
+    if (!st) return null; if (st.mode !== 'scroll') return $('#rdImg') || $('#rdPdf canvas');
+    var a = [].filter.call(box.querySelectorAll('.rdstrip img, .rdstrip canvas'), function (e) { var r = e.getBoundingClientRect(); return r.bottom > window.innerHeight * .3 && r.width > 20; })[0]; return a || null;
+  }
+  /** La primera página ya se ve: el libro termina de abrirse justo sobre ella. */
+  function fxReady() {
+    if (!MV.book3d || !MV.book3d.active()) return; var me = st, n = 0;
+    (function look() {
+      if (!box || st !== me) return; var e = pageNode(), ok = e && (e.tagName === 'CANVAS' ? e.width > 0 : e.complete && e.naturalWidth > 0);
+      if (ok) { MV.book3d.ready({ node: e }); showBar(); } else if (n++ < 100) setTimeout(look, 60); else MV.book3d.abort();
+    })();
+  }
 
   // ---------- Barra ----------
   function tools() {
@@ -219,13 +246,25 @@
     label('Página ' + (st.page + 1) + ' de ' + st.total);
     tools();
   }
-  function showComicPage() {
+  function showComicPage(dir) {
     var img = $('#rdImg'); if (!img) return;
+    var old = dir && img.complete && img.naturalWidth ? img.cloneNode() : null, r0 = old && inkRect(img), me = st, want = st.page;
+    var go = function () {
+      if (!old || !box || st !== me || st.page !== want) return;
+      if (dir > 0) MV.book3d.turn($('.rdbody'), old, r0, 1, st.rtl); else MV.book3d.turn($('.rdbody'), img, inkRect(img), -1, st.rtl);
+    };
+    img.onload = function () { img.onload = null; go(); };
     img.src = st.pages[st.page];
     var pg = $('.rdpage'); if (pg) pg.scrollTop = 0;
     label('Página ' + (st.page + 1) + ' de ' + st.total);
     // Se adelantan las dos siguientes
     [1, 2].forEach(function (k) { var u = st.pages[st.page + k]; if (u) { var im = new Image(); im.src = u; } });
+  }
+
+  /** Dónde queda dibujada la imagen dentro de su caja (sin los bordes vacíos). */
+  function inkRect(e) {
+    var r = e.getBoundingClientRect(), a = (e.naturalWidth || e.width) / (e.naturalHeight || e.height || 1), w = Math.min(r.width, r.height * a), h = w / a;
+    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
   }
 
   // ---------- PDF (pdf.js) ----------
@@ -239,7 +278,7 @@
     }).then(function (pdf) {
       if (!box || st !== me) { pdf.destroy(); return; }
       st.pdf = pdf; st.total = pdf.numPages;
-      renderPdf();
+      renderPdf(); fxReady();
     }).catch(function (e) {
       if (!box) return;
       $('.rdbody').innerHTML = '<div class="rdload"><b style="color:var(--accent)">No se pudo abrir el PDF</b><p>' + esc(e.message || '') + '</p><button class="btn f" data-r="retry">Intentar de nuevo</button><button class="btn ghost f" data-r="close">Volver</button></div>'; focusFail();
@@ -274,14 +313,17 @@
     label('Página ' + (st.page + 1) + ' de ' + st.total);
     tools();
   }
-  function drawPdfCurrent() {
+  function drawPdfCurrent(dir) {
     var holder = $('#rdPdf'), pg = $('.rdpage'); if (!holder) return;
-    var want = st.page;   // la hoja anterior se queda hasta que la nueva está lista (antes parpadeaba en negro)
+    var was = dir ? holder.querySelector('canvas') : null, wr = was && was.getBoundingClientRect(), want = st.page;   // la hoja anterior se queda hasta que la nueva está lista (antes parpadeaba en negro)
     st.pdf.getPage(want + 1).then(function (page) {
       if (!box || st.page !== want) return;
       var v1 = page.getViewport({ scale: 1 });
       var scale = st.fit === 'width' ? pg.clientWidth / v1.width : Math.min(pg.clientWidth / v1.width, pg.clientHeight / v1.height);
-      draw(page, scale, holder, function () { return box && st && st.page === want && holder.isConnected; }).then(function (c) { if (c) pg.scrollTop = 0; });
+      draw(page, scale, holder, function () { return box && st && st.page === want && holder.isConnected; }).then(function (c) {
+        if (!c) return; pg.scrollTop = 0;
+        if (dir && MV.book3d) MV.book3d.turn($('.rdbody'), dir > 0 ? was : c, dir > 0 ? wr : c.getBoundingClientRect(), dir, st.rtl);
+      });
     });
     label('Página ' + (st.page + 1) + ' de ' + st.total);
   }
@@ -341,6 +383,7 @@
           return (cover ? txt(spine[0]).catch(function () { return ''; }) : Promise.resolve('')).then(function (first) {
             if (cover && first.indexOf(decodeURIComponent(cover.split('/').pop())) < 0 && first.indexOf(cover.split('/').pop()) < 0) { st.epub.spine.unshift('#cover'); if (st.chap || st.yRatio) st.chap++; }
             st.total = st.epub.spine.length;
+            if (MV.book3d) MV.book3d.abort();
             renderEpub(st.yRatio || 0);
           });
         });
@@ -555,7 +598,7 @@
     if (n < 0) { hint('Primera página'); return; }
     if (n >= st.total) { hint('Última página'); return; }
     st.page = n;
-    if (st.fmt === 'comic') showComicPage(); else drawPdfCurrent();
+    if (st.fmt === 'comic') showComicPage(d); else drawPdfCurrent(d);
   }
   function pan(d) {
     var el = st && st.mode === 'page' ? $('.rdpage') : $('.rdbody');
@@ -587,6 +630,7 @@
   // ---------- Control, teclado, toques ----------
   function onKey(e) {
     if (!box || MV.modalOpen()) return;
+    if (MV.book3d && MV.book3d.active() && !/^(Escape|Backspace|GoBack|Shift|Control|Alt|Meta)$/.test(e.key)) { MV.book3d.skip(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     var k = e.key, inBar = document.activeElement && document.activeElement.closest && document.activeElement.closest('.rdbar');
     // Aviso de «No se pudo abrir»: OK pulsa el botón y las flechas cambian entre los dos (antes el control no hacía nada ahí)
     var fail = [].slice.call(box.querySelectorAll('.rdload .btn'));

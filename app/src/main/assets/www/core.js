@@ -77,7 +77,7 @@
       if (!document.body) return setTimeout(check, 500);
       if (ok()) return;
       tries++;
-      ['app.css', 'console.css', 'intro.css', 'reader.css'].forEach(function (f) {
+      ['app.css', 'console.css', 'intro.css', 'reader.css', 'libros.css'].forEach(function (f) {
         var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = (tries > 1 && window.MVTV_REMOTE ? 'https://simank19.github.io/mivibra-tv/tv/' : '') + f + '?r=' + Date.now(); document.head.appendChild(l);
       });
       if (tries < 3) setTimeout(check, 4000);

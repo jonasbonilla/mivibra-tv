@@ -79,13 +79,17 @@ object NatStremio {
         try {
             val end = System.currentTimeMillis() + 20000
             fun left() = maxOf(1L, end - System.currentTimeMillis())
-            val mans = adds.map { a -> a to pool.submit(java.util.concurrent.Callable { try { json(base(a.second) + "/manifest.json", 8000) } catch (_: Exception) { null } }) }
-            val jobs = mans.flatMap { (a, f) -> val man = try { f.get(left(), TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
-                if (man == null) emptyList() else catsOf(man, a.third).take(40).map { c -> a.first to pool.submit(java.util.concurrent.Callable { try { read(a.first, base(a.second), c, 100, 1) } catch (_: Exception) { emptyList() } }) } }
+            val mans: List<Pair<Triple<String, String, String>, java.util.concurrent.Future<JSONObject?>>> = adds.map { a ->
+                Pair(a, pool.submit(java.util.concurrent.Callable<JSONObject?> { try { json(base(a.second) + "/manifest.json", 8000) } catch (_: Exception) { null } })) }
+            val jobs = ArrayList<Pair<String, java.util.concurrent.Future<List<Row>>>>()
+            for ((a, f) in mans) {
+                val man: JSONObject = (try { f.get(left(), TimeUnit.MILLISECONDS) } catch (_: Exception) { null }) ?: continue
+                for (c in catsOf(man, a.third).take(40)) jobs.add(Pair(a.first, pool.submit(java.util.concurrent.Callable<List<Row>> { try { read(a.first, base(a.second), c, 100, 1) } catch (_: Exception) { emptyList<Row>() } })))
+            }
             var ord = 0; var last = 0L; var n = 0
-            jobs.chunked(8).forEach { ch ->
-                val got = ch.map { (k, f) -> k to (try { f.get(left(), TimeUnit.MILLISECONDS) } catch (_: Exception) { emptyList<Row>() }) }.filter { it.second.isNotEmpty() }
-                if (got.isEmpty()) return@forEach
+            for (ch in jobs.chunked(8)) {
+                val got: List<Pair<String, List<Row>>> = ch.map { (k, f) -> Pair(k, try { f.get(left(), TimeUnit.MILLISECONDS) } catch (_: Exception) { emptyList<Row>() }) }.filter { it.second.isNotEmpty() }
+                if (got.isEmpty()) continue
                 val w = db.writer()
                 try { got.forEach { (k, rows) -> rows.forEach { r -> w.item(r.id, r.kind, r.title, r.grp, r.poster, r.url, "$k~st", ord++, r.extra) } }; w.done() } catch (e: Exception) { w.fail(); throw e }
                 n++; if (System.currentTimeMillis() - last > 3000) { last = System.currentTimeMillis(); shown() }
@@ -104,10 +108,10 @@ object NatStremio {
             // Solo 8 pedidos por delante: así no se juntan miles de títulos en la memoria del TV
             val q = java.util.ArrayDeque<Pair<Cat, java.util.concurrent.Future<List<Row>>>>(); var next = 0
             while (total < 8000) {
-                while (q.size < 8 && next < cats.size) { val c = cats[next++]; q.add(c to pool.submit(java.util.concurrent.Callable { read(list, b, c, if (c.genre != null) 200 else 500) })) }
+                while (q.size < 8 && next < cats.size) { val c = cats[next++]; q.add(c to pool.submit(java.util.concurrent.Callable<List<Row>> { read(list, b, c, if (c.genre != null) 200 else 500) })) }
                 val (c, f) = q.poll() ?: break
                 progress("$lname: leyendo ${c.grp}…")
-                val rows = try { f.get() } catch (_: java.util.concurrent.ExecutionException) { emptyList() }
+                val rows = try { f.get() } catch (_: java.util.concurrent.ExecutionException) { emptyList<Row>() }
                 for (r in rows) { w.item(r.id, r.kind, r.title, r.grp, r.poster, r.url, tmp, ord++, r.extra); total++ }
             }
             if (total == 0) throw Exception("el addon no trae catálogos para listar (solo da enlaces al reproducir)")

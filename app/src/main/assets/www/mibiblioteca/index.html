@@ -789,6 +789,7 @@ setTimeout(() => { if (!document.getElementById('btnLogin').onclick) { const m =
 })();
 try { var M = window.parent && window.parent.MV; window.MV_TV = !!(M && M.device && M.device.tv); window.MV_LITE = !!(M && M.lite); } catch (e) {}
 </script>
+<script src="../narrador.js"></script>
 <script type="module">
 // megajs se carga solo cuando hace falta, así un fallo del CDN no bloquea el login
 let MegaFile = null, MegaStorage = null, MegaAPI = null;
@@ -4872,12 +4873,14 @@ function ttsVoices() {
   const lang = (view(rItem || {}).lang || 'es').slice(0, 2).toLowerCase();
   let list = all.filter(v => v.lang.toLowerCase().startsWith(lang));
   if (!list.length) list = all;
-  list.sort((a, b) => (b.localService - a.localService) || a.name.localeCompare(b.name));
+  // Primero las naturales, en su orden; luego las demás
+  const nr = x => NATURAL.test(x.name) ? all.indexOf(x) : 1e6;
+  list.sort((a, b) => (nr(a) - nr(b)) || (b.localService - a.localService) || a.name.localeCompare(b.name));
   $('tVoice').innerHTML = list.map(v => `<option value="${esc(v.name)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('') || '<option>Voz del sistema</option>';
-  const saved = all.find(v => v.name === tts.voice);
+  const saved = all.find(v => vbase(v.name) === vbase(tts.voice));
   if (saved && !list.includes(saved)) list.unshift(saved);
   $('tVoice').innerHTML = list.map(v => `<option value="${esc(v.name)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('') || '<option>Voz del sistema</option>';
-  if (list.some(v => v.name === tts.voice)) $('tVoice').value = tts.voice;
+  if (saved) { $('tVoice').value = saved.name; tts.voice = saved.name; }
   else { const pref = list.find(v => /natural|neural|google|online/i.test(v.name)) || list[0]; if (pref) { $('tVoice').value = pref.name; tts.voice = pref.name; } }
 }
 function fillVoiceSettings() {
@@ -4928,13 +4931,29 @@ function ttsCollect() {
     .filter(el => !el.querySelector(BLOCKS) && el.textContent.trim().length > 1);
   return els;
 }
-function splitChunks(text) {
-  const t = text.replace(/\s+/g, ' ').trim();
-  const parts = t.match(/[^.!?¡¿…;:]+[.!?…;:]*["»”')\]]*\s*/g) || [t];
-  const out = []; let cur = '';
-  for (const p of parts) { if ((cur + p).length > 220 && cur) { out.push(cur); cur = p; } else cur += p; }
-  if (cur.trim()) out.push(cur);
-  return out;
+function splitChunks(text) { return Narrador.sentences(text).map(x => x + ' '); }
+/* ---------- Narrador: qué se dice y con qué pausas (narrador.js) ---------- */
+const NATURAL = /^(MiVibra natural|Google en línea)/, vbase = n => String(n || '').replace(/ · se descarga.*$/, '');
+let ttsPrepC = new WeakMap(), ttsPrepK = '';
+function ttsText(el) { // sin los numeritos de las notas al pie; el salto de línea de un título es una pausa
+  if (!el.cloneNode) return el.textContent || '';
+  const c = el.cloneNode(true), head = /^H[1-6]$/.test(el.tagName);
+  c.querySelectorAll('sup, rt, rp, script, style').forEach(x => { if (x.tagName !== 'SUP' || /^[\s\[(]*[\d*†‡]+[\s\])]*$/.test(x.textContent)) x.remove(); });
+  c.querySelectorAll('br').forEach(x => x.replaceWith(head ? '. ' : ' '));
+  return c.textContent.replace(/([^.])\.\s*\.\s/g, '$1. ');
+}
+function ttsLang() {
+  const id = (rItem || {}).id || ''; if (tts.langOf === id && tts.lang) return tts.lang;
+  let s = ''; try { s = pdfR.doc ? tts.paras.map(p => p.textContent).join(' ') : ttsContents().document.body.textContent; } catch {}
+  const l = Narrador.lang(s, (view(rItem || {}).lang || 'es').slice(0, 2).toLowerCase()); if (s.length > 200) { tts.langOf = id; tts.lang = l; }
+  return l;
+}
+function ttsPrep(el, first) {
+  const lg = ttsLang(), key = lg + '|' + ((rItem || {}).id || ''); if (key !== ttsPrepK) { ttsPrepC = new WeakMap(); ttsPrepK = key; }
+  const hit = ttsPrepC.get(el); if (hit) return hit;
+  const raw = ttsText(el).trim(), out = Narrador.split(raw, first).map(x => lg === 'es' ? Narrador.say(x) : x).filter(x => /[\p{L}\p{N}]/u.test(x)).map(x => /[.!?…,;:]$/.test(x) ? x : x + '.');
+  const r = { chunks: out, kind: !out.length ? 'escena' : /^H[1-6]$/.test(el.tagName || '') || (raw.length < 40 && /^(cap[ií]tulo|pr[oó]logo|ep[ií]logo|parte|chapter)\b/i.test(raw)) ? 'titulo' : /^\s*[—–―]/.test(raw) ? 'dialogo' : 'parrafo' };
+  ttsPrepC.set(el, r); return r;
 }
 function ttsStartIndex() {
   const c = ttsContents(), loc = rendition.currentLocation();
@@ -4993,27 +5012,40 @@ function ttsSpeakCurrent() {
   synth.cancel();
   if (!tts.playing) return;
   if (tts.idx >= tts.paras.length) { ttsNextSection(my); return; }
-  const el = tts.paras[tts.idx];
-  if (tts.ci === 0) tts.chunks = splitChunks(el.textContent);
+  const el = tts.paras[tts.idx], prep = ttsPrep(el, tts.ci === 0 && Date.now() - (tts.endAt || 0) > 1500);
+  tts.chunks = prep.chunks;
+  if (tts.ci >= tts.chunks.length) { if (prep.kind === 'escena') tts.gap = 'escena'; tts.idx++; tts.ci = 0; ttsSpeakCurrent(); return; }
   ttsHighlight(el);
   ttsEnsureVisible(el);
-  if (tts.ci >= tts.chunks.length) { tts.idx++; tts.ci = 0; ttsSpeakCurrent(); return; }
-  const u = new SpeechSynthesisUtterance(tts.chunks[tts.ci]);
-  const voice = synth.getVoices().find(v => v.name === tts.voice);
+  const u = new SpeechSynthesisUtterance(tts.chunks[tts.ci]), lg = ttsLang();
+  const voice = synth.getVoices().find(v => vbase(v.name) === vbase(tts.voice));
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = view(rItem || {}).lang || 'es-ES';
   u.rate = tts.rate;
   u.onend = () => {
     if (my !== tts.token || !tts.playing) return;
     if (tts.sleep > 0 && Date.now() >= tts.sleepAt) { ttsPause(); toast('Temporizador: lectura en pausa'); return; }
-    tts.ci++;
-    if (tts.ci >= tts.chunks.length) { tts.idx++; tts.ci = 0; }
+    tts.ci++; tts.endAt = Date.now();
+    if (tts.ci >= tts.chunks.length) { tts.idx++; tts.ci = 0; tts.gap = prep.kind; } else tts.gap = 'seguido';
     ttsSpeakCurrent();
   };
   u.onerror = e => {
     if (my !== tts.token || e.error === 'interrupted' || e.error === 'canceled') return;
     tts.ci++; setTimeout(ttsSpeakCurrent, 150);
   };
-  setTimeout(() => { if (my === tts.token && tts.playing) synth.speak(u); }, 60);
+  // La pausa después de cada frase, párrafo o título. Las voces naturales la llevan por dentro (exacta, también con la pantalla apagada)
+  let PA = null; try { PA = window.parent && window.parent.Android; } catch {}
+  const nat = !!voice && NATURAL.test(voice.name), own = nat && /^MiVibra/.test(voice.name) && PA && PA.ttsHow;
+  const wait = Date.now() - (tts.endAt || 0) < 1500 ? Math.round(Narrador.pause(tts.gap) / Math.max(1, tts.rate)) : 0; tts.gap = '';
+  if (own) try { PA.ttsHow(lg, wait); } catch {}
+  setTimeout(() => { if (my === tts.token && tts.playing) synth.speak(u); }, own ? 0 : Math.max(40, wait));
+  // Mientras suena este trozo, la app ya prepara el siguiente (con las voces naturales y las de Google no hay pausa larga)
+  try {
+    if (PA && PA.ttsPrefetch && nat) {
+      let nx = tts.chunks[tts.ci + 1];
+      for (let k = tts.idx + 1; nx == null && k < Math.min(tts.paras.length, tts.idx + 4); k++) nx = ttsPrep(tts.paras[k], false).chunks[0];
+      if (nx) setTimeout(() => { if (my === tts.token) try { PA.ttsPrefetch(String(nx), +tts.rate || 1, voice.name); } catch {} }, 120);
+    }
+  } catch {}
 }
 async function ttsNextSection(my) {
   if (tts.sleep === -1) { tts.sleep = 0; ttsPause(); toast('Fin del capítulo: lectura en pausa'); return; }

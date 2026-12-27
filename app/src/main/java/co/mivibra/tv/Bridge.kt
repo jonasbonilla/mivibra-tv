@@ -812,6 +812,9 @@ class Bridge(private val a: MainActivity) {
     }
     @JavascriptInterface
     fun ttsStop() { Tts.stop() }
+    /** Idioma del libro y pausa (ms) antes del próximo trozo, para las voces naturales. */
+    @JavascriptInterface
+    fun ttsHow(lang: String?, gap: Int) { NeuralTts.lang = (lang ?: "es").take(2).ifBlank { "es" }; NeuralTts.gap = gap.coerceIn(0, 3000) }
     @JavascriptInterface
     fun ttsSetKey(k: String?) { GoogleTts.key = (k ?: "").trim() }
     @JavascriptInterface

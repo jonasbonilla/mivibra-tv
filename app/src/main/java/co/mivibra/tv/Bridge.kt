@@ -1025,6 +1025,12 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface
     fun playerSetUrl(i: Int, json: String) { PlayerActivity.setQueueUrl(i, json) }
 
+    /** Páginas aproximadas de un libro que ya está en el equipo (grosor en el estante). */
+    @JavascriptInterface
+    fun bookLen(id: String, json: String) {
+        kotlin.concurrent.thread { reply(id, true, JSONObject().put("n", try { Books.length(a, JSONObject(json)) } catch (_: Throwable) { 0 })) }
+    }
+
     /** Abre un libro, manga o cómic (descarga y prepara las páginas). */
     @JavascriptInterface
     fun openBook(id: String, json: String) {

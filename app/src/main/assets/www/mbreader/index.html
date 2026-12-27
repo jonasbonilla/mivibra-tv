@@ -644,6 +644,7 @@ async function openReader(b) {
     try { const cl = rendition.currentLocation(); if (cl?.start && !lastLoc) { lastLoc = cl; trackResume(cl); setTimeout(updateBmUI, 350); } } catch {}
     $('rSlider').disabled = false; // se puede usar ya; cuando termina el cálculo de páginas se vuelve exacta
     rBook.ready.then(() => rBook.locations.generate(1600)).then(() => {
+      if (rBook?.locations?.length()) mvPost({ type: 'len', id: b.id, n: Math.ceil(rBook.locations.length() * 1600 / 1800) });   // largo real: grosor en el estante
       $('rSlider').disabled = false;
       const loc = rendition?.currentLocation();
       if (loc?.start) { const pc = rBook.locations.percentageFromCfi(loc.start.cfi); $('rPct').textContent = Math.round(pc * 100) + '%'; $('rSlider').value = Math.round(pc * 1000); }

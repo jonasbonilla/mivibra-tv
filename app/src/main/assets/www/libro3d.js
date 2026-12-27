@@ -42,8 +42,32 @@
   function paint(e, c) { e.style.setProperty('--b', c.base); e.style.setProperty('--bd', c.deep); e.style.setProperty('--bl', c.light); }
 
   // ---------- El libro ----------
-  /** Medidas de cada libro: no hay dos iguales en un estante de verdad. */
-  api.size = function (b, H) { var k = hash(b.key + b.name), h = Math.round(H * (.92 + (k % 9) / 100)); return { h: h, w: Math.round(h * .665), d: Math.round(H * (.082 + (k >> 4) % 8 / 100)) }; };
+  // ---------- Medidas: el grosor sale de lo largo que es el libro ----------
+  var LEN = null, ASKED = {};
+  function lens() { return LEN || (LEN = MV.load('bookLen', {}) || {}); }
+  /** Páginas del libro (0 = todavía no se sabe: se aprende al abrirlo o si ya está en el equipo). */
+  api.pages = function (b) {
+    if (lens()[b.key]) return lens()[b.key];
+    var p = MV.readProgress ? MV.readProgress(b.key) : null;
+    return p && p.total > 1 && b.fmt !== 'epub' && p.pct == null && !p.chap ? p.total : parseInt(b.pages, 10) || 0;
+  };
+  api.setPages = function (key, n) { n = Math.round(+n || 0); if (!key || n < 1 || lens()[key] === n) return false; LEN[key] = n; var k = Object.keys(LEN); if (k.length > 4000) k.slice(0, 500).forEach(function (x) { delete LEN[x]; }); MV.save('bookLen', LEN); return true; };
+  /** Pregunta, uno por uno, el largo de los que ya están en el equipo (no descarga nada). */
+  api.learn = function (list, done) {
+    if (!MV.native || !MV.A || !MV.A.bookLen) return;
+    var q = list.filter(function (b) { return !api.pages(b) && !ASKED[b.key]; }).slice(0, 60), any = false;
+    (function next() {
+      var b = q.shift(); if (!b) { if (any) done(); return; }
+      ASKED[b.key] = 1;
+      MV.call('bookLen', [JSON.stringify({ url: b.entry ? '' : b.url || '', path: b.entry ? '' : b.path || '', entry: b.entry || '', packUrl: b.packUrl || '' })]).then(function (d) { if (d && api.setPages(b.key, d.n)) any = true; }).catch(function () {}).then(next);
+    })();
+  };
+  /** Grosor respecto a la altura: 100 páginas delgado, 300 normal, 900 o más un tomo gordo. */
+  api.thick = function (b) { var n = api.pages(b); return n ? Math.max(.05, Math.min(.18, .03 + .0036 * Math.sqrt(n))) : .092; };
+  /** «Tal saga - Vol 06» → «tal saga»: los tomos de una colección miden lo mismo de alto. */
+  function series(t) { return String(t || '').toLowerCase().replace(/[\s,.:;–—-]*(\b(vol(umen|ume)?|tomo|libro|book|parte|part|cap[ií]tulo|n[º°])\.?|#)?\s*\d+\s*$/i, '').replace(/[\s,.:;–—-]+((vol(umen|ume)?|tomo|libro|book|parte|part)\.?\s+)?[ivxl]+\s*$/i, '').trim() || String(t || ''); }
+  api.series = series;
+  api.size = function (b, H) { var h = Math.round(H * (.93 + hash(series(b.name)) % 8 / 100)); return { h: h, w: Math.round(h * .665), d: Math.round(h * api.thick(b)) }; };
   function title(b) { return MV.cleanTitle ? (MV.cleanTitle(b.name) || b.name) : b.name; }
   function px(o) { return Object.keys(o).map(function (k) { return k + ':' + (typeof o[k] === 'number' ? o[k].toFixed(1) + 'px' : o[k]); }).join(';'); }
   function face(cls, x, y, w, h, tf, inner) { return '<div class="b3f ' + cls + '" style="' + px({ left: x, top: y, width: w, height: h }) + ';transform:' + tf + '">' + (inner || '') + '</div>'; }
@@ -87,8 +111,8 @@
   function off(d, ry) { return Math.sin(ry * Math.PI / 180) * d / 2; }
 
   /** Vuelo de un libro ya puesto en su sitio, desde donde estaba (rect) hasta ahí. */
-  api.fly = function (el, rect, to, ry0, ry1, ms) {
-    var d3 = to.height * .115, s = rect.height / (to.height * grow(to.width, d3, ry0)), dx = rect.left + rect.width / 2 - to.left - to.width / 2 - off(d3, ry0) * s, dy = rect.top + rect.height / 2 - to.top - to.height / 2;
+  api.fly = function (el, rect, to, ry0, ry1, ms, th) {
+    var d3 = to.height * (th || .1), s = rect.height / (to.height * grow(to.width, d3, ry0)), dx = rect.left + rect.width / 2 - to.left - to.width / 2 - off(d3, ry0) * s, dy = rect.top + rect.height / 2 - to.top - to.height / 2;
     return bake(el, ms || 760, function (t) { var e = io(t), up = Math.sin(Math.PI * e) * 34; return { transform: tf(dx * (1 - e), dy * (1 - e) - up, up * 2.2, mix(s, 1, e), 0, mix(ry0, ry1, e)) }; });
   };
 
@@ -136,7 +160,7 @@
     kill();
     if (calm() || rprefs().intro === 'off') return false;
     var W = window.innerWidth, H = window.innerHeight, lite = !!MV.lite, url = (MV.bookShelf && MV.bookShelf.coverOf && MV.bookShelf.coverOf(b)) || b.poster || '';
-    var w = Math.round(Math.min(W * .465, H * .58 * .665, 330)), g = { w: w, h: Math.round(w / .665), d: Math.round(Math.max(16, w * .15)) };
+    var w = Math.round(Math.min(W * .465, H * .58 * .665, 330)), g = { w: w, h: Math.round(w / .665), d: Math.round(Math.max(13, w / .665 * api.thick(b))) };
     var pct = MV.readProgress ? (MV.readProgress(b.key) || {}) : {}; pct = pct.pct != null ? pct.pct : pct.total ? (pct.page || 0) / pct.total : 0;
     var N = lite ? 3 : 3 + Math.round(cl(pct) * 5), SG = lite ? 2 : 3, pw = g.w - 4, ph = g.h - 7, sw = pw / SG, comic = b.kind === 'manga' || b.kind === 'manhwa' || b.kind === 'comic';
     var rp = rprefs(), pc = (rp.paper === 'off' ? PLAIN : PAPER)[rp.theme || 'light'] || PAPER.light; if (comic) pc = ['#f6f4ef', '#26221d'];

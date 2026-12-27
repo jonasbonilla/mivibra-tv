@@ -466,6 +466,19 @@ const ASYNC = {
       reply(id, true, { path: target });
     } catch (e) { reply(id, false, e.message || 'No se pudo abrir el comprimido'); }
   },
+  // Páginas aproximadas de un libro que ya está en el equipo (grosor en el estante); no baja nada
+  async bookLen(id, json) {
+    let n = 0;
+    try {
+      const o = JSON.parse(json), src = o.entry ? '' : (o.url || o.path || ''), key = crypto.createHash('md5').update(src).digest('hex').slice(0, 16);
+      const f = src && (['epub', 'zip', 'rar', '7z'].map((e) => path.join(DATA, 'cache', 'books', key + '.' + e)).find((x) => storage.exists(x)) || (!/^\w+:\/\//.test(src) && storage.exists(src) ? src : ''));
+      if (f && /\.(epub|zip|rar|7z|cbz|cbr|cb7)$/i.test(f)) {
+        const l = await archives.list(f), t = l.filter((x) => /\.(x?html?|xml)$/i.test(x.name) && !/^META-INF|(toc|nav)\.x?html?$/i.test(x.name));
+        n = /\.epub$/i.test(f) ? Math.min(5000, Math.round(t.reduce((s, x) => s + (+x.size || 0), 0) / 2300)) : l.filter((x) => /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(x.name)).length;
+      }
+    } catch (e) {}
+    reply(id, true, { n: n || 0 });
+  },
   async openBook(id, json) {
     const o = JSON.parse(json), src = o.url || o.path;
     if (!src) return reply(id, false, 'Falta el archivo');

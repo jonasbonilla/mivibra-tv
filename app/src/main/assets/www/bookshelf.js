@@ -45,6 +45,8 @@
     }
     bindInput();
     frame(performance.now()); kick();
+    // Libros que ya están en el equipo: se mira su largo y el lomo toma su grosor
+    var mine = sh; MV.book3d.learn(list, function () { if (sh === mine && sh.root.isConnected) { measure(); frame(performance.now()); kick(); } });
     coverQueue(list);
   };
   /** Portada del libro en el estante, si es el que está al frente (para que salga de ahí y vuelva ahí). */
@@ -333,7 +335,7 @@
     MV.reg[b.key] = b;
     var mt = metaOf(b), syn = b.plot || b.desc || b.description || (mt && mt.d) || '';
     var need = !syn && !mt;
-    var phone = window.innerWidth < 768, bh = Math.round(phone ? Math.min(window.innerHeight * .36, 310) : Math.min(window.innerHeight * .62, 500)), g = { h: bh, w: Math.round(bh * .665), d: Math.round(bh * .115) }, ry1 = phone ? 26 : -28, url = cover(b), col = MV.book3d.colors(b, url);
+    var phone = window.innerWidth < 768, bh = Math.round(phone ? Math.min(window.innerHeight * .36, 310) : Math.min(window.innerHeight * .62, 500)), g = { h: bh, w: Math.round(bh * .665), d: Math.round(bh * MV.book3d.thick(b)) }, ry1 = phone ? 26 : -28, url = cover(b), col = MV.book3d.colors(b, url);
     var html = '<div class="bsgw on" style="background-color:' + col.base + (url ? ';background-image:url(&quot;' + esc(url) + '&quot;)' : '') + '"></div><button class="bsclose f" data-act="closeModal">Cerrar</button>' +
       '<div class="bsdl"><div class="m"><div class="s">' + esc(sub) + '</div></div>' +
       '<div class="m"><h2>' + esc(clean(b.name)) + '</h2></div>' +
@@ -361,7 +363,7 @@
           d.animate([{ backgroundColor: 'rgba(13,11,10,0)' }, { backgroundColor: 'rgba(13,11,10,1)' }], { duration: 420, easing: 'ease-out' });
           d.querySelector('.bsgw').animate([{ opacity: 0 }, { opacity: .55 }], { duration: 800 });
           d.querySelector('.sd').animate([{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }], { duration: 900 });
-          var fa = MV.book3d.fly(w3, rect, d.querySelector('.bsdp').getBoundingClientRect(), ry0, ry1, 800); fa.onfinish = function () { fa.cancel(); if (bst) bst.style.opacity = ''; };
+          var fa = MV.book3d.fly(w3, rect, d.querySelector('.bsdp').getBoundingClientRect(), ry0, ry1, 800, g.d / g.h); fa.onfinish = function () { fa.cancel(); if (bst) bst.style.opacity = ''; };
           [].forEach.call(d.querySelectorAll('.bsdl .m > *'), function (el, i) { el.animate([{ transform: 'translateY(112%)' }, { transform: 'none' }], { duration: 700, delay: 300 + i * 60, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }); });
         }
         if (need) { b._wantFile = 1; }
@@ -395,7 +397,7 @@
     var r0 = p.getBoundingClientRect(), r1 = to.getBoundingClientRect(); if (r0.bottom < 40 || r1.bottom < 0 || r1.top > window.innerHeight) return;
     var gh = document.createElement('div'), w = p.querySelector('.b3w'), bst = sp && sp.closest('.bst'), ry1 = window.innerWidth < 768 ? 26 : -28; gh.className = 'b3gh'; gh.style.cssText = 'left:' + r0.left + 'px;top:' + r0.top + 'px;width:' + r0.width + 'px;height:' + r0.height + 'px'; gh.appendChild(w); document.body.appendChild(gh);
     if (bst) bst.style.opacity = '0';
-    var a = MV.book3d.fly(w, r1, r0, sp ? 30 : 0, ry1, 560); a.reverse(); a.onfinish = function () { if (bst) bst.style.opacity = ''; gh.remove(); };
+    var a = MV.book3d.fly(w, r1, r0, sp ? 30 : 0, ry1, 560, MV.book3d.thick(b)); a.reverse(); a.onfinish = function () { if (bst) bst.style.opacity = ''; gh.remove(); };
   }
   MV.ACT.bsOpen = function () { if (!moved) openDetail(); };
   api.detail = function (b, el) { openDetail(b, el); };

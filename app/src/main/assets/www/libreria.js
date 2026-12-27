@@ -116,7 +116,7 @@
       });
     }
   }
-  function item(b) { return { key: 'lib:' + b.id, name: b.nombre, url: b.entry ? '' : b.url, entry: b.entry || undefined, packUrl: b.entry ? b.url : undefined, kind: b.tipo || 'libro', type: 'book', group: 'Librería MiVibra', poster: img(b.portada), author: b.autor || '', fromStore: 1 }; }
+  function item(b) { return { key: 'lib:' + b.id, name: b.nombre, url: b.entry ? '' : b.url, entry: b.entry || undefined, packUrl: b.entry ? b.url : undefined, kind: b.tipo || 'libro', type: 'book', group: 'Librería MiVibra', poster: img(b.portada), author: b.autor || '', pages: b.paginas || '', fromStore: 1 }; }
   /** Los que el usuario guardó: aparecen en Lectura como cualquier otro libro. */
   MV.libreriaSaved = function () { var s = saved(); return raw().filter(function (b) { return s[b.id]; }).map(function (b) { return item(filled(b)); }); };
 

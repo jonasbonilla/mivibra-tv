@@ -52,6 +52,26 @@ object Books {
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private val FMT = listOf("pdf", "epub", "zip", "rar", "7z")
 
+    private val TXT = Regex("\\.(x?html?|xml)$", RegexOption.IGNORE_CASE)
+    /** Páginas aproximadas de un libro que YA está en el equipo (no baja nada): para el grosor en el estante. 0 = no se sabe. */
+    fun length(ctx: Context, o: JSONObject): Int {
+        val entry = o.optString("entry")
+        val f: File? = if (entry.isNotBlank()) {
+            val k = md5(o.optString("packUrl")); val e = md5(entry); val n = File(entry).name
+            listOf("_r", "_x").map { File(File(packDir(ctx), k + it + e), n) }.firstOrNull { it.isFile }
+        } else {
+            val src = o.optString("url").ifBlank { o.optString("path") }; val k = md5(src)
+            listOf("epub", "zip", "rar", "7z").map { File(dir(ctx), "$k.$it") }.firstOrNull { it.isFile } ?: File(src).takeIf { src.startsWith("/") && it.isFile }
+        }
+        if (f == null) return 0
+        return when (sniff(f)) {
+            // El texto del libro (con sus marcas) entre lo que cabe en una página impresa
+            "epub" -> java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().filter { !it.isDirectory && TXT.containsMatchIn(it.name) && !it.name.startsWith("META-INF") && !Regex("(toc|nav)\\.x?html?$", RegexOption.IGNORE_CASE).containsMatchIn(it.name) }.sumOf { it.size.coerceAtLeast(0) } }.let { (it / 2300).toInt().coerceIn(1, 5000) }
+            "zip", "rar", "7z" -> if (f.extension.lowercase() in setOf("zip", "rar", "7z", "cbz", "cbr", "cb7")) Archives.list(f.path).count { IMG.containsMatchIn(it.first) } else 0
+            else -> 0
+        }
+    }
+
     /** Un mismo libro se prepara una sola vez a la vez (tocarlo dos veces lo bajaba doble y quedaba dañado). Si lo guardado
      *  quedó dañado (se cortó o llegó una página en vez del archivo), se borra y se baja otra vez: antes fallaba siempre. */
     fun open(ctx: Context, o: JSONObject, tick: (Int) -> Unit): JSONObject {

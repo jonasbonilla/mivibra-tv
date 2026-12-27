@@ -167,6 +167,7 @@
   window.addEventListener('message', function (e) {
     var m = e.data || {}; if (!m.mbr || !mb || e.source !== mb.contentWindow) return;
     if (m.type === 'shown') { if (MV.book3d) { MV.book3d.text(m.text); MV.book3d.ready({ el: mb }); } mb.style.opacity = MV.book3d && MV.book3d.active() ? '0' : ''; }
+    else if (m.type === 'len') { if (MV.book3d) MV.book3d.setPages(m.id, m.n); }
     else if (m.type === 'nofx') { if (MV.book3d) MV.book3d.abort(); mb.style.opacity = ''; }
     else if (m.type === 'skip') { if (MV.book3d) MV.book3d.skip(); }
     else if (m.type === 'closing') { if (MV.book3d && mbItem) MV.book3d.close({ el: mb }); }
@@ -181,6 +182,7 @@
     if (!box) return;
     savePos();
     var b3 = MV.book3d, ghost = box, key = st && st.item && st.item.key, node = !silent && b3 && b3.canClose(key) && pageNode();
+    if (st && st.fmt !== 'epub' && st.total > 1 && b3) b3.setPages(key, st.total);
     if (st && st.pdf) { try { st.pdf.destroy(); } catch (e) {} }
     if (node && b3.close({ node: node, box: ghost })) ghost.style.pointerEvents = 'none'; else { ghost.remove(); if (!silent && b3) b3.abort(); }
     box = null; st = null;

@@ -39,7 +39,7 @@
   };
   // Al cerrar se vuelve al libro desde el que entraste (antes el foco saltaba arriba)
   var backTo = null;
-  function rememberFocus(key) { var f = document.activeElement, d = f && f.dataset; backTo = f && f.id === 'bsStage' ? { id: 'bsStage' } : d && d.act && /^book|^openBook|^lb/.test(d.act) ? { act: d.act, arg: d.arg || '' } : { key: key }; }
+  function rememberFocus(key) { var f = document.activeElement, d = f && f.dataset; backTo = f && f.id === 'bsStage' ? { id: 'bsStage' } : d && d.act && /^(bookInfo|openBook|lbOpen)$/.test(d.act) ? { act: d.act, arg: d.arg || '' } : { key: key }; }
   function afterClose() {
     if (MV.rerender) MV.rerender();
     if (MV.bookShelf && MV.bookShelf.refreshDetail && MV.bookShelf.refreshDetail()) return;

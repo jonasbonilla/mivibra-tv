@@ -310,10 +310,13 @@ function camera(dt) {
 }
 
 // ---------- Menús con la mano ----------
+// Minijuegos (retos.html): se abren con la misma dificultad; con 2 celulares se juega por turnos
+const RETOS = window.MVNet && window.MVNet.on ? [] : [{ id: 'aros', label: 'Remate a los aros', icon: '★' }, { id: 'gigante', label: 'Pelota gigante', icon: '★' }];
+function aReto(m) { const p = new URLSearchParams(location.search); p.set('m', m); p.set('lvl', G.lvl); if (MVLink.count() >= 2) p.set('n', 2); location.href = '../retos/?' + p; }
 function startMenu() {
   G.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); $('keys').classList.remove('on'); const n = MVLink.count();
   MVHand.menu({ inicio: true, title: 'Voleibol de playa', sub: 'Brazos juntos para recibir; brazo arriba rápido, o un salto, para rematar. ' + (n >= 2 ? 'Los dos juegan en el mismo equipo.' : 'Juegas con una compañera.'),
-    items: [{ id: 'play', label: n >= 2 ? 'Jugar (J1 y J2 contra MiVibra)' : 'Jugar con una compañera', icon: '▶' }, { id: 'lvl', label: LVL[G.lvl].name + ' · a ' + G.winTo + ' puntos', icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
+    items: [{ id: 'play', label: n >= 2 ? 'Jugar (J1 y J2 contra MiVibra)' : 'Jugar con una compañera', icon: '▶' }, ...RETOS, { id: 'lvl', label: LVL[G.lvl].name + ' · a ' + G.winTo + ' puntos', icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
 }
 function pause() { if (G.state === 'menu' || G.state === 'end' || MVHand.open) return; G.paused = true;
   MVHand.menu({ kicker: 'EN PAUSA', title: 'Pausa', items: [{ id: 'resume', label: 'Continuar', icon: '▶' }, { id: 'again', label: 'Reiniciar', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'resume', onPick: menuPick }); }
@@ -322,6 +325,7 @@ function menuPick(id) {
   if (id === 'resume') return;
   if (id === 'lvl') { const o = [[0, 11], [1, 15], [2, 15], [2, 21]], i = o.findIndex(([l, w]) => l === G.lvl && w === G.winTo); [G.lvl, G.winTo] = o[(i + 1) % o.length]; return startMenu(); }
   if (id === 'menu') return startMenu();
+  if (RETOS.some((x) => x.id === id)) return aReto(id);
   if (id === 'play' || id === 'again') {
     sndStart(); $('connect').classList.remove('on'); G.two = MVLink.count() >= 2;
     PL[0].slot = 0; PL[0].name = G.two ? 'Jugador 1' : (myRec.name || 'Tú'); PL[1].slot = G.two ? 1 : -1; PL[1].name = G.two ? 'Jugador 2' : 'Compañera';

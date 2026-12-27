@@ -25,7 +25,7 @@ const ctx = await startGame({
   id: 'boxeo', title: 'Boxeo', titulo: 'Último asalto', lema: 'Tres asaltos. Pega, cúbrete y no te vayas a la lona.', kicker: 'MIVIBRA MOVIMIENTO · RING', loading: 'Armando el ring…', fov: 50,
   sub: '3 asaltos. Golpea, cúbrete y esquiva: gana por K.O. o con más energía.', startSound: 'campana',
   how: 'Lanza golpes rectos hacia el celular, sube los guantes a la cara para cubrirte y agáchate o muévete para esquivar.',
-  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }],
+  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (2 celulares)', icon: '⚔', two: true }, { id: 'blancos', label: 'Blancos', icon: '★', reto: true }, { id: 'saco', label: 'Saco', icon: '★', reto: true }],
   orbit: { c: [0, 1.8, 0], r: 6.5, y: 3.6 }, floorY: (p) => (Math.abs(p.x) < 3.5 && Math.abs(p.z) < 3.5 ? FL : 0),
   onSound(c) { c.amb('estadio-ambiente', 0.15); },
   async scene(c) { prepara(c); return ring(c.S, { sponsors: c.sponsors, piso: FL }); },

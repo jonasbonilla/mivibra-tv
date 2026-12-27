@@ -19,6 +19,8 @@ import { junta } from './mundos.js';
 export { THREE, E, reachArm, dance, DANCES, facesCam };
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
 const $ = (id) => document.getElementById(id);
+/** Abre un minijuego (retos.html) con la misma dificultad; con 2 celulares conectados se juega por turnos */
+export function aReto(m, lvl) { const p = new URLSearchParams(location.search); p.set('m', m); p.set('lvl', lvl); if (MVLink.count() >= 2) p.set('n', 2); location.href = '../retos/?' + p; }
 
 // ---------- Lectura del cuerpo para los gestos de cada deporte ----------
 // l: 21 puntos [x, y, visibilidad] (0 nariz, 1-2 hombros, 3-4 codos, 5-6 muñecas, 7-8 caderas, 9-10 rodillas, 11-12 tobillos)
@@ -277,11 +279,11 @@ export async function startGame(cfg) {
   }
   const MODES = cfg.modes || [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔', two: true }];
   function startMenu() {
+    if (cfg.volver) return cfg.volver();   // minijuegos: el menú está en la página de su deporte
     ctx.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); ui.keys(''); ui.touch([]); ui.meter(null); $('pauseBtn').classList.remove('on');
     if (cfg.pant) return cfg.pant.menu(ctx, menuPick);
-    const n = MVLink.count();
     MVHand.menu({ inicio: true, title: cfg.title, sub: cfg.how || cfg.sub || '',
-      items: MODES.concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
+      items: MODES.filter((m) => !m.reto || !(window.MVNet && window.MVNet.on)).concat(cfg.lvl === false ? [] : [{ id: 'lvl', label: 'Dificultad: ' + LVL[ctx.lvl].name, icon: '★' }], [{ id: 'exit', label: 'Salir', icon: '✕' }]), back: 'exit', onPick: menuPick });
   }
   function pause() {
     if (ctx.state === 'menu' || ctx.state === 'end' || ctx.state === 'load' || MVHand.open || (cfg.pant && cfg.pant.abierta())) return;
@@ -325,7 +327,7 @@ export async function startGame(cfg) {
     if (id === 'menu') return startMenu();
     if (id === 'edit') { location.href = '../muneco/' + location.search; return; }
     if (id === 'exit') { if (window.parent !== window) window.parent.postMessage({ mv: 'close' }, '*'); else history.back(); return; }
-    const m = MODES.find((x) => x.id === id);
+    const m = MODES.find((x) => x.id === id); if (m && m.reto) return aReto(m.id, ctx.lvl);
     if (m && m.two && !cfg.shareController && MVLink.count() < (m.n || 2) && !TOUCH && !cfg.turns) { ui.cue('Para ' + (m.n || 2) + ' jugadores conecta ' + (m.n || 2) + ' celulares con el mismo código', true); return startMenu(); }
     if (m || id === 'again') { setMode(id === 'again' ? ctx.mode : id); if (id === 'again' || NET.on || cfg.sinEntrada) begin(); else entrada(m); }
   }
@@ -484,7 +486,8 @@ export async function startGame(cfg) {
   try { await loadAvatars(); } catch (e) { console.error(e); $('loading').textContent = 'No se pudo cargar el avatar'; return ctx; }
   if (cfg.setup) await cfg.setup(ctx);
   $('loading').style.display = 'none';
-  if (NET.on) onlineBoot(); else startMenu();
+  if (cfg.lvlIni !== undefined) ctx.lvl = cfg.lvlIni;
+  if (NET.on) onlineBoot(); else if (cfg.directo) { ctx.state = 'menu'; menuPick(cfg.directo); } else startMenu();
   ctx.pick = (id) => { MVHand.close(); menuPick(id); };
   return ctx;
 }

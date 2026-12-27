@@ -30,7 +30,7 @@ const ctx = await startGame({
   id: 'arco', title: 'Tiro con arco', titulo: 'Ojo de águila', lema: 'Treinta metros, un poco de viento y una sola oportunidad por flecha.', kicker: 'MIVIBRA MOVIMIENTO · CAMPO', loading: 'Preparando el campo de tiro…',
   sub: '6 flechas cada uno a 30 m. Ojo con el viento.', turns: true, startSound: 'disparo', ambient: ['aplausos', 'aves', 'estadio-ambiente'],
   how: 'Estira un brazo hacia la diana, tira la cuerda con la otra mano hasta la cara y suelta.',
-  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }],
+  modes: [{ id: 'cpu', label: 'Contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores (por turnos)', icon: '⚔', two: true }, { id: 'globos', label: 'Revienta globos', icon: '★', reto: true }, { id: 'fruta', label: 'Fruta al blanco', icon: '★', reto: true }],
   orbit: { c: [0, 1.6, -12], r: 16, y: 5 },
   onSound(c) { c.amb('aves', 0.18); c.amb('estadio-ambiente', 0.08); },
   async scene(c0) { const S = c0.S; prepara(c0); await valle(S, { dianas: false });

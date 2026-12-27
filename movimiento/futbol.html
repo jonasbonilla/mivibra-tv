@@ -294,10 +294,13 @@ function logic(dt) {
 
 // ---------- Menús con la mano ----------
 function plsDraw() {}
+// Minijuegos (retos.html): se abren con la misma dificultad; con 2 celulares se juega por turnos
+const RETOS = window.MVNet && window.MVNet.on ? [] : [{ id: 'punteria', label: 'Puntería', icon: '★' }, { id: 'arquero', label: 'Tú eres el arquero', icon: '★' }];
+function aReto(m) { const p = new URLSearchParams(location.search); p.set('m', m); p.set('lvl', G.lvl); if (MVLink.count() >= 2) p.set('n', 2); location.href = '../retos/?' + p; }
 function startMenu() {
   G.state = 'menu'; MVHand.pauseEnabled = false; $('connect').classList.add('on'); keys(''); const n = MVLink.count();
   MVHand.menu({ inicio: true, title: 'Fútbol', sub: 'Patea de verdad hacia donde quieras el tiro. Para atajar, muévete a los lados y levanta los brazos.',
-    items: [{ id: 'cpu', label: 'Penales contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔' }, { id: 'lvl', label: 'Dificultad: ' + LVL[G.lvl].name, icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
+    items: [{ id: 'cpu', label: 'Penales contra MiVibra', icon: '▶' }, { id: 'two', label: '2 jugadores', icon: '⚔' }, ...RETOS, { id: 'lvl', label: 'Dificultad: ' + LVL[G.lvl].name, icon: '★' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'exit', onPick: menuPick });
 }
 function pause() { if (G.state === 'menu' || G.state === 'end' || MVHand.open) return; G.paused = true;
   MVHand.menu({ kicker: 'EN PAUSA', title: 'Pausa', items: [{ id: 'resume', label: 'Continuar', icon: '▶' }, { id: 'again', label: 'Reiniciar', icon: '↻' }, { id: 'menu', label: 'Menú principal', icon: '☰' }, { id: 'exit', label: 'Salir', icon: '✕' }], back: 'resume', onPick: menuPick }); }
@@ -311,6 +314,7 @@ function menuPick(id) {
   if (id === 'lvl') { G.lvl = (G.lvl + 1) % 3; return startMenu(); }
   if (id === 'two' && MVLink.count() < 2) { cue('Para 2 jugadores conecta 2 celulares con el mismo código', true); return startMenu(); }
   if (id === 'menu') return startMenu();
+  if (RETOS.some((x) => x.id === id)) return aReto(id);
   if (id === 'cpu' || id === 'two' || id === 'again') {
     sndStart(); $('connect').classList.remove('on'); $('loading').style.display = ''; $('loading').textContent = 'Preparando…';
     setMode(id === 'again' ? G.mode : id).then(() => { $('loading').style.display = 'none'; BODY.forEach((b) => b.recenter()); G.shots = [[], []]; G.win = -1; const ya = () => { SND.play('pito'); big('¡Penales!', '5 cada uno · ' + (G.mode === 'two' ? '2 jugadores' : 'contra MiVibra'), 1600); setTimeout(nextShot, 1500); };
